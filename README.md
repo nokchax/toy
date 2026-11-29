@@ -14,7 +14,7 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 | `bot` | 텔레그램 메시지 수신 · 명령 처리 · 발송. **텔레그램으로 보내는 유일한 앱** | 없음 |
 | `crawler` | 주기 크롤 실행. 결과와 알림을 DB 에 저장 | 없음 |
 | `internal` | 크롤 REST API (`/api/crawls`) · MCP 서버 (`/mcp`). API 키 필요, 외부 비공개 | 8090 |
-| `external` | 크롤 목록 · 상세 웹 페이지. 로그인 필요, 리버스 프록시로 외부 공개 | 8080 |
+| `external` | 크롤 목록 · 상세 웹 페이지 (로그인 필요), 결제 알림 수신 `/hook/notifications` (키 필요). 리버스 프록시로 외부 공개 | 8080 |
 | `browser` | 계속 떠 있는 원격 브라우저 (`selenium/standalone-chromium`). 앱이 아니라 compose 서비스 | 4444 (127.0.0.1) |
 
 ## 흐름
@@ -23,6 +23,7 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 (A) 명령 · API   bot /cr add … · internal API · MCP ─▶ CrawlService ─▶ DB 에 설정 저장 (+ 지금 보이는 항목을 기준값으로)
 (B) 주기 실행     crawler 매분 ─▶ 실행할 크롤 선점 ─▶ 가져오기 → 뽑기 → 거르기 → 새 항목 판별 ─▶ 알림 큐 저장 (+ 값 추이)
 (C) 알림 발송     bot ─▶ 알림 큐 (5초마다, bot 안에서 생긴 알림은 바로) ─▶ TelegramSender ─▶ 텔레그램
+(D) 가계부 수신   폰 결제 알림 ─(MacroDroid)─▶ external /hook/notifications ─▶ LedgerIngestService ─▶ 원문 저장 (파싱은 다음 단계)
 ```
 
 - 다른 앱은 알림 큐(`notification_messages`)에 쌓기만 하고 발송은 bot 만 한다. 텔레그램 라이브러리도 `bot` 모듈에만 있다.
@@ -41,12 +42,12 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 
 | 모듈 | 종류 | 내용 |
 |---|---|---|
-| `common` | 라이브러리 | Entity · Repository · Flyway 마이그레이션 (`db/migration`) · 공통 설정 `toy-common.yaml` |
+| `common` | 라이브러리 | Entity · Repository · Flyway 마이그레이션 (`db/migration`) · 공통 설정 `toy-common.yaml`, 가계부 로직 (`common/ledger`) |
 | `crawl-core` | 라이브러리 | 크롤 엔진 (`FetcherRouter` → `HttpFetcher` · `BrowserFetcher` → `Extractor` → 필터 → `CrawlResultRecorder`), `CrawlClaimer`, `CrawlService` |
 | `bot` | 앱 | 텔레그램 수신 (`TelegramBot`), 명령어 (`@BotCommand` / `@SubCommand`), 발송 (`TelegramSender`, `NotificationDispatcher`) |
 | `crawler` | 앱 | `CrawlScheduler` |
 | `internal` | 앱 | `CrawlApiController` (REST), `CrawlTools` (MCP 도구), `ApiKeyFilter` |
-| `external` | 앱 | `PageController` + Thymeleaf 템플릿, `ValueChart` (값 추이 SVG), `SecurityConfig` (폼 로그인) |
+| `external` | 앱 | `PageController` + Thymeleaf 템플릿, `ValueChart` (값 추이 SVG), `SecurityConfig` (폼 로그인), `HookController` · `HookKeyFilter` (결제 알림 수신) |
 
 크롤 엔진 · 서비스는 `crawl-core` 를 bot · crawler · internal 이 함께 쓴다 (봇의 `/cr test` · `/cr run` 은 봇이 직접 가져온다).
 
@@ -108,6 +109,25 @@ claude mcp add --transport http toy http://<NAS 내부망 IP>:8090/mcp --header 
 - 내부망 안에서도 평문 HTTP 라 API 키가 그대로 오간다. 집 밖에서 쓰려면 VPN(Tailscale 등)을 따로 둔다.
 
 인터널 · 익스터널은 `TOY_OWNER_CHAT_ID` 의 크롤을 다룬다. 봇에서 쓰는 내 chat id 와 같게 두면 봇 · API · 웹이 같은 크롤을 본다.
+
+## 가계부: 결제 알림 수신
+
+계획 전체는 [docs/ledger-plan.md](docs/ledger-plan.md). 지금은 알림 원문을 받아 저장하는 단계까지 있다.
+
+```
+POST /hook/notifications                 (external, 리버스 프록시로 공개된 주소)
+Authorization: Bearer <TOY_HOOK_API_KEY>
+X-Source-App: <알림을 보낸 앱>            (선택)
+Content-Type: text/plain
+
+<알림 내용 그대로>
+```
+
+- 응답은 `{"status": "saved" | "duplicate" | "empty"}` 뿐이고 저장한 데이터는 돌려주지 않는다. 키가 틀리면 401, 4000자를 넘으면 413, IP 하나가 1분에 30번을 넘기면 429.
+- charset 이 없어도 UTF-8 로 읽는다. 같은 앱의 같은 알림은 한 번만 저장한다 (`ledger_raw_messages.body_hash`).
+- 원문은 `PENDING` 으로 저장한다. 파서를 만든 뒤 쌓인 원문을 처리한다.
+- `TOY_HOOK_API_KEY` 는 `TOY_INTERNAL_API_KEY` 와 다른 값으로 둔다 (폰에 두는 키라서). 비어 있으면 모든 요청을 거부한다.
+- 로그인 체인과 따로 돈다: 세션 · CSRF 없음, 키만 본다.
 
 ## 로컬 실행
 

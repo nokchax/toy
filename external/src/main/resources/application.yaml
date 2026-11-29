@@ -18,3 +18,6 @@ toy:
   external:
     username: ${TOY_EXTERNAL_USERNAME:}
     password: ${TOY_EXTERNAL_PASSWORD:}
+  # 폰(MacroDroid)이 결제 알림을 보내는 /hook/notifications 의 키
+  hook:
+    api-key: ${TOY_HOOK_API_KEY:}

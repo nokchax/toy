@@ -26,7 +26,7 @@
 | 답 해석 | 클라우드 LLM API. `bot` 에서만 호출 | "아아랑 샌드위치, 아아는 동료꺼" 같은 답을 규칙으로 풀기 어렵다 |
 | 주문내역 수집 | 지출이 큰 판매처만. NAS 에서 먼저 시도, 막히면 Mac | 판매처마다 수집기를 따로 만들어야 한다 |
 | 코드 위치 | Entity 는 `common/domain/ledger`, 로직은 `common/ledger` | 새 Gradle 모듈을 만들지 않는다. 필요해지면 패키지째 옮긴다 |
-| DB | 테이블 7개, `V4__ledger.sql` | |
+| DB | 테이블 7개. 쓰는 단계에서 하나씩 추가 (원문 테이블은 `V6__ledger_raw_messages.sql`) | 배포한 마이그레이션은 고칠 수 없다 |
 
 하지 않기로 한 것
 
@@ -65,7 +65,7 @@ common/src/main/kotlin/com/nokchax/toy/common/
     LedgerIngestService        알림 수신: 원문 저장 → 파싱 → 결제 · 질문 생성
     LedgerOrderService         주문내역 저장 · 결제와 매칭
     LedgerAnswerService        답할 질문 찾기 · 품목 저장 · 수동 입력
-common/src/main/resources/db/migration/V4__ledger.sql
+common/src/main/resources/db/migration/V6__ledger_raw_messages.sql (이후 단계마다 다음 번호)
 ```
 
 클래스 이름에 `Ledger` 를 붙인다 (`Order`, `Transaction` 은 Spring · JPA 에 이미 있는 이름이다).
@@ -124,7 +124,7 @@ Content-Type: text/plain
 
 알림 접근 권한은 모든 알림을 읽을 수 있으므로 2번의 앱 · 내용 조건을 꼭 좁힌다. 테스트는 공개 웹훅 사이트가 아니라 본인 서버로 한다.
 
-## 테이블 (V4__ledger.sql)
+## 테이블 (설계안. `ledger_raw_messages` 만 `V6` 으로 만들었다)
 
 ```sql
 -- 받은 원문. 카드사 알림 형식이 제각각이라, 파서를 고친 뒤 다시 돌릴 수 있게 그대로 둔다
@@ -134,10 +134,10 @@ create table ledger_raw_messages
     chat_id      bigint        not null comment '주인 chat id',
     source       varchar(16)   not null comment 'NOTIFICATION',
     sender       varchar(64)   null comment '알림을 보낸 앱',
-    body         varchar(1000) not null comment '원문',
+    body         varchar(4000) not null comment '원문',
     body_hash    varchar(64)   not null comment 'sha256(sender + body). 같은 알림이 두 번 들어오는 것을 막는다',
     received_at  datetime(6)   not null comment '받은 시각',
-    parse_status varchar(16)   not null comment 'PARSED | IGNORED | FAILED',
+    parse_status varchar(16)   not null comment 'PENDING 파싱 전 | PARSED | IGNORED | FAILED',
     parse_error  varchar(1000) null comment '파싱 실패 사유',
     created_at   datetime(6)   not null,
     updated_at   datetime(6)   not null,
@@ -272,14 +272,16 @@ create table ledger_order_sources
 
 | 단계 | 만드는 것 | 끝나면 되는 일 |
 |---|---|---|
-| 1. DB · 도메인 | `V4__ledger.sql`, Entity, Repository | 네 앱이 새 스키마로 뜬다 (`ddl-auto: validate`) |
-| 2. 알림 수신 | `NotificationParser`, `LedgerIngestService`, `external` 수신 경로 · 키 필터 | 알림을 보내면 결제가 저장된다 |
+| 1. 원문 수신 ✅ | `V6__ledger_raw_messages.sql`, `LedgerIngestService`, `external` 수신 경로 · 키 필터 | 알림을 보내면 원문이 `PENDING` 으로 쌓인다 |
+| 2. 파싱 | 나머지 테이블, `NotificationParser`, 쌓인 원문 처리 | 원문이 결제가 된다 |
 | 3. 폰 설정 | MacroDroid 매크로, 배터리 예외 | 실제 결제가 자동으로 쌓인다 |
 | 4. 봇 질문 | 질문 발송 작업, 버튼, `TelegramSender` 가 메시지 id 반환 | 결제 직후 봇이 물어본다 |
 | 5. 봇 답변 | 일반 메시지 · 사진 핸들러, LLM 해석, 수동 입력 | 답하면 품목이 채워진다 |
 | 6. 조회 | `/lg` 요약 (오늘 · 이번 달 · 분류별) | 텔레그램에서 소비 현황을 본다 |
 | 7. 주문내역 | 아래 "주문내역 수집" | 온라인 주문 품목이 자동으로 붙는다 |
 
+- 원문 수신(1단계)을 파서보다 먼저 배포한다. 폰 설정(3단계) 후 실제 알림 원문이 쌓이면 그걸 보고 파서를 만든다 ("아직 정하지 않은 것" 1번을 샘플을 따로 모으지 않고 푼다). 그동안의 결제도 원문으로 남는다.
+- 테이블은 그 테이블을 쓰는 단계에서 추가한다. 배포한 마이그레이션은 고칠 수 없으므로, 파서 · 질문 흐름을 만들면서 바뀔 수 있는 테이블을 미리 만들지 않는다. 아래 "테이블" 절은 설계안이고 번호는 `V4` 가 아니라 그때의 다음 번호를 쓴다.
 - 3단계까지만 해도 결제는 빠짐없이 쌓인다. 품목은 4 ~ 5단계가 붙은 뒤 밀린 것부터 물어볼 수 있다.
 - `common` 에는 아직 테스트가 없다. 알림 파서는 카드사 형식마다 테스트가 필요하므로 `crawl-core` 의 `TestApplication` 같은 테스트 설정을 둔다.
 - 5단계: LLM 에 결제 정보 · 답 원문 · 분류 목록을 주고 품목 목록을 정해진 형식으로 받는다. 입력이 짧아 가장 작은 모델로 충분하다. 해석에 실패하면 답 원문은 남기고 봇이 다시 묻는다.
