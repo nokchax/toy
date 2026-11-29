@@ -1,6 +1,6 @@
 package com.nokchax.toy.common.ledger
 
-import com.nokchax.toy.common.domain.ledger.LedgerCategory
+import com.nokchax.toy.common.domain.ledger.Category
 import com.nokchax.toy.common.domain.ledger.LedgerItemRepository
 import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
 import com.nokchax.toy.common.domain.ledger.LedgerParseStatus
@@ -87,7 +87,7 @@ data class TransactionView(
     /** NOTIFICATION 알림 · MANUAL 수동 입력 */
     val source: LedgerTransactionSource,
     /** 대표 분류 (품목이 없으면 null) */
-    val category: LedgerCategory?,
+    val category: Category?,
     /** 답 · 수동 입력을 해석한 품목 */
     val items: List<ItemView>,
 )

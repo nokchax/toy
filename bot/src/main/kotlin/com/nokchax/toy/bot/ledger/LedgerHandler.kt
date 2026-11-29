@@ -5,7 +5,9 @@ import com.nokchax.toy.bot.command.BotRequest
 import com.nokchax.toy.bot.command.CommandHandler
 import com.nokchax.toy.bot.command.SubCommand
 import com.nokchax.toy.bot.command.TextResponse
+import com.nokchax.toy.common.domain.ledger.Category
 import com.nokchax.toy.common.exception.botError
+import com.nokchax.toy.common.ledger.LedgerCategoryService
 import com.nokchax.toy.common.ledger.LedgerQueryService
 import com.nokchax.toy.common.ledger.LedgerQuestionService
 import com.nokchax.toy.common.ledger.QuestionView
@@ -23,6 +25,7 @@ import java.time.temporal.ChronoUnit
 class LedgerHandler(
     private val questionService: LedgerQuestionService,
     private val queryService: LedgerQueryService,
+    private val categoryService: LedgerCategoryService,
     private val clock: Clock,
 ) : CommandHandler {
 
@@ -36,6 +39,33 @@ class LedgerHandler(
         val since = days?.let { now.minusDays(it).truncatedTo(ChronoUnit.DAYS) } ?: now.withDayOfMonth(1).truncatedTo(ChronoUnit.DAYS)
         val title = days?.let { "최근 ${it}일" } ?: "${now.monthValue}월"
         return TextResponse(LedgerFormats.transactions(title, queryService.transactions(request.chatId, since)))
+    }
+
+    @SubCommand(
+        "cat",
+        aliases = ["category"],
+        usage = "/ledger cat [add|del <대분류> [소분류]]",
+        description = "분류 보기 · 추가 · 삭제",
+    )
+    fun category(request: BotRequest): TextResponse {
+        val usage = "/ledger cat add <대분류> [소분류]\n/ledger cat del <대분류> [소분류]"
+        val chatId = request.chatId
+        return when (request.arg(0)?.lowercase()) {
+            null, "list", "ls" -> TextResponse(LedgerFormats.categories(categoryService.list(chatId)))
+
+            "add", "a" -> {
+                val added = categoryService.add(chatId, request.arg(1, usage), request.arg(2))
+                TextResponse("🏷 ${added.label} 추가했다옹\n\n${LedgerFormats.categories(categoryService.list(chatId))}")
+            }
+
+            "del", "delete", "rm" -> {
+                val removed = Category(request.arg(1, usage), request.arg(2))
+                val movedTo = categoryService.remove(chatId, removed.major, removed.minor)
+                TextResponse("🏷 ${removed.label} 지웠다옹. 그 분류 품목은 ${movedTo.label} 로 옮겼다옹\n\n${LedgerFormats.categories(categoryService.list(chatId))}")
+            }
+
+            else -> botError(usage)
+        }
     }
 
     @SubCommand("pick", usage = "/ledger pick <질문 id> <번호>", description = "최근 답 고르기 (버튼)")

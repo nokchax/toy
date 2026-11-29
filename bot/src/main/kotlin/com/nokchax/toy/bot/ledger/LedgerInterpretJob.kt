@@ -3,6 +3,7 @@ package com.nokchax.toy.bot.ledger
 import com.nokchax.toy.bot.telegram.SendException
 import com.nokchax.toy.bot.telegram.TelegramSender
 import com.nokchax.toy.common.ledger.InterpretTask
+import com.nokchax.toy.common.ledger.LedgerCategoryService
 import com.nokchax.toy.common.ledger.LedgerItemService
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.scheduling.annotation.Scheduled
@@ -20,6 +21,7 @@ import kotlin.concurrent.withLock
 @Component
 class LedgerInterpretJob(
     private val itemService: LedgerItemService,
+    private val categoryService: LedgerCategoryService,
     private val interpreter: AnswerInterpreter,
     private val sender: TelegramSender,
     private val clock: Clock,
@@ -39,7 +41,8 @@ class LedgerInterpretJob(
     }
 
     private fun interpret(task: InterpretTask): Boolean = try {
-        val items = itemService.saveInterpretation(task.questionId, interpreter.interpret(task.payment, task.answer), ZonedDateTime.now(clock))
+        val interpreted = interpreter.interpret(task.payment, task.answer, categoryService.choices(task.chatId))
+        val items = itemService.saveInterpretation(task.questionId, interpreted, ZonedDateTime.now(clock))
         task.telegramMessageId?.let { showItems(task, it, LedgerFormats.interpreted(task.payment, task.answer, items)) }
         log.info { "ledger question#${task.questionId} → items ${items.size}" }
         true

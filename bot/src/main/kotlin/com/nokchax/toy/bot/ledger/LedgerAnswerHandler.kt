@@ -1,6 +1,7 @@
 package com.nokchax.toy.bot.ledger
 
 import com.nokchax.toy.common.exception.BotException
+import com.nokchax.toy.common.ledger.LedgerCategoryService
 import com.nokchax.toy.common.ledger.LedgerItemService
 import com.nokchax.toy.common.ledger.LedgerQuestionService
 import com.nokchax.toy.common.ledger.QuestionView
@@ -19,6 +20,7 @@ import java.time.ZonedDateTime
 class LedgerAnswerHandler(
     private val questionService: LedgerQuestionService,
     private val itemService: LedgerItemService,
+    private val categoryService: LedgerCategoryService,
     private val interpreter: AnswerInterpreter,
     private val clock: Clock,
 ) {
@@ -40,7 +42,7 @@ class LedgerAnswerHandler(
         if (!interpreter.enabled) return AnswerOutcome(NO_QUESTION)
 
         val expense = try {
-            interpreter.interpretManual(text)
+            interpreter.interpretManual(text, categoryService.choices(chatId))
         } catch (e: InterpretException) {
             log.warn { "ledger manual interpret failed: ${e.message}" }
             return AnswerOutcome("지금은 읽지 못했다옹 (${e.message}). 잠시 뒤 다시 보내줘라옹")

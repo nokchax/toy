@@ -1,6 +1,6 @@
 package com.nokchax.toy.common.ledger
 
-import com.nokchax.toy.common.domain.ledger.LedgerCategory
+import com.nokchax.toy.common.domain.ledger.Category
 import com.nokchax.toy.common.domain.ledger.LedgerItem
 import com.nokchax.toy.common.domain.ledger.LedgerItemRepository
 import com.nokchax.toy.common.domain.ledger.LedgerItemSource
@@ -28,6 +28,7 @@ class LedgerItemService(
     private val transactionRepository: LedgerTransactionRepository,
     private val merchantRepository: LedgerMerchantRepository,
     private val itemRepository: LedgerItemRepository,
+    private val categoryService: LedgerCategoryService,
 ) {
 
     /** 답을 품목으로 바꿀 차례인 질문 */
@@ -93,12 +94,15 @@ class LedgerItemService(
         itemRepository.deleteAllByTransactionId(transaction.id)
         val saved = itemRepository.saveAll(
             items.map {
+                // LLM 이 목록에 없는 이름을 내면 가장 가까운 분류로 맞춘다 (소분류 → 대분류 → 기타)
+                val category = categoryService.resolve(transaction.chatId, it.category.label)
                 LedgerItem(
                     transactionId = transaction.id,
                     name = it.name.trim().ifEmpty { "(이름 없음)" }.ellipsis(LedgerItem.NAME_LENGTH),
                     quantity = it.quantity.coerceAtLeast(1),
                     amount = it.amount?.takeIf { amount -> amount.signum() > 0 },
-                    category = it.category,
+                    categoryMajor = category.major,
+                    categoryMinor = category.minor,
                     memo = it.memo?.trim()?.ifEmpty { null }?.ellipsis(LedgerItem.MEMO_LENGTH),
                     source = source,
                 )
@@ -132,7 +136,7 @@ data class NewItem(
     val name: String,
     val quantity: Int,
     val amount: BigDecimal?,
-    val category: LedgerCategory,
+    val category: Category,
     val memo: String?,
 )
 
@@ -140,7 +144,7 @@ data class ItemView(
     val name: String,
     val quantity: Int,
     val amount: BigDecimal?,
-    val category: LedgerCategory,
+    val category: Category,
     val memo: String?,
 ) {
     companion object {

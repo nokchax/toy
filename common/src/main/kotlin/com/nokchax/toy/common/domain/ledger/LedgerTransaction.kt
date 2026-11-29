@@ -45,18 +45,24 @@ class LedgerTransaction(
     var canceledAt: ZonedDateTime? = null
         protected set
 
-    /** 대표 분류 (금액이 가장 큰 품목의 분류). 품목이 없으면 null */
-    @Enumerated(EnumType.STRING)
-    @Column(length = 32)
-    var category: LedgerCategory? = null
+    /** 대표 대분류 (금액이 가장 큰 품목의 분류). 품목이 없으면 null */
+    @Column(length = LedgerCategoryEntry.NAME_LENGTH)
+    var categoryMajor: String? = null
         protected set
+
+    @Column(length = LedgerCategoryEntry.NAME_LENGTH)
+    var categoryMinor: String? = null
+        protected set
+
+    val category: Category? get() = categoryMajor?.let { Category(it, categoryMinor) }
 
     fun cancel(at: ZonedDateTime) {
         canceledAt = at
     }
 
-    fun categorize(category: LedgerCategory?) {
-        this.category = category
+    fun categorize(category: Category?) {
+        categoryMajor = category?.major
+        categoryMinor = category?.minor
     }
 
     companion object {
