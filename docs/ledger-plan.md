@@ -302,8 +302,23 @@ create table ledger_order_sources
 판매처가 자동화 브라우저를 막을 수 있다. 수집기를 만들기 전에 확인한다.
 
 1. ~~브라우저 컨테이너에 프로필 볼륨과 화면 보기를 붙인다~~ 했음: 크롤용과 따로 `order-browser` (README "주문내역 수집 준비"). 첫 판매처는 네이버페이
-2. 화면으로 직접 로그인한 뒤, 자동화 세션으로 주문내역 페이지가 열리는지 본다
-3. 열리면 NAS 수집기, 막히면 Mac 수집기
+2. ~~화면으로 직접 로그인한 뒤, 자동화 세션으로 주문내역 페이지가 열리는지 본다~~ 됨 (2026-11-29): noVNC 로 로그인("로그인 상태 유지" 필수)한 뒤 새 세션에서도 로그인이 유지되고, 결제내역이 막히지 않고 열린다
+3. ~~열리면 NAS 수집기, 막히면 Mac 수집기~~ → NAS 수집기
+
+### 네이버페이에서 읽는 곳 (2026-11-29 확인)
+
+화면 글자가 아니라 페이지가 쓰는 JSON 을 읽는다. 모두 로그인 프로필의 브라우저 안에서 GET 으로 부른다.
+
+| 무엇 | 주소 | 내용 |
+|---|---|---|
+| 결제 목록 | `https://pay.naver.com/_next/data/<buildId>/pc/history.json?page=N` | `pageProps.dehydratedState.queries[].state.data.pages[].items[]`. 결제 하나에 `_id`, `serviceType`, `merchantName`, `product.name`, `date`(epoch ms), 금액(`additionalData.orderAmount` 또는 `product.price`), `orderDetailUrl` |
+| buildId | 결제내역 페이지의 `window.__NEXT_DATA__.buildId` | 네이버가 배포하면 바뀌므로 매번 페이지에서 읽는다 |
+| 주문 상세 (스마트스토어 · 컬리 등 `ORDER`) | `https://orders.pay.naver.com/orderApi/orderSheet/detail/?orderNo=<orderNo>` | `result.productOrders[]`: `productName`, `optionContents`, `orderQuantity`, `orderAmount`, 상태 |
+| 간편결제 상세 (외부 쇼핑몰 `SIMPLE_PAYMENT`) | `https://orders.pay.naver.com/orderApi/payment/detail/info?paymentId=<payId>&yearMonthFormatDate=yyyy-MM` | 품목별 정보는 없다. "체크 파자마 세트 외 1개" 같은 대표 이름 · 수량 · 금액만 |
+
+- `serviceType`: `ORDER`(네이버 주문, 품목 있음), `SIMPLE_PAYMENT`(외부 쇼핑몰 간편결제, 대표 이름만), `CONTENTS`(멤버십 · 콘텐츠, 예: 넷플릭스).
+- 시각은 결제 목록의 `date`(분 단위까지 카드 알림과 맞출 수 있다), 주문 상세의 `payDateTime`.
+- 응답에는 배송지 · 연락처 같은 개인정보도 들어 있다. 저장하는 것은 품목 이름 · 수량 · 금액 · 주문번호 · 결제 시각 · 가맹점 이름만.
 
 어느 쪽도 안 되는 판매처는 봇 질문에 주문 화면 캡처로 답한다.
 
