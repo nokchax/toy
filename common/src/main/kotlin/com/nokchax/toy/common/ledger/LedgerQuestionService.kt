@@ -65,13 +65,28 @@ class LedgerQuestionService(
      */
     @Transactional
     fun answer(chatId: Long, replyToMessageId: Int?, text: String, now: ZonedDateTime): QuestionView? {
+        val question = findTarget(chatId, replyToMessageId) ?: return null
+        question.answer(text.trim(), now)
+        return view(question)
+    }
+
+    /** 답을 달 질문 (answer 와 같은 기준). 사진 답은 먼저 질문을 찾아 사진을 읽은 뒤 answerQuestion 으로 단다 */
+    @Transactional(readOnly = true)
+    fun target(chatId: Long, replyToMessageId: Int?): QuestionView? = findTarget(chatId, replyToMessageId)?.let { view(it) }
+
+    @Transactional
+    fun answerQuestion(chatId: Long, questionId: Long, text: String, now: ZonedDateTime): QuestionView {
+        val question = openQuestion(chatId, questionId)
+        question.answer(text.trim(), now)
+        return view(question)
+    }
+
+    private fun findTarget(chatId: Long, replyToMessageId: Int?): LedgerQuestion? {
         val question = replyToMessageId?.let { questionRepository.findByChatIdAndTelegramMessageId(chatId, it) }
             ?: questionRepository.findFirstByChatIdAndStatusOrderByAskedAtDesc(chatId, LedgerQuestionStatus.ASKED)
             ?: return null
         if (!question.open) botError("이미 ${question.status.label} 질문이다옹")
-
-        question.answer(text.trim(), now)
-        return view(question)
+        return question
     }
 
     /** 버튼: 같은 가맹점에 했던 답(index 는 1부터, 질문에 보여준 순서)을 그대로 쓴다 */
@@ -130,6 +145,7 @@ class LedgerQuestionService(
         val merchant = transaction.merchantId?.let { merchantRepository.findById(it).orElse(null) }
         return QuestionView(
             id = question.id,
+            transactionId = question.transactionId,
             chatId = question.chatId,
             telegramMessageId = question.telegramMessageId,
             status = question.status,
@@ -153,6 +169,7 @@ class LedgerQuestionService(
 
 data class QuestionView(
     val id: Long,
+    val transactionId: Long,
     val chatId: Long,
     /** 보낸 질문 메시지 id (보내기 전이면 null) */
     val telegramMessageId: Int?,

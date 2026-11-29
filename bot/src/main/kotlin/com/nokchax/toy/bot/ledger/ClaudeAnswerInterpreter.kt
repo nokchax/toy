@@ -9,9 +9,12 @@ import com.anthropic.errors.InternalServerException
 import com.anthropic.errors.PermissionDeniedException
 import com.anthropic.errors.RateLimitException
 import com.anthropic.errors.UnauthorizedException
+import com.anthropic.models.messages.Base64ImageSource
+import com.anthropic.models.messages.ContentBlockParam
 import com.anthropic.models.messages.MessageCreateParams
 import com.anthropic.models.messages.OutputConfig
 import com.anthropic.models.messages.StopReason
+import com.anthropic.models.messages.StructuredMessageCreateParams
 import com.anthropic.models.messages.StructuredOutputConfig
 import com.nokchax.toy.common.domain.ledger.Category
 import com.nokchax.toy.common.ledger.NewItem
@@ -21,6 +24,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
 import java.time.format.DateTimeFormatter
+import java.util.Base64
 
 @ConfigurationProperties("toy.ledger.llm")
 data class LedgerLlmProperties(
@@ -45,19 +49,23 @@ class ClaudeAnswerInterpreter(
 
     override val enabled: Boolean get() = properties.apiKey.isNotBlank()
 
-    override fun interpret(payment: PaymentInfo, answer: String, categories: List<Category>): List<NewItem> = call(ANSWER_SYSTEM, answerPrompt(payment, answer, categories), ItemsOutput::class.java).items.map { it.toNewItem() }
+    override fun interpret(payment: PaymentInfo, answer: String, categories: List<Category>): List<NewItem> = call(answerParams(payment, answer, categories)).items.map { it.toNewItem() }
 
     /** 분류 목록은 사람마다 바뀌므로 시스템 프롬프트가 아니라 메시지에 넣는다 */
     private fun categoryBlock(categories: List<Category>) = categories.joinToString("\n", "<categories>\n", "\n</categories>\n") { "- ${it.label}" }
 
-    private fun answerPrompt(payment: PaymentInfo, answer: String, categories: List<Category>) = buildString {
-        append(categoryBlock(categories))
+    private fun paymentBlock(payment: PaymentInfo) = buildString {
         appendLine("<payment>")
         appendLine("가맹점: ${payment.merchant}")
         appendLine("금액: ${payment.amount.toPlainString()} ${payment.currency}")
         appendLine("시각: ${payment.paidAt.format(TIME)}")
         payment.paymentMethod?.let { appendLine("결제수단: $it") }
         appendLine("</payment>")
+    }
+
+    private fun answerPrompt(payment: PaymentInfo, answer: String, categories: List<Category>) = buildString {
+        append(categoryBlock(categories))
+        append(paymentBlock(payment))
         appendLine("<answer>")
         appendLine(answer)
         append("</answer>")
@@ -65,28 +73,50 @@ class ClaudeAnswerInterpreter(
 
     private fun manualPrompt(text: String, categories: List<Category>) = "${categoryBlock(categories)}<message>\n$text\n</message>"
 
-    override fun interpretManual(text: String, categories: List<Category>): ManualExpense? {
-        val output = call(MANUAL_SYSTEM, manualPrompt(text, categories), ManualOutput::class.java)
-        if (!output.expense || output.amount <= 0) return null
-        return ManualExpense(output.merchant, BigDecimal.valueOf(output.amount), output.items.map { it.toNewItem() })
+    private fun captionBlock(caption: String?) = caption?.takeIf { it.isNotBlank() }?.let { "<caption>\n$it\n</caption>" } ?: "<caption></caption>"
+
+    override fun interpretManual(text: String, categories: List<Category>): ManualExpense? = call(manualParams(text, categories)).toExpense()
+
+    override fun interpretImage(payment: PaymentInfo, jpeg: ByteArray, caption: String?, categories: List<Category>): List<NewItem> = call(imageParams(payment, jpeg, caption, categories)).items.map { it.toNewItem() }
+
+    override fun interpretManualImage(jpeg: ByteArray, caption: String?, categories: List<Category>): ManualExpense? = call(manualImageParams(jpeg, caption, categories)).toExpense()
+
+    private fun ManualOutput.toExpense(): ManualExpense? {
+        if (!expense || amount <= 0) return null
+        return ManualExpense(merchant, BigDecimal.valueOf(amount), items.map { it.toNewItem() })
     }
 
     /** 요청 본문. 구조화된 출력 스키마가 잘못되면 여기서 바로 실패한다 (테스트에서 확인) */
-    internal fun <T : Any> params(system: String, userMessage: String, type: Class<T>) = MessageCreateParams.builder()
+    internal fun <T : Any> params(system: String, content: List<ContentBlockParam>, type: Class<T>) = MessageCreateParams.builder()
         .model(properties.model)
         .maxTokens(MAX_TOKENS)
         .system(system)
-        .addUserMessage(userMessage)
+        .addUserMessageOfContentBlockParams(content)
         .outputConfig(StructuredOutputConfig.builder<T>().format(type).effort(OutputConfig.Effort.of(properties.effort)).build())
         .build()
 
-    internal fun answerParams(payment: PaymentInfo, answer: String, categories: List<Category>) = params(ANSWER_SYSTEM, answerPrompt(payment, answer, categories), ItemsOutput::class.java)
+    private fun image(jpeg: ByteArray) = ContentBlockParam.ofImage(
+        Base64ImageSource.builder().mediaType(Base64ImageSource.MediaType.IMAGE_JPEG).data(Base64.getEncoder().encodeToString(jpeg)).build(),
+    )
 
-    internal fun manualParams(text: String, categories: List<Category>) = params(MANUAL_SYSTEM, manualPrompt(text, categories), ManualOutput::class.java)
+    internal fun answerParams(payment: PaymentInfo, answer: String, categories: List<Category>) = params(ANSWER_SYSTEM, listOf(ContentBlockParam.ofText(answerPrompt(payment, answer, categories))), ItemsOutput::class.java)
 
-    private fun <T : Any> call(system: String, userMessage: String, type: Class<T>): T {
-        val params = params(system, userMessage, type)
+    internal fun manualParams(text: String, categories: List<Category>) = params(MANUAL_SYSTEM, listOf(ContentBlockParam.ofText(manualPrompt(text, categories))), ManualOutput::class.java)
 
+    /** 사진은 글보다 앞에 둔다 */
+    internal fun imageParams(payment: PaymentInfo, jpeg: ByteArray, caption: String?, categories: List<Category>) = params(
+        IMAGE_SYSTEM,
+        listOf(image(jpeg), ContentBlockParam.ofText(categoryBlock(categories) + paymentBlock(payment) + captionBlock(caption))),
+        ItemsOutput::class.java,
+    )
+
+    internal fun manualImageParams(jpeg: ByteArray, caption: String?, categories: List<Category>) = params(
+        MANUAL_IMAGE_SYSTEM,
+        listOf(image(jpeg), ContentBlockParam.ofText(categoryBlock(categories) + captionBlock(caption))),
+        ManualOutput::class.java,
+    )
+
+    private fun <T : Any> call(params: StructuredMessageCreateParams<T>): T {
         val response = try {
             client.messages().create(params)
         } catch (e: RateLimitException) {
@@ -150,6 +180,35 @@ class ClaudeAnswerInterpreter(
             금액이 없거나 지출이 아니면 (인사, 질문 등) expense=false, merchant 는 빈 문자열, amount 는 0, items 는 빈 목록.
 
             $RULES
+        """.trimIndent()
+
+        private val IMAGE_RULES = """
+            사진 규칙:
+            - 사진에 보이는 품목만 쓴다. 흐려서 읽을 수 없는 줄은 건너뛴다.
+            - 할인 · 쿠폰 · 배달비 · 봉투 같은 줄은 품목으로 만들지 않는다 (배달비는 예외로 품목 "배달비" 로 둔다).
+            - amount 는 사진에 적힌 그 품목의 원화 금액 (수량을 곱한 금액). 없으면 0.
+            - <caption> 은 사진에 붙인 글. 누구 것인지 · 목적 같은 단서로 쓴다.
+        """.trimIndent()
+
+        private val IMAGE_SYSTEM = """
+            카드 결제 하나에 대해 사람이 "무엇을 샀는지" 대신 영수증 · 주문 화면 사진을 텔레그램으로 보냈다.
+            <payment> 는 결제 정보다. 사진에서 품목을 읽어 목록으로 만든다.
+            사진 속 합계가 결제 금액과 달라도 (부분 결제, 나눠 결제 등) 사진의 품목을 쓴다.
+            사진이 영수증 · 주문 화면이 아니면 사진에서 알 수 있는 것을 품목 하나로 만든다.
+
+            $RULES
+
+            $IMAGE_RULES
+        """.trimIndent()
+
+        private val MANUAL_IMAGE_SYSTEM = """
+            사람이 가계부 봇에게 질문 없이 사진을 보냈다. 카드 알림이 오지 않은 지출(현금 등)의 영수증 · 주문 화면일 수 있다.
+            영수증 · 주문 화면이면 expense=true, merchant 에 가게 이름, amount 에 결제한 총액(원, 할인 반영), items 에 품목을 넣는다.
+            영수증 · 주문 화면이 아니거나 총액을 읽을 수 없으면 expense=false, merchant 는 빈 문자열, amount 는 0, items 는 빈 목록.
+
+            $RULES
+
+            $IMAGE_RULES
         """.trimIndent()
     }
 }
