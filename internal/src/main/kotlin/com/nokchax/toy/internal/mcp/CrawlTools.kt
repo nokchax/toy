@@ -12,10 +12,14 @@ import com.nokchax.toy.crawl.service.CrawlView
 import com.nokchax.toy.crawl.service.HistoryView
 import com.nokchax.toy.crawl.service.Preview
 import com.nokchax.toy.crawl.service.RegisterCrawl
+import com.nokchax.toy.crawl.service.TrackResult
+import com.nokchax.toy.crawl.service.ValueView
 import com.nokchax.toy.internal.api.RegisterResponse
 import org.springframework.ai.mcp.annotation.McpTool
 import org.springframework.ai.mcp.annotation.McpToolParam
 import org.springframework.stereotype.Component
+import java.time.Clock
+import java.time.ZonedDateTime
 
 /**
  * MCP 도구 (Claude 등 MCP 클라이언트에서 크롤을 다룬다). 엔드포인트: POST /mcp
@@ -24,6 +28,7 @@ import org.springframework.stereotype.Component
 @Component
 class CrawlTools(
     private val crawlService: CrawlService,
+    private val clock: Clock,
     toyProperties: ToyProperties,
 ) {
     private val chatId = toyProperties.ownerChatId
@@ -90,6 +95,21 @@ class CrawlTools(
         @McpToolParam(description = "크롤 id") id: Long,
         @McpToolParam(description = "HTTP 또는 BROWSER") fetchMethod: FetchMethod,
     ): CrawlView = crawlService.changeFetchMethod(chatId, id, fetchMethod)
+
+    @McpTool(
+        name = "set_crawl_track_value",
+        description = "값 추이 저장 켜기/끄기. 켜면 실행할 때마다 필터를 통과한 첫 항목의 숫자(가격 등)를 저장한다. 켤 때 지금 읽은 값을 돌려주므로 엉뚱한 숫자인지 확인한다",
+    )
+    fun setCrawlTrackValue(
+        @McpToolParam(description = "크롤 id") id: Long,
+        @McpToolParam(description = "true 면 켜기, false 면 끄기 (쌓인 값은 남는다)") trackValue: Boolean,
+    ): TrackResult = crawlService.changeTrackValue(chatId, id, trackValue)
+
+    @McpTool(name = "crawl_values", description = "값 추이 (시각, 숫자 값, 원문). 시간 순서, 최대 5000개. value 가 null 이면 숫자가 없던 것 (품절 등)")
+    fun crawlValues(
+        @McpToolParam(description = "크롤 id") id: Long,
+        @McpToolParam(description = "최근 며칠. 없으면 전체", required = false) days: Long?,
+    ): List<ValueView> = crawlService.values(chatId, id, days?.let { ZonedDateTime.now(clock).minusDays(it) })
 
     @McpTool(name = "add_crawl_filter", description = "필터 추가. 필터는 모두 통과해야 알린다 (AND)")
     fun addCrawlFilter(

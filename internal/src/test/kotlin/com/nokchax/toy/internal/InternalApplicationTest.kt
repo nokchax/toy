@@ -65,6 +65,11 @@ class InternalApplicationTest {
     }
 
     @Test
+    fun `없는 크롤의 값 추이는 400`() {
+        assertThat(get("/api/crawls/999/values?days=30", apiKey = key).statusCode()).isEqualTo(400)
+    }
+
+    @Test
     fun `MCP 로 크롤 도구 목록을 받는다`() {
         val init = mcp(
             """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}""",
@@ -76,7 +81,7 @@ class InternalApplicationTest {
         val tools = mcp("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""", sessionId)
 
         assertThat(tools.statusCode()).isEqualTo(200)
-        assertThat(tools.body()).contains("list_crawls", "register_crawl", "run_crawl", "preview_crawl")
+        assertThat(tools.body()).contains("list_crawls", "register_crawl", "run_crawl", "preview_crawl", "set_crawl_track_value", "crawl_values")
     }
 
     @Test

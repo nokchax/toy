@@ -66,6 +66,16 @@ interface CrawlItemRepository : JpaRepository<CrawlItem, Long> {
     fun deleteAllByCrawlId(crawlId: Long): Int
 }
 
+interface CrawlValueRepository : JpaRepository<CrawlValue, Long> {
+
+    /** since 이후 값을 최근 것부터 최대 5000개 */
+    fun findTop5000ByCrawlIdAndObservedAtGreaterThanEqualOrderByObservedAtDesc(crawlId: Long, since: ZonedDateTime): List<CrawlValue>
+
+    @Modifying
+    @Query("DELETE FROM CrawlValue v WHERE v.crawlId = :crawlId")
+    fun deleteAllByCrawlId(crawlId: Long): Int
+}
+
 interface CrawlHistoryRepository : JpaRepository<CrawlHistory, Long> {
     fun findTop10ByCrawlIdOrderByIdDesc(crawlId: Long): List<CrawlHistory>
 

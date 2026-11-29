@@ -7,11 +7,13 @@ import com.nokchax.toy.common.domain.notification.NotificationsEnqueued
 import com.nokchax.toy.common.function.ellipsis
 import com.nokchax.toy.crawl.config.CrawlProperties
 import com.nokchax.toy.crawl.extract.ExtractedItem
+import com.nokchax.toy.crawl.extract.NumberParser
 import com.nokchax.toy.crawl.extract.resultHash
 import com.nokchax.toy.crawl.extract.snapshot
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
+import java.math.BigDecimal
 import java.time.Clock
 import java.time.Duration
 import java.time.ZonedDateTime
@@ -25,6 +27,7 @@ class CrawlResultRecorder(
     private val crawlRepository: CrawlRepository,
     private val itemRepository: CrawlItemRepository,
     private val historyRepository: CrawlHistoryRepository,
+    private val valueRepository: CrawlValueRepository,
     private val notificationRepository: NotificationRepository,
     private val eventPublisher: ApplicationEventPublisher,
     private val properties: CrawlProperties,
@@ -44,6 +47,9 @@ class CrawlResultRecorder(
 
         val passed = items.applyFilters(crawl.filters)
         val hash = passed.resultHash()
+
+        // 값 추이: 필터를 통과한 첫 항목. 숫자가 없으면(품절 등) 원문만 남긴다
+        val value = if (crawl.trackValue) passed.firstOrNull()?.let { valueRepository.save(it.toValue(crawl.id, now)) } else null
 
         val toNotify = when {
             // 처음 실행이면 기준값만 저장하고 알리지 않는다 (DB 에 직접 등록한 경우 포함)
@@ -77,7 +83,7 @@ class CrawlResultRecorder(
             ),
         )
 
-        return CrawlRunResult(CrawlStatus.SUCCESS, items.size, passed.size, toNotify?.size ?: 0)
+        return CrawlRunResult(CrawlStatus.SUCCESS, items.size, passed.size, toNotify?.size ?: 0, value = value?.numValue)
     }
 
     @Transactional
@@ -118,4 +124,8 @@ data class CrawlRunResult(
     val notifiedCount: Int = 0,
     val error: String? = null,
     val disabled: Boolean = false,
+    /** 값 추이를 켠 크롤이 이번에 읽은 숫자 */
+    val value: BigDecimal? = null,
 )
+
+fun ExtractedItem.toValue(crawlId: Long, observedAt: ZonedDateTime) = CrawlValue(crawlId, observedAt, NumberParser.parse(text), text)

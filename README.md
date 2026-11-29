@@ -21,7 +21,7 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 
 ```
 (A) 명령 · API   bot /cr add … · internal API · MCP ─▶ CrawlService ─▶ DB 에 설정 저장 (+ 지금 보이는 항목을 기준값으로)
-(B) 주기 실행     crawler 매분 ─▶ 실행할 크롤 선점 ─▶ 가져오기 → 뽑기 → 거르기 → 새 항목 판별 ─▶ 알림 큐 저장
+(B) 주기 실행     crawler 매분 ─▶ 실행할 크롤 선점 ─▶ 가져오기 → 뽑기 → 거르기 → 새 항목 판별 ─▶ 알림 큐 저장 (+ 값 추이)
 (C) 알림 발송     bot ─▶ 알림 큐 (5초마다, bot 안에서 생긴 알림은 바로) ─▶ TelegramSender ─▶ 텔레그램
 ```
 
@@ -29,6 +29,8 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 - 이미 본 항목 · 보낼 알림 · 실행 기록은 한 트랜잭션으로 저장해서 알림이 유실되거나 중복되지 않는다.
 - 발송이 실패하면 알림 큐에 남아 1, 2, 4 … 분 간격으로 다시 보낸다.
 - 크롤이 연속 5번 실패하면 끄고 알린다.
+- 값 추이를 켠 크롤은 실행할 때마다 필터를 통과한 첫 항목의 숫자(가격 등)를 `crawl_values` 에 남긴다. 값이 그대로여도 남기고, 숫자가 없으면(품절 등) 원문만 남긴다. 실패한 실행은 남기지 않는다. 그래프는 익스터널 크롤 상세에서 본다.
+- DB 의 불린 컬럼은 `'TRUE'` / `'FALSE'` 문자열로 저장한다 (`BooleanTextConverter`, `varchar(5)` + check 제약).
 - 가져오기는 크롤마다 고른다. 기본은 `HTTP`(Jsoup, HTML 만), `BROWSER` 는 `browser` 컨테이너에 붙어 JS 가 그린 뒤의 HTML 을 받는다.
   - 브라우저는 계속 떠 있고 요청마다 세션(탭)만 열고 닫는다. 앱을 배포해도 브라우저는 그대로다.
   - 크롤의 selector 에 걸리는 요소가 나타날 때까지 최대 10초 기다린다.
@@ -44,7 +46,7 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 | `bot` | 앱 | 텔레그램 수신 (`TelegramBot`), 명령어 (`@BotCommand` / `@SubCommand`), 발송 (`TelegramSender`, `NotificationDispatcher`) |
 | `crawler` | 앱 | `CrawlScheduler` |
 | `internal` | 앱 | `CrawlApiController` (REST), `CrawlTools` (MCP 도구), `ApiKeyFilter` |
-| `external` | 앱 | `PageController` + Thymeleaf 템플릿, `SecurityConfig` (폼 로그인) |
+| `external` | 앱 | `PageController` + Thymeleaf 템플릿, `ValueChart` (값 추이 SVG), `SecurityConfig` (폼 로그인) |
 
 크롤 엔진 · 서비스는 `crawl-core` 를 bot · crawler · internal 이 함께 쓴다 (봇의 `/cr test` · `/cr run` 은 봇이 직접 가져온다).
 
@@ -61,11 +63,14 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 /cr cron <id> 30m                               10m · 1h · "*/10 * * * *" · "0 0 9 * * *"
 /cr mode <id> new|changed|always
 /cr fetch <id> http|browser                     가져오는 방법 변경
+/cr track <id> on|off                           값 추이 저장. 켜면 지금 읽은 숫자를 보여준다
+/cr values <id>                                 최근 값 10개 · 최저 · 최고
 /cr on|off|run|history|del <id>
 ```
 
 - 필터는 번호 순서대로 **모두** 통과해야 남는다 (AND). OR 은 `regex "a|b"`.
 - 알림 모드: `new` 처음 보는 항목 · `changed` 결과가 바뀌면 · `always` 실행할 때마다.
+- 값 추이는 항목 글자에서 처음 나오는 숫자를 읽는다 (`2,249,000원` → 2249000). `10% 할인 2,249,000원` 처럼 다른 숫자가 앞에 있으면 selector 를 숫자 부분만 고르게 한다.
 - 가져오기: `http` (기본) · `browser` JS 로 내용을 그리는 페이지용. 느리고 무거우니 http 로 안 보일 때만 쓴다.
 
 ## 인터널 API · MCP
@@ -76,19 +81,21 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 GET    /api/crawls                    목록
 GET    /api/crawls/{id}               상세
 GET    /api/crawls/{id}/history       최근 실행 기록
+GET    /api/crawls/{id}/values?days=30  값 추이 (days 없으면 전체, 최대 5000개)
 POST   /api/crawls/preview            {"url", "selector", "selectorType"?, "fetchMethod"?}  저장하지 않고 미리보기
 POST   /api/crawls                    {"name", "url", "selector", "selectorType"?, "cron"?, "notifyMode"?, "fetchMethod"?}
 POST   /api/crawls/{id}/run           지금 실행 (알림은 bot 이 보낸다)
 PUT    /api/crawls/{id}/active        {"active": true|false}
 PUT    /api/crawls/{id}/cron          {"cron": "1h"}
 PUT    /api/crawls/{id}/mode          {"notifyMode": "NEW_ITEMS"|"CHANGED"|"ALWAYS"}
+PUT    /api/crawls/{id}/track-value   {"trackValue": true|false}  켜면 지금 읽은 값을 함께 준다
 PUT    /api/crawls/{id}/fetch-method  {"fetchMethod": "HTTP"|"BROWSER"}
 POST   /api/crawls/{id}/filters       {"op": "contains", "pattern": "특가", "field"?: "TEXT"|"URL"}
 DELETE /api/crawls/{id}/filters/{seq}
 DELETE /api/crawls/{id}
 ```
 
-MCP 도구 (Streamable HTTP, `POST /mcp`): `list_crawls` · `get_crawl` · `crawl_history` · `preview_crawl` · `register_crawl` · `run_crawl` · `set_crawl_active` · `change_crawl_cron` · `change_crawl_fetch_method` · `add_crawl_filter` · `remove_crawl_filter`
+MCP 도구 (Streamable HTTP, `POST /mcp`): `list_crawls` · `get_crawl` · `crawl_history` · `preview_crawl` · `register_crawl` · `run_crawl` · `set_crawl_active` · `change_crawl_cron` · `change_crawl_fetch_method` · `set_crawl_track_value` · `crawl_values` · `add_crawl_filter` · `remove_crawl_filter`
 
 ```sh
 # Claude Code 에 등록 (로컬 실행 기준)

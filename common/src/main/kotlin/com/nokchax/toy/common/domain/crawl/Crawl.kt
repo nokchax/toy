@@ -41,8 +41,13 @@ class Crawl(
     var cron: String = cron
         protected set
 
-    @Column(nullable = false)
+    @Column(nullable = false, length = 5)
     var active: Boolean = true
+        protected set
+
+    /** 켜면 실행할 때마다 필터를 통과한 첫 항목의 숫자를 crawl_values 에 남긴다 */
+    @Column(nullable = false, length = 5)
+    var trackValue: Boolean = false
         protected set
 
     var nextRunAt: ZonedDateTime? = null
@@ -86,6 +91,10 @@ class Crawl(
 
     fun deactivate() {
         active = false
+    }
+
+    fun changeTrackValue(track: Boolean) {
+        trackValue = track
     }
 
     /** 등록 시점의 결과를 기준값으로 기록한다. 이후 실행부터 새 항목을 판별한다. */
