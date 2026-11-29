@@ -1,7 +1,12 @@
 package com.nokchax.toy.external
 
+import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
 import com.nokchax.toy.common.domain.ledger.LedgerParseStatus
+import com.nokchax.toy.common.domain.ledger.LedgerRawMessage
 import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
+import com.nokchax.toy.common.domain.ledger.LedgerRawSource
+import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
+import com.nokchax.toy.common.ledger.LedgerIngestService
 import com.nokchax.toy.external.hook.HookRateLimiter
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -17,12 +22,16 @@ import java.net.http.HttpResponse
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
+import java.time.ZonedDateTime
 
 /** 폰이 결제 알림을 보내는 /hook/notifications: 키 · 원문 저장 · 중복 · 크기 제한 */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 class HookTest(
     @Autowired private val repository: LedgerRawMessageRepository,
+    @Autowired private val transactionRepository: LedgerTransactionRepository,
+    @Autowired private val merchantRepository: LedgerMerchantRepository,
+    @Autowired private val ingestService: LedgerIngestService,
 ) {
     @LocalServerPort
     private var port: Int = 0
@@ -43,8 +52,12 @@ class HookTest(
 
     @BeforeEach
     fun clean() {
+        transactionRepository.deleteAll()
+        merchantRepository.deleteAll()
         repository.deleteAll()
     }
+
+    private fun transactions() = transactionRepository.findAll().sortedBy { it.id }
 
     @Test
     fun `키가 없거나 틀리면 401 이고 저장하지 않는다`() {
@@ -62,7 +75,60 @@ class HookTest(
         val saved = repository.findAllByChatIdOrderByIdDesc(100L).single()
         assertThat(saved.body).isEqualTo(sample)
         assertThat(saved.sender).isEqualTo("com.shcard.smartpay")
-        assertThat(saved.parseStatus).isEqualTo(LedgerParseStatus.PENDING)
+        assertThat(saved.parseStatus).isEqualTo(LedgerParseStatus.PARSED)
+    }
+
+    @Test
+    fun `받은 결제 알림은 바로 파싱해서 가맹점과 결제를 만든다`() {
+        post(sample)
+
+        val payment = transactions().single()
+        assertThat(payment.amount).isEqualByComparingTo("12500")
+        assertThat(payment.currency).isEqualTo("KRW")
+        assertThat(payment.paymentMethod).isEqualTo("신한카드(1234)")
+        assertThat(payment.rawMessageId).isEqualTo(repository.findAll().single().id)
+        assertThat(merchantRepository.findAll().single().rawName).isEqualTo("스타벅스강남점")
+
+        // 같은 가맹점이면 가맹점을 다시 만들지 않는다
+        post(sample.replace("12,500원", "6,000원"))
+        assertThat(merchantRepository.count()).isEqualTo(1)
+        assertThat(transactions()).hasSize(2)
+    }
+
+    @Test
+    fun `취소 알림은 원거래에 취소 시각을 찍고, 원거래가 없으면 음수로 넣는다`() {
+        post(sample)
+        post("[Web발신]\n신한카드(1234)승인취소 홍*동 12,500원 11/29 13:00 스타벅스강남점")
+
+        val original = transactions().single()
+        assertThat(original.canceledAt).isNotNull()
+
+        post("[Web발신]\n신한카드(1234)승인취소 홍*동 3,000원 11/29 13:10 편의점")
+        assertThat(transactions().last().amount).isEqualByComparingTo("-3000")
+    }
+
+    @Test
+    fun `결제가 아닌 알림은 IGNORED, 못 읽은 알림은 FAILED 로 원문만 남긴다`() {
+        post("(광고)신한카드 결제하면 최대 10,000원 할인!")
+        post("신한카드 승인 완료")
+
+        val byStatus = repository.findAll().associate { it.parseStatus to it.parseError }
+        assertThat(byStatus).containsEntry(LedgerParseStatus.IGNORED, "광고").containsEntry(LedgerParseStatus.FAILED, "금액을 찾지 못함")
+        assertThat(transactions()).isEmpty()
+    }
+
+    @Test
+    fun `다시 처리하면 PENDING 원문도 결제가 되고, 이미 결제가 된 원문은 건드리지 않는다`() {
+        post(sample)
+        repository.save(
+            LedgerRawMessage(100L, LedgerRawSource.NOTIFICATION, "test", "삼성카드 승인 9,900원 11/29 08:00 김밥천국", "h-1", ZonedDateTime.now()),
+        )
+
+        val result = ingestService.reprocess(100L)
+
+        assertThat(result.processed).isEqualTo(1)
+        assertThat(result.parsed).isEqualTo(1)
+        assertThat(transactions().map { it.amount.toInt() }).containsExactly(12500, 9900)
     }
 
     @Test

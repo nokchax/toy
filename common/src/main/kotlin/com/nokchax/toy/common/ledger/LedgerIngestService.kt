@@ -1,25 +1,40 @@
 package com.nokchax.toy.common.ledger
 
+import com.nokchax.toy.common.domain.ledger.LedgerMerchant
+import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
+import com.nokchax.toy.common.domain.ledger.LedgerParseStatus
 import com.nokchax.toy.common.domain.ledger.LedgerRawMessage
 import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
 import com.nokchax.toy.common.domain.ledger.LedgerRawSource
+import com.nokchax.toy.common.domain.ledger.LedgerTransaction
+import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
+import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
 import com.nokchax.toy.common.function.ellipsis
 import com.nokchax.toy.common.function.sha256
+import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
+import java.math.BigDecimal
 import java.time.Clock
 import java.time.ZonedDateTime
 
 /**
- * 결제 알림 수신: 원문 저장 (→ 다음 단계에서 파싱 → 결제 · 질문 생성).
- * 지금은 원문만 PENDING 으로 저장한다. 실제 알림 원문이 쌓이면 그걸 보고 파서를 만든다.
+ * 결제 알림 수신: 원문 저장 → 파싱 → 가맹점 · 결제 생성 (취소면 원거래에 취소 시각).
+ * 원문 저장과 파싱은 트랜잭션을 나눈다. 파싱이 실패해도 원문은 남고 FAILED 가 된다.
  * 모든 앱에서 빈으로 뜨므로 DB 와 Clock 만 쓴다 (docs/ledger-plan.md "common 에 로직을 둘 때 지킬 것").
  */
 @Service
 class LedgerIngestService(
     private val rawMessageRepository: LedgerRawMessageRepository,
+    private val merchantRepository: LedgerMerchantRepository,
+    private val transactionRepository: LedgerTransactionRepository,
+    transactionManager: PlatformTransactionManager,
     private val clock: Clock,
 ) {
+    private val log = KotlinLogging.logger {}
+    private val transaction = TransactionTemplate(transactionManager)
 
     fun ingestNotification(chatId: Long, sender: String?, body: String): IngestResult {
         val text = body.trim()
@@ -30,13 +45,99 @@ class LedgerIngestService(
         val hash = "${app ?: ""}\n$text".sha256()
         if (rawMessageRepository.existsByChatIdAndBodyHash(chatId, hash)) return IngestResult.DUPLICATE
 
-        return try {
+        val raw = try {
             rawMessageRepository.save(LedgerRawMessage(chatId, LedgerRawSource.NOTIFICATION, app, text, hash, ZonedDateTime.now(clock)))
-            IngestResult.SAVED
         } catch (e: DataIntegrityViolationException) {
             // 같은 알림이 동시에 두 번 들어온 경우 (unique 제약)
-            IngestResult.DUPLICATE
+            return IngestResult.DUPLICATE
         }
+
+        process(raw.id)
+        return IngestResult.SAVED
+    }
+
+    /**
+     * 결제로 만들지 못한 원문(PENDING · FAILED · IGNORED)을 다시 처리한다. 파서를 고친 뒤 부른다.
+     * PARSED 는 건드리지 않는다 (이미 결제가 있다).
+     */
+    fun reprocess(chatId: Long): ReprocessResult {
+        val ids = rawMessageRepository.findIdsByStatus(chatId, REPROCESS_STATUSES)
+        val statuses = ids.map { process(it) }
+        return ReprocessResult(
+            processed = ids.size,
+            parsed = statuses.count { it == LedgerParseStatus.PARSED },
+            ignored = statuses.count { it == LedgerParseStatus.IGNORED },
+            failed = statuses.count { it == LedgerParseStatus.FAILED },
+        )
+    }
+
+    /** 원문 하나를 파싱해서 결제를 만든다. 예상 못 한 오류도 FAILED 로 남긴다 */
+    private fun process(rawId: Long): LedgerParseStatus = try {
+        transaction.execute { apply(rawMessageRepository.findById(rawId).orElseThrow()) }
+    } catch (e: Exception) {
+        log.error(e) { "ledger raw#$rawId 처리 실패" }
+        transaction.execute {
+            rawMessageRepository.findById(rawId).orElseThrow().apply { markFailed("${e.javaClass.simpleName}: ${e.message}") }.parseStatus
+        }
+    }
+
+    private fun apply(raw: LedgerRawMessage): LedgerParseStatus {
+        if (raw.parseStatus == LedgerParseStatus.PARSED) return raw.parseStatus
+
+        when (val result = NotificationParser.parse(raw.body, raw.receivedAt)) {
+            is ParseResult.NotPayment -> raw.markIgnored(result.reason)
+
+            is ParseResult.Failure -> raw.markFailed(result.reason)
+
+            is ParseResult.Payment -> {
+                val merchant = merchantOf(raw.chatId, result.merchant)
+                if (result.kind == PaymentKind.CANCEL) cancel(raw, merchant, result) else record(raw, merchant, result, result.amount)
+                raw.markParsed()
+            }
+        }
+        return raw.parseStatus
+    }
+
+    /** 취소: 같은 가맹점 · 금액의 60일 안 원거래를 찾아 취소 시각을 찍는다. 못 찾으면 음수 금액으로 넣는다 */
+    private fun cancel(raw: LedgerRawMessage, merchant: LedgerMerchant, payment: ParseResult.Payment) {
+        val original = transactionRepository.findCancelTargets(
+            raw.chatId,
+            merchant.id,
+            payment.amount,
+            payment.currency,
+            payment.paidAt.minusDays(CANCEL_LOOKBACK_DAYS),
+            payment.paidAt,
+        ).firstOrNull()
+
+        if (original != null) original.cancel(payment.paidAt) else record(raw, merchant, payment, payment.amount.negate())
+    }
+
+    private fun record(raw: LedgerRawMessage, merchant: LedgerMerchant, payment: ParseResult.Payment, amount: BigDecimal) {
+        if (transactionRepository.findByRawMessageId(raw.id) != null) return
+        transactionRepository.save(
+            LedgerTransaction(
+                chatId = raw.chatId,
+                rawMessageId = raw.id,
+                merchantId = merchant.id,
+                source = LedgerTransactionSource.NOTIFICATION,
+                paidAt = payment.paidAt,
+                amount = amount,
+                currency = payment.currency,
+                paymentMethod = payment.paymentMethod?.ellipsis(LedgerTransaction.PAYMENT_METHOD_LENGTH),
+                installmentMonths = payment.installmentMonths,
+            ),
+        )
+    }
+
+    private fun merchantOf(chatId: Long, name: String): LedgerMerchant {
+        val rawName = name.ellipsis(LedgerMerchant.RAW_NAME_LENGTH)
+        return merchantRepository.findByChatIdAndRawName(chatId, rawName)
+            ?: merchantRepository.save(LedgerMerchant(chatId, rawName, rawName.ellipsis(LedgerMerchant.DISPLAY_NAME_LENGTH)))
+    }
+
+    companion object {
+        private val REPROCESS_STATUSES = listOf(LedgerParseStatus.PENDING, LedgerParseStatus.FAILED, LedgerParseStatus.IGNORED)
+        private const val CANCEL_LOOKBACK_DAYS = 60L
     }
 }
 
@@ -45,3 +146,10 @@ enum class IngestResult {
     DUPLICATE,
     EMPTY,
 }
+
+data class ReprocessResult(
+    val processed: Int,
+    val parsed: Int,
+    val ignored: Int,
+    val failed: Int,
+)

@@ -23,7 +23,7 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 (A) 명령 · API   bot /cr add … · internal API · MCP ─▶ CrawlService ─▶ DB 에 설정 저장 (+ 지금 보이는 항목을 기준값으로)
 (B) 주기 실행     crawler 매분 ─▶ 실행할 크롤 선점 ─▶ 가져오기 → 뽑기 → 거르기 → 새 항목 판별 ─▶ 알림 큐 저장 (+ 값 추이)
 (C) 알림 발송     bot ─▶ 알림 큐 (5초마다, bot 안에서 생긴 알림은 바로) ─▶ TelegramSender ─▶ 텔레그램
-(D) 가계부 수신   폰 결제 알림 ─(MacroDroid)─▶ external /hook/notifications ─▶ LedgerIngestService ─▶ 원문 저장 (파싱은 다음 단계)
+(D) 가계부 수신   폰 결제 알림 ─(MacroDroid)─▶ external /hook/notifications ─▶ LedgerIngestService ─▶ 원문 저장 → 파싱 → 가맹점 · 결제
 ```
 
 - 다른 앱은 알림 큐(`notification_messages`)에 쌓기만 하고 발송은 bot 만 한다. 텔레그램 라이브러리도 `bot` 모듈에만 있다.
@@ -46,7 +46,7 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 | `crawl-core` | 라이브러리 | 크롤 엔진 (`FetcherRouter` → `HttpFetcher` · `BrowserFetcher` → `Extractor` → 필터 → `CrawlResultRecorder`), `CrawlClaimer`, `CrawlService` |
 | `bot` | 앱 | 텔레그램 수신 (`TelegramBot`), 명령어 (`@BotCommand` / `@SubCommand`), 발송 (`TelegramSender`, `NotificationDispatcher`) |
 | `crawler` | 앱 | `CrawlScheduler` |
-| `internal` | 앱 | `CrawlApiController` (REST), `CrawlTools` (MCP 도구), `ApiKeyFilter` |
+| `internal` | 앱 | `CrawlApiController` · `LedgerApiController` (REST), `CrawlTools` · `LedgerTools` (MCP 도구), `ApiKeyFilter` |
 | `external` | 앱 | `PageController` + Thymeleaf 템플릿, `ValueChart` (값 추이 SVG), `SecurityConfig` (폼 로그인), `HookController` · `HookKeyFilter` (결제 알림 수신) |
 
 크롤 엔진 · 서비스는 `crawl-core` 를 bot · crawler · internal 이 함께 쓴다 (봇의 `/cr test` · `/cr run` 은 봇이 직접 가져온다).
@@ -94,9 +94,13 @@ PUT    /api/crawls/{id}/fetch-method  {"fetchMethod": "HTTP"|"BROWSER"}
 POST   /api/crawls/{id}/filters       {"op": "contains", "pattern": "특가", "field"?: "TEXT"|"URL"}
 DELETE /api/crawls/{id}/filters/{seq}
 DELETE /api/crawls/{id}
+
+GET    /api/ledger/raw-messages?status=FAILED  받은 알림 원문 최근 100개 (status 없으면 전체)
+GET    /api/ledger/transactions?days=30        결제 (최대 500개)
+POST   /api/ledger/reprocess                   PARSED 가 아닌 원문을 지금 파서로 다시 처리
 ```
 
-MCP 도구 (Streamable HTTP, `POST /mcp`): `list_crawls` · `get_crawl` · `crawl_history` · `preview_crawl` · `register_crawl` · `run_crawl` · `set_crawl_active` · `change_crawl_cron` · `change_crawl_fetch_method` · `set_crawl_track_value` · `crawl_values` · `add_crawl_filter` · `remove_crawl_filter`
+MCP 도구 (Streamable HTTP, `POST /mcp`): `list_crawls` · `get_crawl` · `crawl_history` · `preview_crawl` · `register_crawl` · `run_crawl` · `set_crawl_active` · `change_crawl_cron` · `change_crawl_fetch_method` · `set_crawl_track_value` · `crawl_values` · `add_crawl_filter` · `remove_crawl_filter` · 가계부 `ledger_raw_messages` · `ledger_transactions` · `reprocess_ledger`
 
 ```sh
 # Claude Code 에 등록 (로컬 실행 기준)
@@ -112,7 +116,7 @@ claude mcp add --transport http toy http://<NAS 내부망 IP>:8090/mcp --header 
 
 ## 가계부: 결제 알림 수신
 
-계획 전체는 [docs/ledger-plan.md](docs/ledger-plan.md). 지금은 알림 원문을 받아 저장하는 단계까지 있다.
+계획 전체는 [docs/ledger-plan.md](docs/ledger-plan.md). 지금은 알림 원문을 받아 결제로 만드는 단계까지 있다.
 
 ```
 POST /hook/notifications                 (external, 리버스 프록시로 공개된 주소)
@@ -125,7 +129,12 @@ Content-Type: text/plain
 
 - 응답은 `{"status": "saved" | "duplicate" | "empty"}` 뿐이고 저장한 데이터는 돌려주지 않는다. 키가 틀리면 401, 4000자를 넘으면 413, IP 하나가 1분에 30번을 넘기면 429.
 - charset 이 없어도 UTF-8 로 읽는다. 같은 앱의 같은 알림은 한 번만 저장한다 (`ledger_raw_messages.body_hash`).
-- 원문은 `PENDING` 으로 저장한다. 파서를 만든 뒤 쌓인 원문을 처리한다.
+- 받으면 원문을 저장한 뒤 바로 `NotificationParser` 로 읽어 가맹점(`ledger_merchants`)과 결제(`ledger_transactions`)를 만든다.
+  - 카드사별 형식에 맞추지 않고 승인/취소 · 금액(원 · 쉼표 · 외화) · 날짜와 시각 · 카드 · 할부를 찾아 지운 뒤, 남은 마지막 덩어리를 가맹점으로 본다.
+  - 결과는 원문의 `parse_status` 로 남는다: `PARSED` 결제로 만듦 · `IGNORED` 결제 아님(광고 · 청구 안내 · 거절) · `FAILED` 못 읽음 (사유는 `parse_error`).
+  - 취소는 60일 안의 같은 가맹점 · 금액 원거래에 취소 시각을 찍는다. 못 찾으면 음수 금액으로 넣는다.
+  - 파서를 고친 뒤 `POST /api/ledger/reprocess` (MCP `reprocess_ledger`) 로 `PARSED` 가 아닌 원문을 다시 처리한다.
+- 같은 결제를 두 경로(문자 · 카드사 앱)로 받으면 보낸 앱이 달라서 두 건이 된다. 한 카드에는 한 경로만 받는다.
 - `TOY_HOOK_API_KEY` 는 `TOY_INTERNAL_API_KEY` 와 다른 값으로 둔다 (폰에 두는 키라서). 비어 있으면 모든 요청을 거부한다.
 - 로그인 체인과 따로 돈다: 세션 · CSRF 없음, 키만 본다.
 

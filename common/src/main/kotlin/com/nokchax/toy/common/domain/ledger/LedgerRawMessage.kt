@@ -1,6 +1,7 @@
 package com.nokchax.toy.common.domain.ledger
 
 import com.nokchax.toy.common.domain.BaseEntity
+import com.nokchax.toy.common.function.ellipsis
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
@@ -37,9 +38,25 @@ class LedgerRawMessage(
     var parseStatus: LedgerParseStatus = LedgerParseStatus.PENDING
         protected set
 
+    /** 실패 사유, 또는 결제가 아니라고 본 이유 */
     @Column(length = 1000)
     var parseError: String? = null
         protected set
+
+    fun markParsed() {
+        parseStatus = LedgerParseStatus.PARSED
+        parseError = null
+    }
+
+    fun markIgnored(reason: String) {
+        parseStatus = LedgerParseStatus.IGNORED
+        parseError = reason.ellipsis(1000)
+    }
+
+    fun markFailed(reason: String) {
+        parseStatus = LedgerParseStatus.FAILED
+        parseError = reason.ellipsis(1000)
+    }
 
     companion object {
         const val SENDER_LENGTH = 64
