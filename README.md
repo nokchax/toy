@@ -114,7 +114,7 @@ GET    /api/ledger/month?month=2026-11         한 달 결산 (없으면 이번 
 POST   /api/ledger/reprocess                   PARSED 가 아닌 원문을 지금 파서로 다시 처리
 ```
 
-MCP 도구 (Streamable HTTP, `POST /mcp`): `list_crawls` · `get_crawl` · `crawl_history` · `preview_crawl` · `register_crawl` · `run_crawl` · `set_crawl_active` · `change_crawl_cron` · `change_crawl_fetch_method` · `set_crawl_track_value` · `crawl_values` · `add_crawl_filter` · `remove_crawl_filter` · 가계부 `ledger_raw_messages` · `ledger_transactions` · `ledger_questions` · `ledger_summary` · `ledger_month_report` · `reprocess_ledger` · 주문내역 준비 `order_browser_login` · `order_browser_close` · `order_browser_open`
+MCP 도구 (Streamable HTTP, `POST /mcp`): `list_crawls` · `get_crawl` · `crawl_history` · `preview_crawl` · `register_crawl` · `run_crawl` · `set_crawl_active` · `change_crawl_cron` · `change_crawl_fetch_method` · `set_crawl_track_value` · `crawl_values` · `add_crawl_filter` · `remove_crawl_filter` · 가계부 `ledger_raw_messages` · `ledger_transactions` · `ledger_questions` · `ledger_summary` · `ledger_month_report` · `reprocess_ledger` · 주문내역 준비 `order_browser_login` · `order_browser_close` · `order_browser_open` (페이지가 부른 데이터 요청 주소 포함) · `order_browser_get` (그 주소를 GET 으로 읽기)
 
 ```sh
 # Claude Code 에 등록 (로컬 실행 기준)

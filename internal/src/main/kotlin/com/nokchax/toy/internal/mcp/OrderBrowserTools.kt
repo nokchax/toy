@@ -1,5 +1,6 @@
 package com.nokchax.toy.internal.mcp
 
+import com.nokchax.toy.crawl.order.ApiResponse
 import com.nokchax.toy.crawl.order.LoginStatus
 import com.nokchax.toy.crawl.order.OrderBrowser
 import com.nokchax.toy.crawl.order.PageSnapshot
@@ -38,6 +39,17 @@ class OrderBrowserTools(
         @McpToolParam(description = "열 주소. 예: https://pay.naver.com/pc/history", required = true) url: String,
         @McpToolParam(description = "돌려받을 본문 최대 글자 수. 기본 4000", required = false) maxChars: Int?,
     ): PageSnapshot = orderBrowser.inspect(url, (maxChars ?: 4000).coerceIn(100, 20000))
+
+    @McpTool(
+        name = "order_browser_get",
+        description = "로그인 프로필로 pageUrl 을 연 뒤 그 페이지 안에서 apiUrl 을 GET 으로 부른다 (쿠키 포함). " +
+            "order_browser_open 의 dataRequests 에서 찾은 데이터 주소의 응답(JSON 등)을 보는 용도. GET 만 한다",
+    )
+    fun get(
+        @McpToolParam(description = "먼저 열 페이지 (같은 도메인 쿠키 · CORS 를 맞추려고). 예: https://pay.naver.com/pc/history", required = true) pageUrl: String,
+        @McpToolParam(description = "부를 데이터 주소", required = true) apiUrl: String,
+        @McpToolParam(description = "돌려받을 본문 최대 글자 수. 기본 8000", required = false) maxChars: Int?,
+    ): ApiResponse = orderBrowser.get(pageUrl, apiUrl, (maxChars ?: 8000).coerceIn(100, 50000))
 
     companion object {
         private const val NAVER_LOGIN = "https://nid.naver.com/nidlogin.login?url=https%3A%2F%2Fpay.naver.com%2F"

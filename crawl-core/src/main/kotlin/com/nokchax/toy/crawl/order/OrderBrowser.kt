@@ -4,6 +4,7 @@ import com.nokchax.toy.crawl.config.CrawlProperties
 import com.nokchax.toy.crawl.fetch.FetchException
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.openqa.selenium.By
+import org.openqa.selenium.JavascriptExecutor
 import org.openqa.selenium.WebDriver
 import org.openqa.selenium.WebDriverException
 import org.openqa.selenium.chrome.ChromeOptions
@@ -76,6 +77,7 @@ class OrderBrowser(
                     text = text.take(maxChars),
                     textLength = text.length,
                     cookieNames = driver.manage().cookies.map { it.name }.sorted(),
+                    dataRequests = dataRequests(driver),
                 )
             } catch (e: WebDriverException) {
                 throw FetchException("페이지를 열지 못함: ${e.firstLine()}", e)
@@ -84,6 +86,38 @@ class OrderBrowser(
             }
         }
     }
+
+    /**
+     * pageUrl 을 연 뒤 그 페이지 안에서 apiUrl 을 GET 으로 부른다 (로그인 쿠키 포함). 페이지가 부르는 데이터 주소를 읽어 보는 용도.
+     * GET 만 한다: 결제 · 송금 같은 동작은 하지 않는다.
+     */
+    fun get(pageUrl: String, apiUrl: String, maxChars: Int = 8000): ApiResponse {
+        closeLogin()
+        return lock.withLock {
+            val driver = connect()
+            try {
+                driver.get(pageUrl)
+                Thread.sleep(settings.settle)
+                val result = (driver as JavascriptExecutor).executeAsyncScript(GET_SCRIPT, apiUrl) as? Map<*, *> ?: emptyMap<String, Any?>()
+                val body = result["body"]?.toString().orEmpty()
+                ApiResponse(
+                    status = (result["status"] as? Number)?.toInt() ?: 0,
+                    contentType = result["contentType"]?.toString().orEmpty(),
+                    body = body.take(maxChars),
+                    bodyLength = body.length,
+                )
+            } catch (e: WebDriverException) {
+                throw FetchException("데이터 주소를 부르지 못함: ${e.firstLine()}", e)
+            } finally {
+                runCatching { driver.quit() }.onFailure { log.warn(it) { "order browser quit failed" } }
+            }
+        }
+    }
+
+    /** 페이지가 부른 데이터 요청(XHR · fetch) 주소 */
+    private fun dataRequests(driver: WebDriver): List<String> = runCatching {
+        ((driver as JavascriptExecutor).executeScript(RESOURCES_SCRIPT) as? List<*>).orEmpty().filterIsInstance<String>()
+    }.getOrDefault(emptyList()).distinct().take(MAX_REQUESTS)
 
     /** 세션 시간 제한에 닫히지 않도록 30초마다 건드리고, 시간이 되면 닫는다 */
     private fun keepAlive(window: LoginWindow) {
@@ -128,8 +162,28 @@ class OrderBrowser(
 
     companion object {
         private val KEEP_ALIVE: Duration = Duration.ofSeconds(30)
+        private const val MAX_REQUESTS = 100
+
+        private const val RESOURCES_SCRIPT =
+            "return performance.getEntriesByType('resource')" +
+                ".filter(e => e.initiatorType === 'xmlhttprequest' || e.initiatorType === 'fetch').map(e => e.name);"
+
+        /** executeAsyncScript: 마지막 인자가 끝났을 때 부르는 콜백 */
+        private const val GET_SCRIPT = """
+            const done = arguments[arguments.length - 1];
+            fetch(arguments[0], { method: 'GET', credentials: 'include', headers: { 'Accept': 'application/json, text/plain, */*' } })
+              .then(r => r.text().then(body => done({ status: r.status, contentType: r.headers.get('content-type') || '', body })))
+              .catch(e => done({ status: 0, contentType: '', body: String(e) }));
+        """
     }
 }
+
+data class ApiResponse(
+    val status: Int,
+    val contentType: String,
+    val body: String,
+    val bodyLength: Int,
+)
 
 data class LoginStatus(
     val url: String,
@@ -143,4 +197,6 @@ data class PageSnapshot(
     val text: String,
     val textLength: Int,
     val cookieNames: List<String>,
+    /** 페이지가 부른 데이터 요청 주소 (수집기가 읽을 데이터를 찾는 데 쓴다) */
+    val dataRequests: List<String> = emptyList(),
 )
