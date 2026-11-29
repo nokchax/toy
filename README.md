@@ -114,7 +114,7 @@ GET    /api/ledger/month?month=2026-11         한 달 결산 (없으면 이번 
 POST   /api/ledger/reprocess                   PARSED 가 아닌 원문을 지금 파서로 다시 처리
 ```
 
-MCP 도구 (Streamable HTTP, `POST /mcp`): `list_crawls` · `get_crawl` · `crawl_history` · `preview_crawl` · `register_crawl` · `run_crawl` · `set_crawl_active` · `change_crawl_cron` · `change_crawl_fetch_method` · `set_crawl_track_value` · `crawl_values` · `add_crawl_filter` · `remove_crawl_filter` · 가계부 `ledger_raw_messages` · `ledger_transactions` · `ledger_questions` · `ledger_summary` · `ledger_month_report` · `reprocess_ledger`
+MCP 도구 (Streamable HTTP, `POST /mcp`): `list_crawls` · `get_crawl` · `crawl_history` · `preview_crawl` · `register_crawl` · `run_crawl` · `set_crawl_active` · `change_crawl_cron` · `change_crawl_fetch_method` · `set_crawl_track_value` · `crawl_values` · `add_crawl_filter` · `remove_crawl_filter` · 가계부 `ledger_raw_messages` · `ledger_transactions` · `ledger_questions` · `ledger_summary` · `ledger_month_report` · `reprocess_ledger` · 주문내역 준비 `order_browser_login` · `order_browser_close` · `order_browser_open`
 
 ```sh
 # Claude Code 에 등록 (로컬 실행 기준)
@@ -192,6 +192,15 @@ Content-Type: text/plain
 - `/lg list` 합계 · 분류별 소계는 원화 금액으로 낸다 (`합계 28,342원 (외화 환산 포함)`, `ANTHROPIC 5.5 USD (≈7,342원)`). 환산 전이면 `+ 5.5 USD (환산 전)` 으로 따로 적는다.
 - `TOY_HOOK_API_KEY` 는 `TOY_INTERNAL_API_KEY` 와 다른 값으로 둔다 (폰에 두는 키라서). 비어 있으면 모든 요청을 거부한다.
 - 로그인 체인과 따로 돈다: 세션 · CSRF 없음, 키만 본다.
+
+### 주문내역 수집 준비 (7단계)
+
+- `order-browser` 컨테이너: 크롤용 `browser` 와 따로 띄운 Chrome. 로그인 쿠키가 남는 프로필(`$APP_HOME/order-browser-profile`, 컨테이너 사용자만 읽는 700)을 쓰고, 세션은 한 번에 하나.
+- 로그인은 사람이 직접 한다. 비밀번호는 어디에도 저장하지 않는다.
+  1. MCP `order_browser_login` 으로 로그인 창을 연다 (기본: 네이버 로그인, 10분).
+  2. 집 안에서 `http://<NAS 내부망 IP>:7900` (noVNC) 에 `TOY_ORDER_BROWSER_VNC_PASSWORD` 로 들어가 로그인한다. **로그인 상태 유지** 를 켠다.
+  3. `order_browser_close` 로 닫고, `order_browser_open` 으로 주문내역 페이지를 열어 로그인 · 차단 여부를 본다.
+- 7900 은 `TOY_INTERNAL_BIND_IP` 에만 열린다. 공유기 포트포워딩 · 리버스 프록시에 연결하지 않는다 (로그인된 쇼핑 계정 브라우저를 조작할 수 있다).
 
 ## 로컬 실행
 

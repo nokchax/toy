@@ -42,6 +42,12 @@ services:
     container_name: toy-internal
     ports:
       - "${TOY_INTERNAL_BIND_IP:-127.0.0.1}:8090:8090"
+    # browser-client 의 environment · depends_on 을 덮으므로 둘 다 적는다
+    environment:
+      TOY_CRAWL_BROWSER_URL: http://browser:4444
+      # 주문내역 브라우저 (MCP order_browser_* 로 로그인 · 확인)
+      TOY_CRAWL_ORDER_BROWSER_URL: http://order-browser:4444
+    depends_on: [browser, order-browser]
 
   # 계속 떠 있는 원격 브라우저. 앱은 요청마다 세션만 열고 닫는다 (crawl-core BrowserFetcher)
   # 앱 배포와 상관없이 유지된다. 앱 서비스를 올리면 depends_on 으로 같이 뜨고, 이미 떠 있으면 건드리지 않는다
@@ -63,6 +69,35 @@ services:
     ports:
       # 로컬 개발용 (127.0.0.1 만). NAS 에서도 외부에는 열리지 않는다
       - "127.0.0.1:4444:4444"
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  # 주문내역 수집용 브라우저 (가계부 7단계). 크롤용 browser 와 따로 둔다:
+  # - 로그인 쿠키가 남도록 프로필 폴더를 NAS 에 둔다 (배포 워크플로가 만든다). 같은 프로필은 한 번에 한 세션만 쓰므로 세션 1개
+  # - 사람이 직접 로그인하도록 화면 보기(noVNC 7900)를 켠다. 내부망 주소에만 열고 공유기 · 리버스 프록시에는 연결하지 않는다
+  #   (여기에 닿으면 로그인된 쇼핑 계정 브라우저를 조작할 수 있다). 비밀번호가 비어 있으면 compose 가 멈춘다
+  order-browser:
+    image: selenium/standalone-chromium:4.52.0-20261101
+    container_name: toy-order-browser
+    restart: unless-stopped
+    shm_size: 1g
+    mem_limit: 1g
+    environment:
+      SE_NODE_MAX_SESSIONS: 1
+      SE_NODE_OVERRIDE_MAX_SESSIONS: "true"
+      # 로그인 창은 앱이 30초마다 건드려 유지한다. 앱이 죽으면 10분 뒤 정리
+      SE_NODE_SESSION_TIMEOUT: 600
+      SE_START_VNC: "true"
+      SE_VNC_PASSWORD: ${TOY_ORDER_BROWSER_VNC_PASSWORD:?TOY_ORDER_BROWSER_VNC_PASSWORD 를 .env 에 넣어야 한다 (noVNC 비밀번호)}
+      SE_SCREEN_WIDTH: 1280
+      SE_SCREEN_HEIGHT: 900
+    volumes:
+      - ${APP_HOME:-.}/order-browser-profile:/home/seluser/order-profile
+    ports:
+      - "${TOY_INTERNAL_BIND_IP:-127.0.0.1}:7900:7900"
     logging:
       driver: json-file
       options:
