@@ -7,6 +7,7 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Component
 import org.telegram.telegrambots.client.okhttp.OkHttpTelegramClient
 import org.telegram.telegrambots.meta.api.methods.AnswerCallbackQuery
+import org.telegram.telegrambots.meta.api.methods.GetFile
 import org.telegram.telegrambots.meta.api.methods.commands.SetMyCommands
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage
 import org.telegram.telegrambots.meta.api.methods.updatingmessages.EditMessageText
@@ -44,6 +45,14 @@ class TelegramSender(
                 .apply { if (buttons.isNotEmpty()) replyMarkup(buttons.toMarkup()) }
                 .build(),
         ).messageId
+    }
+
+    /** 받은 사진 파일 (가계부 사진 답). 저장하지 않고 메모리에서만 쓴다 */
+    fun download(fileId: String): ByteArray = try {
+        val file = client.execute(GetFile.builder().fileId(fileId).build())
+        client.downloadFileAsStream(file).use { it.readBytes() }
+    } catch (e: TelegramApiException) {
+        throw SendException("사진을 받지 못함: ${e.message}", permanent = false, cause = e)
     }
 
     fun edit(chatId: Long, messageId: Int, text: String, buttons: List<List<Button>> = emptyList()) {

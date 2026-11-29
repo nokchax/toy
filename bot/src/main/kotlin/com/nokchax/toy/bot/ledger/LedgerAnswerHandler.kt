@@ -1,10 +1,13 @@
 package com.nokchax.toy.bot.ledger
 
 import com.nokchax.toy.bot.command.Button
+import com.nokchax.toy.bot.telegram.SendException
+import com.nokchax.toy.common.domain.ledger.Category
 import com.nokchax.toy.common.exception.BotException
 import com.nokchax.toy.common.ledger.LedgerCategoryService
 import com.nokchax.toy.common.ledger.LedgerItemService
 import com.nokchax.toy.common.ledger.LedgerQuestionService
+import com.nokchax.toy.common.ledger.PaymentInfo
 import com.nokchax.toy.common.ledger.QuestionView
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Component
@@ -53,14 +56,64 @@ class LedgerAnswerHandler(
         return AnswerOutcome("📝 직접 기록했다옹\n${LedgerFormats.manual(result)}", buttons = LedgerFormats.itemButtons(result.transactionId))
     }
 
+    /**
+     * 사진 (영수증 · 주문 화면). 글 답과 같은 기준으로 질문을 고르고, 바로 읽어서 답과 품목을 함께 저장한다.
+     * 질문이 없으면 수동 입력으로 본다. 사진은 저장하지 않는다. download 는 질문 · 키를 확인한 뒤에만 부른다.
+     */
+    fun handlePhoto(chatId: Long, replyToMessageId: Int?, caption: String?, download: () -> ByteArray): AnswerOutcome {
+        if (!interpreter.enabled) return AnswerOutcome("사진을 읽으려면 Anthropic API 키가 필요하다옹. 글로 답해줘라옹")
+        return try {
+            val question = questionService.target(chatId, replyToMessageId)
+            val jpeg = download()
+            val categories = categoryService.choices(chatId)
+            if (question == null) manualPhoto(chatId, jpeg, caption, categories) else answerPhoto(question, jpeg, caption, categories)
+        } catch (e: BotException) {
+            AnswerOutcome(e.message ?: "기록하지 못했다옹")
+        } catch (e: InterpretException) {
+            log.warn { "ledger photo interpret failed: ${e.message}" }
+            AnswerOutcome("사진을 읽지 못했다옹 (${e.message}). 글로 답해줘라옹")
+        } catch (e: SendException) {
+            log.warn { "ledger photo download failed: ${e.message}" }
+            AnswerOutcome("사진을 받지 못했다옹. 다시 보내줘라옹")
+        }
+    }
+
+    private fun answerPhoto(question: QuestionView, jpeg: ByteArray, caption: String?, categories: List<Category>): AnswerOutcome {
+        val payment = PaymentInfo(question.merchant, question.amount, question.currency, question.paidAt, question.paymentMethod)
+        val items = interpreter.interpretImage(payment, jpeg, caption, categories)
+        val now = ZonedDateTime.now(clock)
+        // 답 원문 대신 읽은 품목 이름을 남긴다 (같은 가게 다음 질문의 선택지로도 쓰인다)
+        val text = listOfNotNull(caption?.trim()?.ifEmpty { null }, "📷 ${items.joinToString(", ") { it.name }.ifEmpty { "사진" }}").joinToString(" · ")
+        val answered = questionService.answerQuestion(question.chatId, question.id, text, now)
+        val saved = itemService.saveInterpretation(question.id, items, now)
+        return AnswerOutcome(
+            reply = "📷 사진에서 품목 ${saved.size}개를 읽었다옹. 질문 메시지를 바꿔 뒀다옹",
+            answered = answered,
+            answeredText = LedgerFormats.interpreted(payment, text, saved),
+            answeredButtons = LedgerFormats.itemButtons(question.transactionId),
+        )
+    }
+
+    private fun manualPhoto(chatId: Long, jpeg: ByteArray, caption: String?, categories: List<Category>): AnswerOutcome {
+        val expense = interpreter.interpretManualImage(jpeg, caption, categories)
+            ?: return AnswerOutcome("답을 기다리는 결제가 없고, 영수증 · 주문 화면으로도 읽지 못했다옹")
+        val result = itemService.createManual(chatId, expense.merchant, expense.amount, expense.items, ZonedDateTime.now(clock))
+        return AnswerOutcome("📷 사진으로 직접 기록했다옹\n${LedgerFormats.manual(result)}", buttons = LedgerFormats.itemButtons(result.transactionId))
+    }
+
     companion object {
         private const val NO_QUESTION = "답을 기다리는 결제가 없다옹.\n직접 적으려면 \"점심 김치찌개 9000원\" 처럼 보내고, 명령어는 /help 를 봐줘라옹"
     }
 }
 
-/** reply: 답장으로 보낼 글. answered: 답을 단 질문 (질문 메시지를 결과로 바꾸는 데 쓴다) */
+/**
+ * reply: 답장으로 보낼 글 (buttons 는 그 아래 버튼).
+ * answered: 답을 단 질문. 질문 메시지를 answeredText (없으면 closed) 로 바꾼다.
+ */
 data class AnswerOutcome(
     val reply: String,
     val answered: QuestionView? = null,
     val buttons: List<List<Button>> = emptyList(),
+    val answeredText: String? = null,
+    val answeredButtons: List<List<Button>> = emptyList(),
 )

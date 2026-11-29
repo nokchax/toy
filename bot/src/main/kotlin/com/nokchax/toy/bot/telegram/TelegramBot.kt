@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component
 import org.telegram.telegrambots.longpolling.TelegramBotsLongPollingApplication
 import org.telegram.telegrambots.longpolling.interfaces.LongPollingUpdateConsumer
 import org.telegram.telegrambots.meta.api.objects.Update
+import org.telegram.telegrambots.meta.api.objects.photo.PhotoSize
 import java.util.concurrent.Executors
 
 /**
@@ -58,7 +59,7 @@ class TelegramBot(
     }
 
     private fun handle(update: Update) {
-        if (update.isPlainText()) return handleAnswer(update)
+        if (update.isPlainText() || update.isPhoto()) return handleAnswer(update)
         val request = update.toRequest() ?: return
         log.info { "chat=${request.chatId} /${request.command} ${request.args} ${request.options}${if (request.isCallback) " (button)" else ""}" }
 
@@ -79,20 +80,37 @@ class TelegramBot(
     /** "/" 로 시작하지 않는 글 */
     private fun Update.isPlainText(): Boolean = hasMessage() && message.hasText() && !message.text.trimStart().startsWith("/")
 
-    /** 명령어가 아닌 글은 가계부 질문의 답으로 받는다. 답을 달면 질문 메시지의 버튼을 없애고 결과로 바꾼다 */
+    /** 사진 (영수증 · 주문 화면) */
+    private fun Update.isPhoto(): Boolean = hasMessage() && message.hasPhoto()
+
+    /**
+     * 명령어가 아닌 글 · 사진은 가계부 질문의 답으로 받는다. 답을 달면 질문 메시지의 버튼을 없애고 결과로 바꾼다.
+     * 사진은 바로 읽으므로 몇 초 걸린다 (메시지마다 가상 스레드라 다른 메시지를 막지 않는다).
+     */
     private fun handleAnswer(update: Update) {
-        val chatId = update.message.chatId
+        val message = update.message
+        val chatId = message.chatId
         if (!dispatcher.isAllowed(chatId)) return
 
-        val outcome = answerHandler.handle(chatId, update.message.replyToMessage?.messageId, update.message.text)
-        log.info { "chat=$chatId ledger answer → ${outcome.answered?.let { "question#${it.id}" } ?: "no question"}" }
+        val replyTo = message.replyToMessage?.messageId
+        val outcome = if (message.hasPhoto()) {
+            answerHandler.handlePhoto(chatId, replyTo, message.caption) { sender.download(bestPhoto(message.photo).fileId) }
+        } else {
+            answerHandler.handle(chatId, replyTo, message.text)
+        }
+        log.info { "chat=$chatId ledger ${if (message.hasPhoto()) "photo" else "answer"} → ${outcome.answered?.let { "question#${it.id}" } ?: "no question"}" }
         try {
-            outcome.answered?.telegramMessageId?.let { sender.edit(chatId, it, LedgerFormats.closed(outcome.answered)) }
+            outcome.answered?.telegramMessageId?.let { sender.edit(chatId, it, outcome.answeredText ?: LedgerFormats.closed(outcome.answered), outcome.answeredButtons) }
             sender.send(chatId, outcome.reply, outcome.buttons)
         } catch (e: SendException) {
             if (!e.ignorable) log.warn { "reply failed chat=$chatId: ${e.message}" }
         }
     }
+
+    /** 텔레그램은 같은 사진을 여러 크기로 준다. Claude 가 어차피 줄이는 크기(긴 변 1568px) 근처에서 가장 큰 것 */
+    private fun bestPhoto(sizes: List<PhotoSize>): PhotoSize = sizes.filter { maxOf(it.width ?: 0, it.height ?: 0) <= MAX_PHOTO_SIDE }
+        .maxByOrNull { (it.width ?: 0) * (it.height ?: 0) }
+        ?: sizes.minBy { (it.width ?: 0) * (it.height ?: 0) }
 
     private fun Update.toRequest(): BotRequest? {
         if (hasCallbackQuery()) {
@@ -117,5 +135,9 @@ class TelegramBot(
         }
 
         return null
+    }
+
+    companion object {
+        private const val MAX_PHOTO_SIDE = 1600
     }
 }
