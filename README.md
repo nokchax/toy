@@ -23,7 +23,8 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 (A) 명령 · API   bot /cr add … · internal API · MCP ─▶ CrawlService ─▶ DB 에 설정 저장 (+ 지금 보이는 항목을 기준값으로)
 (B) 주기 실행     crawler 매분 ─▶ 실행할 크롤 선점 ─▶ 가져오기 → 뽑기 → 거르기 → 새 항목 판별 ─▶ 알림 큐 저장 (+ 값 추이)
 (C) 알림 발송     bot ─▶ 알림 큐 (5초마다, bot 안에서 생긴 알림은 바로) ─▶ TelegramSender ─▶ 텔레그램
-(D) 가계부 수신   폰 결제 알림 ─(MacroDroid)─▶ external /hook/notifications ─▶ LedgerIngestService ─▶ 원문 저장 → 파싱 → 가맹점 · 결제
+(D) 가계부 수신   폰 결제 알림 ─(MacroDroid)─▶ external /hook/notifications ─▶ LedgerIngestService ─▶ 원문 저장 → 파싱 → 가맹점 · 결제 · 질문
+(E) 가계부 질문   bot 5초마다 ─▶ 질문 발송 (버튼: 최근 답 · 건너뛰기 · 안 묻기) ─▶ 답장 · 글 ─▶ 답 원문 저장
 ```
 
 - 다른 앱은 알림 큐(`notification_messages`)에 쌓기만 하고 발송은 bot 만 한다. 텔레그램 라이브러리도 `bot` 모듈에만 있다.
@@ -44,7 +45,7 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 |---|---|---|
 | `common` | 라이브러리 | Entity · Repository · Flyway 마이그레이션 (`db/migration`) · 공통 설정 `toy-common.yaml`, 가계부 로직 (`common/ledger`) |
 | `crawl-core` | 라이브러리 | 크롤 엔진 (`FetcherRouter` → `HttpFetcher` · `BrowserFetcher` → `Extractor` → 필터 → `CrawlResultRecorder`), `CrawlClaimer`, `CrawlService` |
-| `bot` | 앱 | 텔레그램 수신 (`TelegramBot`), 명령어 (`@BotCommand` / `@SubCommand`), 발송 (`TelegramSender`, `NotificationDispatcher`) |
+| `bot` | 앱 | 텔레그램 수신 (`TelegramBot`), 명령어 (`@BotCommand` / `@SubCommand`), 발송 (`TelegramSender`, `NotificationDispatcher`), 가계부 질문 (`LedgerQuestionDispatcher`, `LedgerHandler`, `LedgerAnswerHandler`) |
 | `crawler` | 앱 | `CrawlScheduler` |
 | `internal` | 앱 | `CrawlApiController` · `LedgerApiController` (REST), `CrawlTools` · `LedgerTools` (MCP 도구), `ApiKeyFilter` |
 | `external` | 앱 | `PageController` + Thymeleaf 템플릿, `ValueChart` (값 추이 SVG), `SecurityConfig` (폼 로그인), `HookController` · `HookKeyFilter` (결제 알림 수신) |
@@ -67,6 +68,9 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 /cr track <id> on|off                           값 추이 저장. 켜면 지금 읽은 숫자를 보여준다
 /cr values <id>                                 최근 값 10개 · 최저 · 최고
 /cr on|off|run|history|del <id>
+
+/lg                                             답을 기다리는 결제 (가계부 질문)
+질문 메시지에 답장 · 그냥 글 보내기                  그 결제에 답 기록 (답장 안 하면 가장 최근 질문)
 ```
 
 - 필터는 번호 순서대로 **모두** 통과해야 남는다 (AND). OR 은 `regex "a|b"`.
@@ -135,6 +139,16 @@ Content-Type: text/plain
   - 취소는 60일 안의 같은 가맹점 · 금액 원거래에 취소 시각을 찍는다. 못 찾으면 음수 금액으로 넣는다.
   - 파서를 고친 뒤 `POST /api/ledger/reprocess` (MCP `reprocess_ledger`) 로 `PARSED` 가 아닌 원문을 다시 처리한다.
 - 같은 결제를 두 경로(문자 · 카드사 앱)로 받으면 보낸 앱이 달라서 두 건이 된다. 한 카드에는 한 경로만 받는다.
+
+### 질문 (4단계)
+
+- 결제가 생기면 질문(`ledger_questions`)을 만들고, bot 이 5초마다 보낼 차례가 된 질문을 보낸다. 질문은 버튼과 메시지 id 가 필요해서 알림 큐를 거치지 않는다.
+  - 음수(원거래 없는 취소) 결제와 "안 묻기" 가맹점(`ask_policy = NEVER`)은 묻지 않는다. 결제가 취소되면 질문은 `CANCELED`.
+  - 보내기가 잠깐 실패하면 1분 뒤 다시, 봇이 막혔으면 `SKIPPED`.
+- 답: 질문 메시지에 답장하면 그 질문, 그냥 보낸 글은 가장 최근에 물어본 질문. "/" 로 시작하지 않는 글은 모두 답으로 본다.
+  - 답하면 질문 메시지가 `✅ 가맹점 금액 → 답` 으로 바뀌고 버튼이 사라진다.
+  - 버튼: 같은 가맹점에 했던 최근 답 3개 · 건너뛰기 · 이 가게는 안 묻기.
+- 지금은 답 원문(`answer_text`)만 저장한다. 품목 · 분류로 바꾸는 건 5단계(LLM)에서 쌓인 답까지 처리한다.
 - `TOY_HOOK_API_KEY` 는 `TOY_INTERNAL_API_KEY` 와 다른 값으로 둔다 (폰에 두는 키라서). 비어 있으면 모든 요청을 거부한다.
 - 로그인 체인과 따로 돈다: 세션 · CSRF 없음, 키만 본다.
 

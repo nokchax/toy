@@ -1,0 +1,58 @@
+package com.nokchax.toy.bot.ledger
+
+import com.nokchax.toy.bot.telegram.SendException
+import com.nokchax.toy.bot.telegram.TelegramSender
+import com.nokchax.toy.common.ledger.LedgerQuestionService
+import com.nokchax.toy.common.ledger.QuestionView
+import io.github.oshai.kotlinlogging.KotlinLogging
+import org.springframework.scheduling.annotation.Scheduled
+import org.springframework.stereotype.Component
+import java.time.Clock
+import java.time.Duration
+import java.time.ZonedDateTime
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
+
+/**
+ * 보낼 차례가 된 가계부 질문을 텔레그램으로 보낸다.
+ * 질문은 버튼과 메시지 id 가 필요해서 알림 큐(notification_messages)를 거치지 않고 직접 보낸다 (docs/ledger-plan.md).
+ * 결제는 external 이 만들므로 bot 은 주기적으로 훑는다.
+ */
+@Component
+class LedgerQuestionDispatcher(
+    private val questionService: LedgerQuestionService,
+    private val sender: TelegramSender,
+    private val clock: Clock,
+) {
+    private val log = KotlinLogging.logger {}
+    private val lock = ReentrantLock()
+
+    @Scheduled(fixedDelayString = "\${toy.ledger.question-sweep-interval:5s}")
+    fun sweep() {
+        sendDue()
+    }
+
+    /** 보낸 질문 수 */
+    fun sendDue(): Int {
+        if (!sender.enabled) return 0
+        return lock.withLock { questionService.due(ZonedDateTime.now(clock)).count { ask(it) } }
+    }
+
+    private fun ask(question: QuestionView): Boolean = try {
+        val messageId = sender.send(question.chatId, LedgerFormats.question(question), LedgerFormats.questionButtons(question))
+        questionService.markAsked(question.id, messageId, ZonedDateTime.now(clock))
+        true
+    } catch (e: SendException) {
+        log.warn { "ledger question#${question.id} failed (permanent=${e.permanent}): ${e.message}" }
+        if (e.permanent) {
+            questionService.giveUp(question.id)
+        } else {
+            questionService.retryLater(question.id, ZonedDateTime.now(clock), e.retryAfter ?: RETRY_DELAY)
+        }
+        false
+    }
+
+    companion object {
+        private val RETRY_DELAY = Duration.ofMinutes(1)
+    }
+}

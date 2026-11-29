@@ -1,0 +1,46 @@
+package com.nokchax.toy.bot.ledger
+
+import com.nokchax.toy.bot.command.BotCommand
+import com.nokchax.toy.bot.command.BotRequest
+import com.nokchax.toy.bot.command.CommandHandler
+import com.nokchax.toy.bot.command.SubCommand
+import com.nokchax.toy.bot.command.TextResponse
+import com.nokchax.toy.common.exception.botError
+import com.nokchax.toy.common.ledger.LedgerQuestionService
+import com.nokchax.toy.common.ledger.QuestionView
+import org.springframework.stereotype.Component
+import java.time.Clock
+import java.time.ZonedDateTime
+
+/**
+ * 가계부 질문 버튼과 명령. 버튼은 질문 메시지를 결과로 바꾼다 (TelegramBot 이 콜백이면 원래 메시지를 수정한다).
+ * 글로 한 답은 명령이 아니라서 LedgerAnswerHandler 가 받는다.
+ */
+@Component
+@BotCommand("ledger", aliases = ["lg"], description = "가계부")
+class LedgerHandler(
+    private val questionService: LedgerQuestionService,
+    private val clock: Clock,
+) : CommandHandler {
+
+    @SubCommand("", usage = "/ledger", description = "답을 기다리는 결제")
+    fun open(request: BotRequest) = TextResponse(LedgerFormats.openList(questionService.openQuestions(request.chatId)))
+
+    @SubCommand("pick", usage = "/ledger pick <질문 id> <번호>", description = "최근 답 고르기 (버튼)")
+    fun pick(request: BotRequest): TextResponse {
+        val usage = "/ledger pick <질문 id> <번호>"
+        val index = request.arg(1, usage).toIntOrNull() ?: botError(usage)
+        return closed(questionService.pick(request.chatId, request.longArg(0, usage), index, ZonedDateTime.now(clock)))
+    }
+
+    @SubCommand("skip", usage = "/ledger skip <질문 id>", description = "건너뛰기 (버튼)")
+    fun skip(request: BotRequest) = closed(questionService.skip(request.chatId, request.longArg(0, "/ledger skip <질문 id>")))
+
+    @SubCommand("never", usage = "/ledger never <질문 id>", description = "이 가게는 안 묻기 (버튼)")
+    fun never(request: BotRequest): TextResponse {
+        val question = questionService.neverAsk(request.chatId, request.longArg(0, "/ledger never <질문 id>"))
+        return TextResponse("${LedgerFormats.closed(question)}\n🔕 ${question.merchant} 은(는) 앞으로 묻지 않는다옹")
+    }
+
+    private fun closed(question: QuestionView) = TextResponse(LedgerFormats.closed(question))
+}

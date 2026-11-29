@@ -38,3 +38,30 @@ interface LedgerTransactionRepository : JpaRepository<LedgerTransaction, Long> {
     )
     fun findCancelTargets(chatId: Long, merchantId: Long, amount: BigDecimal, currency: String, from: ZonedDateTime, to: ZonedDateTime): List<LedgerTransaction>
 }
+
+interface LedgerQuestionRepository : JpaRepository<LedgerQuestion, Long> {
+    /** 보낼 차례가 된 질문 */
+    fun findTop20ByStatusAndAskAtLessThanEqualOrderByAskAt(status: LedgerQuestionStatus, now: ZonedDateTime): List<LedgerQuestion>
+
+    fun findByTransactionId(transactionId: Long): LedgerQuestion?
+
+    /** 질문 메시지에 답장한 경우 */
+    fun findByChatIdAndTelegramMessageId(chatId: Long, telegramMessageId: Int): LedgerQuestion?
+
+    /** 답장 없이 그냥 보낸 경우: 가장 최근에 물어본 미응답 질문 */
+    fun findFirstByChatIdAndStatusOrderByAskedAtDesc(chatId: Long, status: LedgerQuestionStatus): LedgerQuestion?
+
+    fun findTop20ByChatIdAndStatusInOrderByAskAtDesc(chatId: Long, statuses: Collection<LedgerQuestionStatus>): List<LedgerQuestion>
+
+    /** 같은 가맹점에 했던 답. 최근 것부터 (버튼 선택지로 쓴다) */
+    @Query(
+        """
+        SELECT q.answerText FROM LedgerQuestion q, LedgerTransaction t
+         WHERE t.id = q.transactionId AND t.merchantId = :merchantId
+           AND q.status = com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus.ANSWERED
+         ORDER BY q.answeredAt DESC
+         LIMIT 20
+        """,
+    )
+    fun findRecentAnswers(merchantId: Long): List<String>
+}
