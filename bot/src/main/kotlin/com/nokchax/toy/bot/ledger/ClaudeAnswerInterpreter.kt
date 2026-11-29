@@ -4,8 +4,11 @@ import com.anthropic.client.AnthropicClient
 import com.anthropic.client.okhttp.AnthropicOkHttpClient
 import com.anthropic.errors.AnthropicIoException
 import com.anthropic.errors.AnthropicServiceException
+import com.anthropic.errors.BadRequestException
 import com.anthropic.errors.InternalServerException
+import com.anthropic.errors.PermissionDeniedException
 import com.anthropic.errors.RateLimitException
+import com.anthropic.errors.UnauthorizedException
 import com.anthropic.models.messages.MessageCreateParams
 import com.anthropic.models.messages.OutputConfig
 import com.anthropic.models.messages.StopReason
@@ -90,8 +93,18 @@ class ClaudeAnswerInterpreter(
             throw InterpretException("요청 한도 초과: ${e.message}", retryable = true, e)
         } catch (e: InternalServerException) {
             throw InterpretException("Claude 서버 오류: ${e.message}", retryable = true, e)
+        } catch (e: UnauthorizedException) {
+            throw InterpretException("API 키 오류 (401): 키를 확인해줘라옹", retryable = true, e, configError = true)
+        } catch (e: PermissionDeniedException) {
+            throw InterpretException("API 권한 오류 (403): 키 권한 · 모델 접근을 확인해줘라옹", retryable = true, e, configError = true)
+        } catch (e: BadRequestException) {
+            // 크레딧이 떨어지면 400 으로 온다. 충전하면 다시 된다
+            if (e.message?.contains("credit balance", ignoreCase = true) == true) {
+                throw InterpretException("API 크레딧 부족 (400): 충전해줘라옹", retryable = true, e, configError = true)
+            }
+            throw InterpretException("요청 오류 (400): ${e.message}", retryable = false, e)
         } catch (e: AnthropicServiceException) {
-            // 400 · 401 · 403 · 404 등: 다시 보내도 같다
+            // 404 · 422 등: 다시 보내도 같다
             throw InterpretException("요청 오류 (${e.statusCode()}): ${e.message}", retryable = false, e)
         } catch (e: AnthropicIoException) {
             throw InterpretException("연결 오류: ${e.message}", retryable = true, e)

@@ -88,7 +88,7 @@ class TelegramBot(
         log.info { "chat=$chatId ledger answer → ${outcome.answered?.let { "question#${it.id}" } ?: "no question"}" }
         try {
             outcome.answered?.telegramMessageId?.let { sender.edit(chatId, it, LedgerFormats.closed(outcome.answered)) }
-            sender.send(chatId, outcome.reply)
+            sender.send(chatId, outcome.reply, outcome.buttons)
         } catch (e: SendException) {
             if (!e.ignorable) log.warn { "reply failed chat=$chatId: ${e.message}" }
         }

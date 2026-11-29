@@ -8,6 +8,7 @@ import com.nokchax.toy.bot.command.TextResponse
 import com.nokchax.toy.common.domain.ledger.Category
 import com.nokchax.toy.common.exception.botError
 import com.nokchax.toy.common.ledger.LedgerCategoryService
+import com.nokchax.toy.common.ledger.LedgerItemService
 import com.nokchax.toy.common.ledger.LedgerQueryService
 import com.nokchax.toy.common.ledger.LedgerQuestionService
 import com.nokchax.toy.common.ledger.QuestionView
@@ -26,6 +27,7 @@ class LedgerHandler(
     private val questionService: LedgerQuestionService,
     private val queryService: LedgerQueryService,
     private val categoryService: LedgerCategoryService,
+    private val itemService: LedgerItemService,
     private val clock: Clock,
 ) : CommandHandler {
 
@@ -82,6 +84,29 @@ class LedgerHandler(
     fun never(request: BotRequest): TextResponse {
         val question = questionService.neverAsk(request.chatId, request.longArg(0, "/ledger never <질문 id>"))
         return TextResponse("${LedgerFormats.closed(question)}\n🔕 ${question.merchant} 은(는) 앞으로 묻지 않는다옹")
+    }
+
+    @SubCommand("recat", usage = "/ledger recat <결제 id>", description = "분류 바꾸기 (버튼)")
+    fun recategorize(request: BotRequest): TextResponse {
+        val payment = itemService.paymentItems(request.chatId, request.longArg(0, "/ledger recat <결제 id>"))
+        val choices = categoryService.choices(request.chatId)
+        return TextResponse(LedgerFormats.categoryPicker(payment), LedgerFormats.categoryButtons(payment.transactionId, choices, payment.category))
+    }
+
+    @SubCommand("setcat", usage = "/ledger setcat <결제 id> <번호>", description = "분류 고르기 (버튼)")
+    fun setCategory(request: BotRequest): TextResponse {
+        val usage = "/ledger setcat <결제 id> <번호>"
+        val transactionId = request.longArg(0, usage)
+        val index = request.arg(1, usage).toIntOrNull() ?: botError(usage)
+        val category = categoryService.choices(request.chatId).getOrNull(index - 1) ?: botError("분류 목록이 바뀌었다옹. 다시 골라줘라옹")
+        val payment = itemService.recategorize(request.chatId, transactionId, category)
+        return TextResponse("${LedgerFormats.paymentItems(payment)}\n🏷 분류를 바꿨다옹", LedgerFormats.itemButtons(transactionId))
+    }
+
+    @SubCommand("items", usage = "/ledger items <결제 id>", description = "결제 품목 보기")
+    fun items(request: BotRequest): TextResponse {
+        val payment = itemService.paymentItems(request.chatId, request.longArg(0, "/ledger items <결제 id>"))
+        return TextResponse(LedgerFormats.paymentItems(payment), LedgerFormats.itemButtons(payment.transactionId))
     }
 
     private fun closed(question: QuestionView) = TextResponse(LedgerFormats.closed(question))

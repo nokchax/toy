@@ -25,13 +25,8 @@ class LedgerItem(
     @Column(precision = 15, scale = 2)
     val amount: BigDecimal?,
 
-    /** 대분류 (ledger_categories 의 이름) */
-    @Column(nullable = false, length = LedgerCategoryEntry.NAME_LENGTH)
-    val categoryMajor: String,
-
-    /** 소분류. 없으면 null */
-    @Column(length = LedgerCategoryEntry.NAME_LENGTH)
-    val categoryMinor: String?,
+    categoryMajor: String,
+    categoryMinor: String?,
 
     @Column(length = MEMO_LENGTH)
     val memo: String?,
@@ -40,7 +35,23 @@ class LedgerItem(
     @Column(nullable = false, length = 16)
     val source: LedgerItemSource,
 ) : BaseEntity() {
+    /** 대분류 (ledger_categories 의 이름) */
+    @Column(nullable = false, length = LedgerCategoryEntry.NAME_LENGTH)
+    var categoryMajor: String = categoryMajor
+        protected set
+
+    /** 소분류. 없으면 null */
+    @Column(length = LedgerCategoryEntry.NAME_LENGTH)
+    var categoryMinor: String? = categoryMinor
+        protected set
+
     val category: Category get() = Category(categoryMajor, categoryMinor)
+
+    /** 분류 바꾸기 버튼으로 사람이 고친다 */
+    fun categorize(category: Category) {
+        categoryMajor = category.major
+        categoryMinor = category.minor
+    }
 
     companion object {
         const val NAME_LENGTH = 255

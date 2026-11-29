@@ -9,6 +9,8 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 import java.time.Clock
+import java.time.Duration
+import java.time.Instant
 import java.time.ZonedDateTime
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -34,30 +36,81 @@ class LedgerInterpretJob(
         interpretPending()
     }
 
+    /** 키 · 권한 · 크레딧 오류가 나면 이때까지 쉰다 */
+    private var pausedUntil: Instant? = null
+
+    /** 설정 오류를 알렸는지. 한 번 성공하면 다시 알릴 수 있게 풀린다 */
+    private var configErrorNotified = false
+
+    /** 쉬는 중이면 바로 다시 시작한다 (테스트) */
+    internal fun resume() = lock.withLock {
+        pausedUntil = null
+        configErrorNotified = false
+    }
+
     /** 품목으로 바꾼 답 수 */
     fun interpretPending(): Int {
         if (!interpreter.enabled) return 0
-        return lock.withLock { itemService.pendingInterpretations().count { interpret(it) } }
+        return lock.withLock {
+            if (pausedUntil?.isAfter(clock.instant()) == true) return 0
+            var done = 0
+            for (task in itemService.pendingInterpretations()) {
+                when (interpret(task)) {
+                    Result.DONE -> done++
+
+                    Result.FAILED -> Unit
+
+                    // 다음 답도 같은 이유로 실패하니 멈춘다
+                    Result.CONFIG_ERROR -> break
+                }
+            }
+            done
+        }
     }
 
-    private fun interpret(task: InterpretTask): Boolean = try {
+    private enum class Result { DONE, FAILED, CONFIG_ERROR }
+
+    private fun interpret(task: InterpretTask): Result = try {
         val interpreted = interpreter.interpret(task.payment, task.answer, categoryService.choices(task.chatId))
         val items = itemService.saveInterpretation(task.questionId, interpreted, ZonedDateTime.now(clock))
         task.telegramMessageId?.let { showItems(task, it, LedgerFormats.interpreted(task.payment, task.answer, items)) }
         log.info { "ledger question#${task.questionId} → items ${items.size}" }
-        true
+        configErrorNotified = false
+        Result.DONE
     } catch (e: InterpretException) {
-        log.warn { "ledger question#${task.questionId} interpret failed (retryable=${e.retryable}): ${e.message}" }
-        itemService.interpretFailed(task.questionId, e.message ?: "", giveUp = !e.retryable)
-        false
+        if (e.configError) {
+            // 답 탓이 아니라서 시도 횟수를 쓰지 않는다. 설정을 고치면 쌓인 답을 그대로 처리한다
+            log.warn { "ledger interpret paused ${CONFIG_ERROR_PAUSE.toMinutes()}m: ${e.message}" }
+            pausedUntil = clock.instant().plus(CONFIG_ERROR_PAUSE)
+            notifyConfigError(task.chatId, e.message ?: "")
+            Result.CONFIG_ERROR
+        } else {
+            log.warn { "ledger question#${task.questionId} interpret failed (retryable=${e.retryable}): ${e.message}" }
+            itemService.interpretFailed(task.questionId, e.message ?: "", giveUp = !e.retryable)
+            Result.FAILED
+        }
+    }
+
+    private fun notifyConfigError(chatId: Long, message: String) {
+        if (configErrorNotified || !sender.enabled) return
+        configErrorNotified = true
+        try {
+            sender.send(chatId, "⚠️ 가계부 답을 품목으로 바꾸지 못하고 있다옹: $message\n답은 그대로 남아 있고, 고치면 이어서 정리한다옹")
+        } catch (e: SendException) {
+            if (!e.ignorable) log.warn { "ledger config error notice failed: ${e.message}" }
+        }
     }
 
     private fun showItems(task: InterpretTask, messageId: Int, text: String) {
         if (!sender.enabled) return
         try {
-            sender.edit(task.chatId, messageId, text)
+            sender.edit(task.chatId, messageId, text, LedgerFormats.itemButtons(task.transactionId))
         } catch (e: SendException) {
             if (!e.ignorable) log.warn { "ledger question#${task.questionId} edit failed: ${e.message}" }
         }
+    }
+
+    companion object {
+        private val CONFIG_ERROR_PAUSE: Duration = Duration.ofMinutes(10)
     }
 }

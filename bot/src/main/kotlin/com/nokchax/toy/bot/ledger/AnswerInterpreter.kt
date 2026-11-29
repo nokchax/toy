@@ -25,9 +25,14 @@ data class ManualExpense(
     val items: List<NewItem>,
 )
 
-/** 다시 시도해도 소용없는 실패 (잘못된 요청, 키 오류, 거절 등) */
+/**
+ * 해석 실패.
+ * - retryable: 잠깐 뒤 다시 하면 될 수 있다 (요청 한도, 서버 오류). false 면 그 답은 포기한다 (잘못된 요청, 거절 등)
+ * - configError: 답 탓이 아니라 설정 탓 (키 오류 · 권한 · 크레딧 부족). 답을 포기하지 않고 설정을 고칠 때까지 기다린다
+ */
 class InterpretException(
     message: String,
     val retryable: Boolean,
     cause: Throwable? = null,
+    val configError: Boolean = false,
 ) : RuntimeException(message, cause)

@@ -12,6 +12,7 @@ import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
 import com.nokchax.toy.common.domain.ledger.LedgerTransaction
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
+import com.nokchax.toy.common.exception.botError
 import com.nokchax.toy.common.function.ellipsis
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -39,6 +40,7 @@ class LedgerItemService(
             val transaction = transactionRepository.findById(question.transactionId).orElseThrow()
             InterpretTask(
                 questionId = question.id,
+                transactionId = transaction.id,
                 chatId = question.chatId,
                 telegramMessageId = question.telegramMessageId,
                 payment = PaymentInfo(
@@ -87,8 +89,40 @@ class LedgerItemService(
                 installmentMonths = 0,
             ),
         )
-        return ManualResult(merchant.displayName, amount, replaceItems(transaction, items, LedgerItemSource.MANUAL))
+        return ManualResult(transaction.id, merchant.displayName, amount, replaceItems(transaction, items, LedgerItemSource.MANUAL))
     }
+
+    /** 결제와 그 품목 (분류 바꾸기 화면) */
+    @Transactional(readOnly = true)
+    fun paymentItems(chatId: Long, transactionId: Long): PaymentItems = view(transaction(chatId, transactionId))
+
+    /** 결제의 분류를 사람이 고른 것으로 바꾼다. 품목이 여러 개면 모두 같은 분류로 */
+    @Transactional
+    fun recategorize(chatId: Long, transactionId: Long, category: Category): PaymentItems {
+        val transaction = transaction(chatId, transactionId)
+        val resolved = categoryService.resolve(chatId, category.label)
+        itemRepository.findAllByTransactionIdInOrderById(listOf(transaction.id)).forEach { it.categorize(resolved) }
+        transaction.categorize(resolved)
+        return view(transaction)
+    }
+
+    private fun transaction(chatId: Long, transactionId: Long): LedgerTransaction = transactionRepository.findById(transactionId)
+        .filter { it.chatId == chatId }
+        .orElse(null) ?: botError("없는 결제다옹: #$transactionId")
+
+    private fun view(transaction: LedgerTransaction) = PaymentItems(
+        transactionId = transaction.id,
+        payment = PaymentInfo(
+            merchant = transaction.merchantId?.let { merchantRepository.findById(it).orElse(null)?.displayName } ?: "(가맹점 모름)",
+            amount = transaction.amount,
+            currency = transaction.currency,
+            paidAt = transaction.paidAt,
+            paymentMethod = transaction.paymentMethod,
+        ),
+        answer = questionRepository.findByTransactionId(transaction.id)?.answerText ?: "",
+        category = transaction.category,
+        items = itemRepository.findAllByTransactionIdInOrderById(listOf(transaction.id)).map { ItemView.of(it) },
+    )
 
     private fun replaceItems(transaction: LedgerTransaction, items: List<NewItem>, source: LedgerItemSource): List<ItemView> {
         itemRepository.deleteAllByTransactionId(transaction.id)
@@ -117,6 +151,7 @@ class LedgerItemService(
 /** 해석할 답 하나 */
 data class InterpretTask(
     val questionId: Long,
+    val transactionId: Long,
     val chatId: Long,
     val telegramMessageId: Int?,
     val payment: PaymentInfo,
@@ -152,7 +187,18 @@ data class ItemView(
     }
 }
 
+/** 결제 하나와 그 품목 */
+data class PaymentItems(
+    val transactionId: Long,
+    val payment: PaymentInfo,
+    /** 질문에 한 답 원문. 수동 입력이면 빈 문자열 */
+    val answer: String,
+    val category: Category?,
+    val items: List<ItemView>,
+)
+
 data class ManualResult(
+    val transactionId: Long,
     val merchant: String,
     val amount: BigDecimal,
     val items: List<ItemView>,
