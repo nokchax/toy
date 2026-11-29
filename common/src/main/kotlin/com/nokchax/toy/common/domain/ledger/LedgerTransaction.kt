@@ -67,6 +67,31 @@ class LedgerTransaction(
     var fxRate: BigDecimal? = null
         protected set
 
+    /** 주문내역을 찾아본 횟수 (7단계) */
+    @Column(nullable = false)
+    var orderLookupAttempts: Int = 0
+        protected set
+
+    /** 다음에 주문내역을 찾을 시각. null 이면 찾지 않는다 (찾았거나 다 해 봤거나 대상이 아님) */
+    var orderLookupAt: ZonedDateTime? = null
+        protected set
+
+    /** 주문내역 찾기를 예약한다 (알림으로 들어온 원화 결제만) */
+    fun scheduleOrderLookup(at: ZonedDateTime) {
+        orderLookupAt = at
+    }
+
+    /** 이번에 못 찾음. next 가 null 이면 그만 찾는다 */
+    fun orderLookupMissed(next: ZonedDateTime?) {
+        orderLookupAttempts++
+        orderLookupAt = next
+    }
+
+    fun orderFound() {
+        orderLookupAttempts++
+        orderLookupAt = null
+    }
+
     /** 외화 결제를 원화로 환산한다. rate 는 수수료까지 반영한 외화 1 단위 = 원 */
     fun convert(rate: BigDecimal) {
         fxRate = rate

@@ -31,6 +31,7 @@ class LedgerIngestService(
     private val merchantRepository: LedgerMerchantRepository,
     private val transactionRepository: LedgerTransactionRepository,
     private val questionService: LedgerQuestionService,
+    private val orderService: LedgerOrderService,
     private val fxService: LedgerFxService,
     transactionManager: PlatformTransactionManager,
     private val clock: Clock,
@@ -161,6 +162,7 @@ class LedgerIngestService(
                 installmentMonths = payment.installmentMonths,
             ),
         )
+        orderService.scheduleFor(transaction)
         questionService.createFor(transaction, merchant, ZonedDateTime.now(clock))
     }
 

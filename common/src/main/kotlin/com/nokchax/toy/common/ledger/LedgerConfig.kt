@@ -8,5 +8,5 @@ import org.springframework.context.annotation.Configuration
  * (crawl-core 테스트처럼 스캔이 없는 곳에서도 LedgerIngestService 가 뜬다).
  */
 @Configuration
-@EnableConfigurationProperties(LedgerFxProperties::class)
+@EnableConfigurationProperties(LedgerFxProperties::class, LedgerOrderProperties::class)
 class LedgerConfig

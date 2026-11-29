@@ -46,6 +46,9 @@ interface LedgerTransactionRepository : JpaRepository<LedgerTransaction, Long> {
     @Query("SELECT DISTINCT t.chatId FROM LedgerTransaction t WHERE t.paidAt >= :from AND t.paidAt < :to")
     fun findChatIdsPaidBetween(from: ZonedDateTime, to: ZonedDateTime): List<Long>
 
+    /** 주문내역을 찾아볼 차례인 결제 (취소되지 않은 것) */
+    fun findTop20ByChatIdAndOrderLookupAtLessThanEqualAndCanceledAtIsNullOrderByOrderLookupAt(chatId: Long, now: ZonedDateTime): List<LedgerTransaction>
+
     /** 아직 원화로 환산하지 않은 외화 결제 */
     fun findTop50ByAmountKrwIsNullOrderById(): List<LedgerTransaction>
 
@@ -139,4 +142,12 @@ interface LedgerItemRepository : JpaRepository<LedgerItem, Long> {
     @Modifying
     @Query("DELETE FROM LedgerItem i WHERE i.transactionId = :transactionId")
     fun deleteAllByTransactionId(transactionId: Long): Int
+}
+
+interface LedgerOrderRepository : JpaRepository<LedgerOrder, Long> {
+    /** 이미 결제와 맞춘 주문 id (다시 맞추지 않는다) */
+    @Query("SELECT o.externalId FROM LedgerOrder o WHERE o.chatId = :chatId AND o.source = :source AND o.externalId IN :externalIds")
+    fun findUsedExternalIds(chatId: Long, source: LedgerOrderSource, externalIds: Collection<String>): List<String>
+
+    fun findByTransactionId(transactionId: Long): LedgerOrder?
 }
