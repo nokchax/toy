@@ -41,7 +41,7 @@ class Crawl(
     var cron: String = cron
         protected set
 
-    @Column(nullable = false)
+    @Column(nullable = false, length = 5)
     var active: Boolean = true
         protected set
 
