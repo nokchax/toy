@@ -23,3 +23,6 @@ toy:
       api-key: ${TOY_ANTHROPIC_API_KEY:}
       model: ${TOY_LEDGER_LLM_MODEL:claude-opus-5-5}
       effort: ${TOY_LEDGER_LLM_EFFORT:low}
+    # 외화 결제를 결제일 기준 환율로 원화 환산. 수수료 0.015 = 1.5% (0 이면 기준 환율 그대로)
+    fx:
+      fee-rate: ${TOY_LEDGER_FX_FEE_RATE:0}

@@ -77,14 +77,17 @@ object LedgerFormats {
             return@buildString
         }
         val live = list.filter { it.canceledAt == null }
-        val krw = live.filter { it.currency == "KRW" }.sumOf { it.amount }
-        append("🧾 $title 결제 ${live.size}건 · 합계 ${krw.money("KRW")}")
-        live.filter { it.currency != "KRW" }.groupBy { it.currency }.forEach { (currency, items) -> append(" + ${items.sumOf { it.amount }.money(currency)}") }
-        append(subtotals(live.filter { it.currency == "KRW" }))
+        // 외화는 결제일 환율로 환산한 원화 금액으로 더한다. 아직 환산 전이면 따로 적는다
+        val inKrw = live.filter { it.amountKrw != null }
+        append("🧾 $title 결제 ${live.size}건 · 합계 ${inKrw.sumOf { it.amountKrw!! }.money("KRW")}")
+        if (inKrw.any { it.currency != "KRW" }) append(" (외화 환산 포함)")
+        live.filter { it.amountKrw == null }.groupBy { it.currency }.forEach { (currency, items) -> append(" + ${items.sumOf { it.amount }.money(currency)} (환산 전)") }
+        append(subtotals(inKrw))
         appendLine()
 
         list.take(MAX_LIST).forEach {
             append("\n${it.paidAt.format(TIME)} ${it.merchant ?: "(가맹점 모름)"} ${it.amount.money(it.currency)}")
+            if (it.currency != "KRW") it.amountKrw?.let { krw -> append(" (≈${krw.money("KRW")})") }
             if (it.canceledAt != null) append(" (취소)")
             when {
                 it.items.isNotEmpty() -> append(" → ${it.items.joinToString(", ") { item -> item.name }.ellipsis(30)} (${it.category?.label ?: "-"})")
@@ -99,14 +102,15 @@ object LedgerFormats {
      * 대분류별 소계 (원화, 결제의 대표 분류 기준). 소분류가 있으면 괄호로.
      * "\n식비 21,000원 (배달 21,000원) · 구독 5,000원 · 미분류 3,000원"
      */
-    private fun subtotals(krw: List<TransactionView>): String {
-        if (krw.none { it.category != null }) return ""
-        val byMajor = krw.groupBy { it.category?.major ?: UNCATEGORIZED }.entries.sortedByDescending { (_, list) -> list.sumOf { it.amount } }
+    private fun subtotals(inKrw: List<TransactionView>): String {
+        if (inKrw.none { it.category != null }) return ""
+        fun List<TransactionView>.total() = sumOf { it.amountKrw!! }
+        val byMajor = inKrw.groupBy { it.category?.major ?: UNCATEGORIZED }.entries.sortedByDescending { (_, list) -> list.total() }
         return byMajor.joinToString(" · ", "\n") { (major, list) ->
             val minors = list.filter { it.category?.minor != null }.groupBy { it.category!!.minor!! }
-                .entries.sortedByDescending { (_, items) -> items.sumOf { it.amount } }
-                .joinToString(", ") { (minor, items) -> "$minor ${items.sumOf { it.amount }.money("KRW")}" }
-            "$major ${list.sumOf { it.amount }.money("KRW")}" + if (minors.isEmpty()) "" else " ($minors)"
+                .entries.sortedByDescending { (_, items) -> items.total() }
+                .joinToString(", ") { (minor, items) -> "$minor ${items.total().money("KRW")}" }
+            "$major ${list.total().money("KRW")}" + if (minors.isEmpty()) "" else " ($minors)"
         }
     }
 

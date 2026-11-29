@@ -45,6 +45,8 @@ class LedgerQueryService(
                 paidAt = it.paidAt,
                 amount = it.amount,
                 currency = it.currency,
+                amountKrw = it.amountKrw,
+                fxRate = it.fxRate,
                 merchant = it.merchantId?.let { id -> merchants[id]?.displayName },
                 paymentMethod = it.paymentMethod,
                 installmentMonths = it.installmentMonths,
@@ -75,6 +77,10 @@ data class TransactionView(
     val paidAt: ZonedDateTime,
     val amount: BigDecimal,
     val currency: String,
+    /** 원화 금액. 외화면 결제일 환율로 환산한 금액 (아직 환산 전이면 null) */
+    val amountKrw: BigDecimal?,
+    /** 환산에 쓴 환율 (수수료 포함). 원화 결제면 null */
+    val fxRate: BigDecimal?,
     val merchant: String?,
     val paymentMethod: String?,
     val installmentMonths: Int,

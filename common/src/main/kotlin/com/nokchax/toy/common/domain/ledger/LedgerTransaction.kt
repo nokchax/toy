@@ -7,6 +7,7 @@ import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 import jakarta.persistence.Table
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.ZonedDateTime
 
 /** 결제 한 건. 모든 지출의 뼈대 */
@@ -56,6 +57,22 @@ class LedgerTransaction(
 
     val category: Category? get() = categoryMajor?.let { Category(it, categoryMinor) }
 
+    /** 원화 금액. 원화 결제면 amount 그대로, 외화면 bot 이 결제일 환율로 채운다 (그 전까지 null) */
+    @Column(precision = 15, scale = 2)
+    var amountKrw: BigDecimal? = if (currency == KRW) amount else null
+        protected set
+
+    /** 환산에 쓴 환율 (수수료 포함). 원화 결제면 null */
+    @Column(precision = 18, scale = 6)
+    var fxRate: BigDecimal? = null
+        protected set
+
+    /** 외화 결제를 원화로 환산한다. rate 는 수수료까지 반영한 외화 1 단위 = 원 */
+    fun convert(rate: BigDecimal) {
+        fxRate = rate
+        amountKrw = amount.multiply(rate).setScale(0, RoundingMode.HALF_UP).setScale(2)
+    }
+
     fun cancel(at: ZonedDateTime) {
         canceledAt = at
     }
@@ -67,6 +84,7 @@ class LedgerTransaction(
 
     companion object {
         const val PAYMENT_METHOD_LENGTH = 32
+        const val KRW = "KRW"
     }
 }
 
