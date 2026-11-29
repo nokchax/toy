@@ -4,6 +4,7 @@ import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import java.math.BigDecimal
+import java.time.LocalDate
 import java.time.ZonedDateTime
 
 interface LedgerRawMessageRepository : JpaRepository<LedgerRawMessage, Long> {
@@ -27,6 +28,9 @@ interface LedgerTransactionRepository : JpaRepository<LedgerTransaction, Long> {
     fun findTop500ByChatIdAndPaidAtGreaterThanEqualOrderByPaidAtDesc(chatId: Long, since: ZonedDateTime): List<LedgerTransaction>
 
     fun findByRawMessageId(rawMessageId: Long): LedgerTransaction?
+
+    /** 아직 원화로 환산하지 않은 외화 결제 */
+    fun findTop50ByAmountKrwIsNullOrderById(): List<LedgerTransaction>
 
     /** 취소 알림의 원거래 후보: 같은 가맹점 · 금액 · 통화, 아직 취소 안 됨, 취소 시각 이전. 최근 것부터 */
     @Query(
@@ -87,6 +91,10 @@ interface LedgerQuestionRepository : JpaRepository<LedgerQuestion, Long> {
         """,
     )
     fun findRecentAnswers(merchantId: Long): List<String>
+}
+
+interface LedgerFxRateRepository : JpaRepository<LedgerFxRate, Long> {
+    fun findByCurrencyAndRateDate(currency: String, rateDate: LocalDate): LedgerFxRate?
 }
 
 interface LedgerCategoryRepository : JpaRepository<LedgerCategoryEntry, Long> {

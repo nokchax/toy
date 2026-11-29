@@ -170,6 +170,16 @@ Content-Type: text/plain
 - `TOY_ANTHROPIC_API_KEY` (bot 만) 가 비어 있으면 해석하지 않는다. 답은 쌓이고, 키를 넣고 bot 을 다시 띄우면 쌓인 답부터 처리한다.
   - 모델 · effort 는 `TOY_LEDGER_LLM_MODEL` (기본 `claude-opus-5-5`) · `TOY_LEDGER_LLM_EFFORT` (기본 `low`).
 - 사진 답(영수증 · 주문 화면)은 아직 없다.
+
+### 외화 원화 환산
+
+- 외화 결제(`USD 12.99`, `5.50 달러`)는 받을 때 바로(결제를 저장한 뒤, DB 트랜잭션 밖에서) 결제일 기준 환율로 원화 금액(`ledger_transactions.amount_krw`)을 채운다. 원화 결제는 처음부터 금액 그대로.
+  - 환율: Frankfurter (`api.frankfurter.dev`, 유럽중앙은행 기준 환율, 키 없음). 통화와 날짜만 보낸다. 주말 · 휴일 결제는 직전 영업일 환율.
+  - 같은 날짜 환율은 `ledger_fx_rates` 에 저장해 다시 묻지 않는다.
+  - API 가 실패해도 결제는 저장되고 원화 금액만 비어 있다. bot 이 1시간마다 비어 있는 것만 다시 환산한다 (`LedgerFxJob`).
+  - 그래서 external 도 외부(환율 API)로 요청을 보낸다 (LLM 은 여전히 bot 에서만).
+  - 카드 해외 수수료는 `TOY_LEDGER_FX_FEE_RATE` (0.015 = 1.5%, 기본 0) 만큼 환율에 더한다. 실제 청구액과는 수수료 · 매입일 환율만큼 차이가 난다.
+- `/lg list` 합계 · 분류별 소계는 원화 금액으로 낸다 (`합계 28,342원 (외화 환산 포함)`, `ANTHROPIC 5.5 USD (≈7,342원)`). 환산 전이면 `+ 5.5 USD (환산 전)` 으로 따로 적는다.
 - `TOY_HOOK_API_KEY` 는 `TOY_INTERNAL_API_KEY` 와 다른 값으로 둔다 (폰에 두는 키라서). 비어 있으면 모든 요청을 거부한다.
 - 로그인 체인과 따로 돈다: 세션 · CSRF 없음, 키만 본다.
 

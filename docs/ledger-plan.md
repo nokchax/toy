@@ -75,6 +75,7 @@ common/src/main/resources/db/migration/V6__ledger_raw_messages.sql (이후 단�
 모든 앱이 `com.nokchax.toy` 아래를 전부 스캔하므로 `common` 의 서비스는 네 앱 모두에서 빈으로 뜬다.
 
 - LLM 호출을 넣지 않는다. 답 해석은 `bot` 이 하고 `LedgerAnswerService` 는 구조화된 품목 목록을 받아 저장만 한다. `common` 에 새 의존성을 만들지 않는다.
+  - 예외: 외화 환산용 환율 조회(`FrankfurterFxRateClient`, JDK HttpClient)는 `common` 에 둔다. 결제를 받을 때(external) 바로 환산하기 위해서다. 실패분 재시도만 `bot` 이 한다.
 - `@Scheduled` 를 넣지 않는다. 넣으면 네 앱이 모두 돌린다.
 - 특정 앱에만 있는 설정을 요구하지 않는다. DB 와 `Clock` 만 쓴다.
 
