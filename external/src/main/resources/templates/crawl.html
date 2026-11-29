@@ -1,100 +1,87 @@
 <!doctype html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title th:text="${crawl.name} + ' · toy'">크롤 · toy</title>
-  <link rel="stylesheet" th:href="@{/style.css}">
-</head>
+<head th:replace="~{fragments :: head(${crawl.name + ' · Sandbox'})}"></head>
 <body>
-<header>
-  <h1><a th:href="@{/}">크롤</a> / <span th:text="'#' + ${crawl.id} + ' ' + ${crawl.name}">이름</span></h1>
-</header>
+<header th:replace="~{fragments :: topnav('crawl')}"></header>
 
-<dl>
-  <dt>상태</dt>
-  <dd>
-    <span th:if="${crawl.active}" class="on">켜짐</span>
-    <span th:unless="${crawl.active}" class="off">꺼짐</span>
-    <span th:if="${crawl.failCount > 0}" class="warn" th:text="'연속 실패 ' + ${crawl.failCount}">실패</span>
-  </dd>
-  <dt>url</dt>
-  <dd><a th:href="${crawl.url}" th:text="${crawl.url}" rel="noopener noreferrer" target="_blank">url</a></dd>
-  <dt>selector</dt>
-  <dd><code th:text="${crawl.selector}">selector</code> <span class="muted" th:text="${crawl.selectorType}">CSS</span></dd>
-  <dt>주기</dt>
-  <dd><code th:text="${crawl.cron}">cron</code></dd>
-  <dt>알림</dt>
-  <dd th:text="${crawl.notifyMode.description}">모드</dd>
-  <dt>값 추이</dt>
-  <dd th:text="${crawl.trackValue} ? '저장 중' : '꺼짐'">꺼짐</dd>
-  <dt>필터</dt>
-  <dd>
-    <span th:if="${#lists.isEmpty(crawl.filters)}" class="muted">없음</span>
-    <ol th:unless="${#lists.isEmpty(crawl.filters)}">
-      <li th:each="f : ${crawl.filters}" th:text="${f.field} + ' ' + ${f.op.keyword} + ' &quot;' + ${f.pattern} + '&quot;'">필터</li>
-    </ol>
-  </dd>
-</dl>
+<main class="wrap">
+  <a class="back" th:href="@{/}">‹ 크롤 목록</a>
+  <div style="display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap">
+    <h1 class="title" th:text="${crawl.name}">이름</h1>
+    <span th:if="${crawl.active}" class="pill good">켜짐</span>
+    <span th:unless="${crawl.active}" class="pill">꺼짐</span>
+    <span th:if="${crawl.failCount > 0}" class="pill bad" th:text="'연속 실패 ' + ${crawl.failCount}">실패</span>
+  </div>
 
-<h2>값 추이</h2>
-<p th:if="${!crawl.trackValue and chart == null}" class="muted">
-  값 추이 저장이 꺼져 있습니다. 봇에서 <code th:text="'/cr track ' + ${crawl.id} + ' on'">/cr track 1 on</code> 으로 켜면 실행할 때마다 값(가격 등)을 저장합니다.
-</p>
-<th:block th:if="${crawl.trackValue or chart != null}">
-  <nav class="ranges">
-    <a th:each="r : ${ranges}" th:href="@{/crawls/{id}(id=${crawl.id},range=${r.key})}" th:text="${r.label}"
-       th:classappend="${r == range} ? 'current'">30일</a>
-    <span th:unless="${crawl.trackValue}" class="muted">저장 꺼짐</span>
-  </nav>
-  <p th:if="${chart == null}" class="muted">이 기간에 저장된 숫자 값이 없습니다.</p>
   <th:block th:if="${chart != null}">
-    <p class="stats">
-      현재 <strong th:text="${chart.latestLabel}">2,249,000</strong>
-      · 최저 <span th:text="${chart.minLabel}">0</span>
-      <span class="muted" th:text="'(' + ${#temporals.format(chart.min.observedAt, 'MM-dd')} + ')'">(11-26)</span>
+    <div class="hero" th:text="${chart.latestLabel}">2,190,000</div>
+    <div class="hero-sub">
+      최저 <span th:text="${chart.minLabel}">0</span>
+      <span class="faint" th:text="'(' + ${#temporals.format(chart.min.observedAt, 'MM-dd')} + ')'">(11-26)</span>
       · 최고 <span th:text="${chart.maxLabel}">0</span>
-      <span class="muted" th:text="'(' + ${#temporals.format(chart.max.observedAt, 'MM-dd')} + ')'">(11-26)</span>
-      <span class="muted" th:text="'· ' + ${chart.count} + '번 저장'">· 1번 저장</span>
-    </p>
-    <svg class="chart" th:attr="viewBox=${chart.viewBox}" role="img" aria-label="값 추이 그래프">
+      <span class="faint" th:text="'(' + ${#temporals.format(chart.max.observedAt, 'MM-dd')} + ')'">(11-26)</span>
+      <span class="faint" th:text="'· ' + ${chart.count} + '번 저장'">· 1번 저장</span>
+    </div>
+  </th:block>
+
+  <th:block th:if="${crawl.trackValue or chart != null}">
+    <nav class="chips" aria-label="기간">
+      <a th:each="r : ${ranges}" th:href="@{/crawls/{id}(id=${crawl.id},range=${r.key})}" th:text="${r.label}"
+         th:classappend="${r == range} ? 'current'">30일</a>
+    </nav>
+    <p th:if="${chart == null}" class="empty">이 기간에 저장된 숫자 값이 없습니다.</p>
+    <svg th:if="${chart != null}" class="chart" th:attr="viewBox=${chart.viewBox}" role="img" aria-label="값 추이 그래프">
       <line th:each="t : ${chart.yTicks}" class="grid" th:attr="x1=${chart.left},x2=${chart.right},y1=${t.position},y2=${t.position}"></line>
       <text th:each="t : ${chart.yTicks}" class="axis" text-anchor="end" th:attr="x=${chart.left - 8},y=${t.position + 4}" th:text="${t.label}">0</text>
       <text th:each="t : ${chart.xTicks}" class="axis" th:attr="x=${t.position},y=${chart.height - 10},text-anchor=${t.anchor}" th:text="${t.label}">11-26</text>
       <path th:each="d : ${chart.segments}" class="line" th:attr="d=${d}"></path>
       <circle th:each="p : ${chart.points}" class="point" r="3" th:attr="cx=${p.x},cy=${p.y}"><title th:text="${p.label}">값</title></circle>
     </svg>
-  </th:block>
-  <table th:unless="${#lists.isEmpty(recentValues)}">
-    <thead>
-    <tr><th>시각</th><th>값</th><th>원문</th></tr>
-    </thead>
-    <tbody>
-    <tr th:each="v : ${recentValues}">
-      <td th:text="${#temporals.format(v.observedAt, 'MM-dd HH:mm')}">시각</td>
-      <td th:text="${v.label}">값</td>
-      <td class="muted" th:text="${v.rawText}">원문</td>
-    </tr>
-    </tbody>
-  </table>
-</th:block>
 
-<h2>최근 실행</h2>
-<p th:if="${#lists.isEmpty(history)}" class="muted">실행 기록이 없습니다.</p>
-<table th:unless="${#lists.isEmpty(history)}">
-  <thead>
-  <tr><th>시작</th><th>결과</th><th>소요</th><th>항목</th><th>알림</th><th>오류</th></tr>
-  </thead>
-  <tbody>
-  <tr th:each="h : ${history}">
-    <td th:text="${#temporals.format(h.startedAt, 'MM-dd HH:mm:ss')}">시각</td>
-    <td th:text="${h.status}" th:class="${h.status.name() == 'SUCCESS'} ? 'on' : 'warn'">결과</td>
-    <td th:text="${h.durationMs} + 'ms'">0ms</td>
-    <td th:text="${h.itemCount}">0</td>
-    <td th:text="${h.newCount}">0</td>
-    <td th:text="${h.error} ?: ''"></td>
-  </tr>
-  </tbody>
-</table>
+    <th:block th:unless="${#lists.isEmpty(recentValues)}">
+      <h2>최근 값</h2>
+      <div class="rows values">
+        <div class="row" th:each="v : ${recentValues}">
+          <span class="muted" th:text="${#temporals.format(v.observedAt, 'MM-dd HH:mm')}">시각</span>
+          <span class="muted clip" th:text="${v.rawText}">원문</span>
+          <span class="right" style="font-weight: 600" th:text="${v.label}">값</span>
+        </div>
+      </div>
+    </th:block>
+  </th:block>
+  <p th:if="${!crawl.trackValue and chart == null}" class="empty">
+    값 추이 저장이 꺼져 있습니다. 봇에서 <code th:text="'/cr track ' + ${crawl.id} + ' on'">/cr track 1 on</code> 으로 켜면 실행할 때마다 값(가격 등)을 저장합니다.
+  </p>
+
+  <h2>설정</h2>
+  <dl class="settings">
+    <dt>주소</dt>
+    <dd><a th:href="${crawl.url}" th:text="${crawl.url}" rel="noopener noreferrer" target="_blank">url</a></dd>
+    <dt>선택자</dt>
+    <dd><code th:text="${crawl.selector}">selector</code> <span class="faint" th:text="${crawl.selectorType}">CSS</span></dd>
+    <dt>주기</dt>
+    <dd><code th:text="${crawl.cron}">cron</code></dd>
+    <dt>알림</dt>
+    <dd th:text="${crawl.notifyMode.description}">모드</dd>
+    <dt>필터</dt>
+    <dd>
+      <span th:if="${#lists.isEmpty(crawl.filters)}" class="faint">없음</span>
+      <ol th:unless="${#lists.isEmpty(crawl.filters)}">
+        <li th:each="f : ${crawl.filters}" th:text="${f.field} + ' ' + ${f.op.keyword} + ' &quot;' + ${f.pattern} + '&quot;'">필터</li>
+      </ol>
+    </dd>
+  </dl>
+
+  <h2>최근 실행</h2>
+  <p th:if="${#lists.isEmpty(history)}" class="empty">실행 기록이 없습니다.</p>
+  <div class="rows runs" th:unless="${#lists.isEmpty(history)}">
+    <div class="row" th:each="h : ${history}">
+      <span class="muted" th:text="${#temporals.format(h.startedAt, 'MM-dd HH:mm')}">시각</span>
+      <span th:class="${h.status.name() == 'SUCCESS'} ? 'good' : 'bad'" style="font-weight: 600" th:text="${h.status.name() == 'SUCCESS'} ? '성공' : '실패'">성공</span>
+      <span class="muted clip" th:text="${h.error} ?: ('항목 ' + ${h.itemCount} + ' · 알림 ' + ${h.newCount})">항목 1 · 알림 0</span>
+      <span class="right faint" th:text="${h.durationMs} + 'ms'">0ms</span>
+    </div>
+  </div>
+</main>
 </body>
 </html>

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<!-- 화면마다 같은 머리말 · 위쪽 메뉴 -->
+<head th:fragment="head(title)">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title th:text="${title}">Sandbox</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&amp;display=swap">
+  <link rel="stylesheet" th:href="@{/style.css}">
+</head>
+<body>
+<header th:fragment="topnav(active)" class="wrap topnav">
+  <nav aria-label="메뉴">
+    <a th:href="@{/}" th:classappend="${active == 'crawl'} ? 'active'">크롤</a>
+    <a th:href="@{/ledger}" th:classappend="${active == 'ledger'} ? 'active'">가계부</a>
+  </nav>
+  <form th:action="@{/logout}" method="post"><button type="submit" class="link-button">로그아웃</button></form>
+</header>
+</body>
+</html>

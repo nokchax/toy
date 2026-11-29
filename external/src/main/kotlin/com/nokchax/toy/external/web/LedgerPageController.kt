@@ -6,6 +6,7 @@ import com.nokchax.toy.common.ledger.CategoryShare
 import com.nokchax.toy.common.ledger.LedgerQueryService
 import com.nokchax.toy.common.ledger.LedgerSummaryService
 import com.nokchax.toy.common.ledger.MonthReport
+import com.nokchax.toy.common.ledger.MonthTotal
 import com.nokchax.toy.common.ledger.TransactionView
 import org.springframework.stereotype.Controller
 import org.springframework.ui.Model
@@ -15,9 +16,15 @@ import java.math.BigDecimal
 import java.time.Clock
 import java.time.YearMonth
 import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
 import kotlin.math.roundToInt
 
-/** 가계부 화면 (읽기 전용): 한 달 합계 · 최근 6개월 막대 · 분류별 · 많이 쓴 곳 · 결제 목록. 고치는 건 텔레그램에서 한다 */
+/**
+ * 가계부 화면 (읽기 전용): 한 달 합계 · 분류별 비중 · 날짜별 결제 · 달마다 합계. 고치는 건 텔레그램에서 한다.
+ * 템플릿에서 계산하지 않도록 보여 줄 글자 · 막대 너비를 여기서 만든다.
+ */
 @Controller
 class LedgerPageController(
     private val summaryService: LedgerSummaryService,
@@ -35,22 +42,25 @@ class LedgerPageController(
 
         val from = selected.atDay(1).atStartOfDay(clock.zone)
         val to = from.plusMonths(1)
-        val transactions = queryService.transactions(chatId, from).filter { it.paidAt.isBefore(to) }
+        val rows = queryService.transactions(chatId, from).filter { it.paidAt.isBefore(to) }.map { LedgerRow.of(it) }
 
-        model.addAttribute("month", selected)
         model.addAttribute("title", "${selected.year}년 ${selected.monthValue}월")
         model.addAttribute("prevMonth", selected.minusMonths(1).toString())
         model.addAttribute("nextMonth", selected.plusMonths(1).takeIf { !it.isAfter(current) }?.toString())
         model.addAttribute("stats", MonthStats.of(report))
-        model.addAttribute("chart", MonthlyChart.of(summaryService.monthlyTotals(chatId, selected, CHART_MONTHS), selected))
-        model.addAttribute("shares", report.categories.map { ShareRow.of(it) })
-        model.addAttribute("merchants", report.topMerchants.map { MerchantRow(it.merchant, "${it.amount.number()}원", it.count) })
-        model.addAttribute("rows", transactions.map { LedgerRow.of(it) })
+        model.addAttribute("shares", ShareRow.top(report.categories))
+        model.addAttribute("days", DayGroup.of(rows.take(FIRST_ROWS)))
+        model.addAttribute("moreDays", DayGroup.of(rows.drop(FIRST_ROWS)))
+        model.addAttribute("moreCount", (rows.size - FIRST_ROWS).coerceAtLeast(0))
+        model.addAttribute("months", MonthRow.of(summaryService.monthlyTotals(chatId, selected, MONTHS), selected))
         return "ledger"
     }
 
     companion object {
-        private const val CHART_MONTHS = 6
+        private const val MONTHS = 6
+
+        /** 처음에 보여 줄 결제 수. 나머지는 "더 보기" 로 편다 */
+        private const val FIRST_ROWS = 20
     }
 }
 
@@ -60,7 +70,7 @@ data class MonthStats(
     val count: Int,
     val dailyAverage: String,
     val previous: String,
-    /** "+14%" · "-3%". 지난달이 0이면 null */
+    /** "64,140원 더 썼어요 (▲12%)". 지난달이 0이면 null */
     val change: String?,
     val up: Boolean,
     val unconverted: Int,
@@ -69,13 +79,22 @@ data class MonthStats(
         fun of(r: MonthReport): MonthStats {
             val prev = r.previous.amount
             val diff = r.total.amount - prev
-            val percent = if (prev.signum() > 0) (diff.toDouble() / prev.toDouble() * 100).roundToInt() else null
+            val change = if (prev.signum() > 0) {
+                val percent = (diff.abs().toDouble() / prev.toDouble() * 100).roundToInt()
+                when {
+                    diff.signum() > 0 -> "${diff.number()}원 더 썼어요 (▲$percent%)"
+                    diff.signum() < 0 -> "${diff.abs().number()}원 덜 썼어요 (▼$percent%)"
+                    else -> "똑같이 썼어요"
+                }
+            } else {
+                null
+            }
             return MonthStats(
                 total = "${r.total.amount.number()}원",
                 count = r.total.count,
                 dailyAverage = "${r.dailyAverage.number()}원",
                 previous = "${prev.number()}원",
-                change = percent?.let { if (it > 0) "+$it%" else "$it%" },
+                change = change,
                 up = diff.signum() > 0,
                 unconverted = r.total.unconverted,
             )
@@ -83,59 +102,91 @@ data class MonthStats(
     }
 }
 
-/** 분류 한 줄: 막대 너비(%)는 가장 큰 분류 대비가 아니라 전체 대비 */
+/** 분류 한 줄. colorClass 는 순서대로 c1 ~ c5 (같은 색 계열의 진하기), 다섯째는 "그 외" */
 data class ShareRow(
     val major: String,
+    val minors: String,
     val amount: String,
     val percent: Int,
-    val barStyle: String,
-    val minors: String,
+    val widthStyle: String,
+    val colorClass: String,
 ) {
     companion object {
-        fun of(share: CategoryShare): ShareRow {
-            val percent = (share.ratio * 100).roundToInt()
-            return ShareRow(
-                major = share.major,
-                amount = "${share.amount.number()}원",
-                percent = percent,
-                barStyle = "width: ${percent.coerceIn(0, 100)}%",
-                minors = share.minors.joinToString(" · ") { "${it.minor} ${it.amount.number()}원" },
+        private const val SHOWN = 4
+
+        fun top(shares: List<CategoryShare>): List<ShareRow> {
+            val shown = shares.take(SHOWN).mapIndexed { i, s -> row(s.major, s.minors.joinToString(" · ") { it.minor }, s.amount, s.ratio, i) }
+            val rest = shares.drop(SHOWN)
+            if (rest.isEmpty()) return shown
+            return shown + row("그 외", rest.joinToString(" · ") { it.major }, rest.sumOf { it.amount }, rest.sumOf { it.ratio }, SHOWN)
+        }
+
+        private fun row(major: String, minors: String, amount: BigDecimal, ratio: Double, index: Int): ShareRow {
+            val percent = (ratio * 100).roundToInt()
+            return ShareRow(major, minors, "${amount.number()}원", percent, "width: ${(ratio * 100).coerceIn(0.0, 100.0)}%", "c${index + 1}")
+        }
+    }
+}
+
+/** 날짜 하나에 묶은 결제 ("11월 29일 토요일") */
+data class DayGroup(val label: String, val rows: List<LedgerRow>) {
+    companion object {
+        fun of(rows: List<LedgerRow>): List<DayGroup> = rows.groupBy { it.paidAt.toLocalDate() }.map { (date, list) ->
+            DayGroup("${date.monthValue}월 ${date.dayOfMonth}일 ${date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.KOREAN)}", list)
+        }
+    }
+}
+
+/** 결제 한 줄 */
+data class LedgerRow(
+    val paidAt: ZonedDateTime,
+    val time: String,
+    val merchant: String,
+    val initial: String,
+    /** "마른오징어 · 간식/카페" */
+    val desc: String,
+    val amount: String,
+    /** 외화면 "≈7,342원" */
+    val krw: String?,
+    val paymentMethod: String,
+    val canceled: Boolean,
+) {
+    companion object {
+        private val TIME = DateTimeFormatter.ofPattern("HH:mm")
+
+        fun of(t: TransactionView): LedgerRow {
+            val merchant = t.merchant ?: "(가맹점 모름)"
+            val waiting = t.questionStatus == LedgerQuestionStatus.WAITING || t.questionStatus == LedgerQuestionStatus.ASKED
+            val what = when {
+                t.items.isNotEmpty() -> t.items.joinToString(", ") { if (it.quantity > 1) "${it.name} ×${it.quantity}" else it.name }
+                waiting -> "답 기다리는 중"
+                else -> t.answer
+            }
+            val category = t.category?.minor ?: t.category?.major
+            return LedgerRow(
+                paidAt = t.paidAt,
+                time = t.paidAt.format(TIME),
+                merchant = merchant,
+                initial = merchant.trim().take(1).ifEmpty { "?" },
+                desc = listOfNotNull(what?.takeIf { it.isNotBlank() }, category).joinToString(" · ").ifEmpty { t.paymentMethod ?: "" },
+                amount = if (t.currency == "KRW") "${t.amount.number()}원" else "${t.amount.number()} ${t.currency}",
+                krw = t.amountKrw?.takeIf { t.currency != "KRW" }?.let { "≈${it.number()}원" },
+                paymentMethod = t.paymentMethod ?: "",
+                canceled = t.canceledAt != null,
             )
         }
     }
 }
 
-data class MerchantRow(val merchant: String, val amount: String, val count: Int)
-
-/** 결제 목록 한 줄 */
-data class LedgerRow(
-    val paidAt: ZonedDateTime,
-    val merchant: String,
-    val amount: String,
-    /** 외화면 "≈7,342원" */
-    val krw: String?,
-    val category: String,
-    val items: String,
-    val paymentMethod: String,
-    val canceled: Boolean,
-    val waiting: Boolean,
-) {
+/** 달마다 합계 한 줄 (최근 달부터). 막대는 가장 많이 쓴 달 대비 */
+data class MonthRow(val label: String, val month: String, val amount: String, val widthStyle: String, val current: Boolean) {
     companion object {
-        fun of(t: TransactionView) = LedgerRow(
-            paidAt = t.paidAt,
-            merchant = t.merchant ?: "(가맹점 모름)",
-            amount = money(t.amount, t.currency),
-            krw = t.amountKrw?.takeIf { t.currency != "KRW" }?.let { "≈${it.number()}원" },
-            category = t.category?.label ?: "-",
-            items = when {
-                t.items.isNotEmpty() -> t.items.joinToString(", ") { if (it.quantity > 1) "${it.name} ×${it.quantity}" else it.name }
-                else -> t.answer ?: ""
-            },
-            paymentMethod = t.paymentMethod ?: "",
-            canceled = t.canceledAt != null,
-            waiting = t.questionStatus == LedgerQuestionStatus.WAITING || t.questionStatus == LedgerQuestionStatus.ASKED,
-        )
-
-        private fun money(amount: BigDecimal, currency: String) = if (currency == "KRW") "${amount.number()}원" else "${amount.number()} $currency"
+        fun of(totals: List<MonthTotal>, selected: YearMonth): List<MonthRow> {
+            val max = totals.maxOfOrNull { it.total.amount }?.takeIf { it.signum() > 0 } ?: BigDecimal.ONE
+            return totals.asReversed().map {
+                val ratio = (it.total.amount.max(BigDecimal.ZERO).toDouble() / max.toDouble() * 100).coerceIn(0.0, 100.0)
+                MonthRow("${it.month.monthValue}월", it.month.toString(), "${it.total.amount.number()}원", "width: $ratio%", it.month == selected)
+            }
+        }
     }
 }

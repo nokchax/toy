@@ -1,96 +1,82 @@
 <!doctype html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title th:text="'가계부 ' + ${title} + ' · toy'">가계부 · toy</title>
-  <link rel="stylesheet" th:href="@{/style.css}">
-</head>
+<head th:replace="~{fragments :: head(${'가계부 ' + title + ' · Sandbox'})}"></head>
 <body>
-<header>
-  <h1><a th:href="@{/}">toy</a> / 가계부</h1>
-  <form th:action="@{/logout}" method="post"><button type="submit">로그아웃</button></form>
-</header>
+<header th:replace="~{fragments :: topnav('ledger')}"></header>
 
-<nav class="ranges">
-  <a th:href="@{/ledger(month=${prevMonth})}">◀ 이전 달</a>
-  <strong th:text="${title}">2026년 11월</strong>
-  <a th:if="${nextMonth != null}" th:href="@{/ledger(month=${nextMonth})}">다음 달 ▶</a>
-</nav>
+<main class="wrap">
+  <div class="eyebrow">
+    <a th:href="@{/ledger(month=${prevMonth})}" aria-label="이전 달">‹</a>
+    <span th:text="${title}">2026년 11월</span>
+    <a th:if="${nextMonth != null}" th:href="@{/ledger(month=${nextMonth})}" aria-label="다음 달">›</a>
+  </div>
+  <div class="hero" th:text="${stats.total}">0원</div>
+  <div class="hero-sub">
+    <span th:text="${stats.count} + '건 · 하루 평균 ' + ${stats.dailyAverage}">0건</span>
+    <th:block th:if="${stats.change != null}"> · 지난달보다 <span th:class="${stats.up} ? 'bad' : 'good'" th:text="${stats.change}">0원</span></th:block>
+    <th:block th:if="${stats.unconverted > 0}"><br><span class="faint" th:text="'환산 전 외화 ' + ${stats.unconverted} + '건은 합계에서 빠졌어요'"></span></th:block>
+  </div>
 
-<p class="stats">
-  합계 <strong th:text="${stats.total}">0원</strong>
-  <span class="muted" th:text="'· ' + ${stats.count} + '건 · 하루 평균 ' + ${stats.dailyAverage}">· 0건</span>
-  <br>
-  지난달 <span th:text="${stats.previous}">0원</span>
-  <span th:if="${stats.change != null}" th:class="${stats.up} ? 'warn' : 'on'" th:text="${stats.change}">+0%</span>
-  <span th:if="${stats.unconverted > 0}" class="muted" th:text="'· 환산 전 외화 ' + ${stats.unconverted} + '건은 합계에서 빠짐'"></span>
-</p>
-
-<h2>월별 합계</h2>
-<svg class="chart" th:attr="viewBox=${chart.viewBox}" role="img" aria-label="최근 6개월 합계 막대 그래프">
-  <line class="grid" th:attr="x1=${chart.left},x2=${chart.right},y1=${chart.baseline},y2=${chart.baseline}"></line>
-  <g th:each="b : ${chart.bars}">
-    <a th:href="@{/ledger(month=${b.month})}">
-      <rect th:class="${b.selected} ? 'bar selected' : 'bar'" rx="3" th:attr="x=${b.x},y=${b.y},width=${b.width},height=${b.height}">
-        <title th:text="${b.title}">2026-11</title>
-      </rect>
-      <text class="axis" text-anchor="middle" th:attr="x=${b.center},y=${b.y - 6}" th:text="${b.amountLabel}">0</text>
-      <text class="axis" text-anchor="middle" th:attr="x=${b.center},y=${chart.labelY}" th:text="${b.label}">11월</text>
-    </a>
-  </g>
-</svg>
-
-<h2>분류별</h2>
-<p th:if="${#lists.isEmpty(shares)}" class="muted">이 달 결제가 없습니다.</p>
-<ul class="shares" th:unless="${#lists.isEmpty(shares)}">
-  <li th:each="s : ${shares}">
-    <div class="share-head">
-      <span th:text="${s.major}">식비</span>
-      <span><span th:text="${s.amount}">0원</span> <span class="muted" th:text="${s.percent} + '%'">0%</span></span>
+  <h2>어디에 썼나요</h2>
+  <p th:if="${#lists.isEmpty(shares)}" class="empty">이 달 결제가 없어요.</p>
+  <th:block th:unless="${#lists.isEmpty(shares)}">
+    <div class="stack" role="img" aria-label="분류별 비중">
+      <span th:each="s : ${shares}" th:class="${s.colorClass}" th:style="${s.widthStyle}" th:title="${s.major + ' ' + s.percent + '%'}"></span>
     </div>
-    <div class="share-track"><div class="share-bar" th:style="${s.barStyle}"></div></div>
-    <div class="muted small" th:if="${!#strings.isEmpty(s.minors)}" th:text="${s.minors}">배달 0원</div>
-  </li>
-</ul>
+    <div class="legend">
+      <div class="row" th:each="s : ${shares}">
+        <span class="dot" th:classappend="${s.colorClass}"></span>
+        <span class="name"><span th:text="${s.major}">식비</span> <span class="sub" th:text="${s.minors}">배달 · 외식</span></span>
+        <span class="amount" th:text="${s.amount}">0원</span>
+        <span class="pct" th:text="${s.percent} + '%'">0%</span>
+      </div>
+    </div>
+  </th:block>
 
-<th:block th:unless="${#lists.isEmpty(merchants)}">
-  <h2>많이 쓴 곳</h2>
-  <table>
-    <tbody>
-    <tr th:each="m, i : ${merchants}">
-      <td class="muted" th:text="${i.count}">1</td>
-      <td th:text="${m.merchant}">가맹점</td>
-      <td class="num" th:text="${m.amount}">0원</td>
-      <td class="muted" th:text="${m.count} + '건'">0건</td>
-    </tr>
-    </tbody>
-  </table>
-</th:block>
+  <h2>결제 내역</h2>
+  <p th:if="${#lists.isEmpty(days)}" class="empty">이 달 결제가 없어요.</p>
+  <th:block th:each="d : ${days}">
+    <div class="day" th:text="${d.label}">11월 29일 토요일</div>
+    <div class="item" th:each="r : ${d.rows}" th:classappend="${r.canceled} ? 'canceled'">
+      <span class="avatar" aria-hidden="true" th:text="${r.initial}">남</span>
+      <div class="body">
+        <div class="name" th:text="${r.merchant}">가맹점</div>
+        <div class="desc" th:text="${r.time + ' · ' + r.desc}">품목 · 분류</div>
+      </div>
+      <div class="end">
+        <div class="amount" th:text="${r.amount}">0원</div>
+        <div class="note" th:if="${r.krw != null}" th:text="${r.krw}">≈0원</div>
+        <div class="note" th:if="${r.canceled}">취소</div>
+      </div>
+    </div>
+  </th:block>
+  <details class="more" th:if="${moreCount > 0}">
+    <summary th:text="${moreCount} + '건 더 보기'">더 보기</summary>
+    <th:block th:each="d : ${moreDays}">
+      <div class="day" th:text="${d.label}">날짜</div>
+      <div class="item" th:each="r : ${d.rows}" th:classappend="${r.canceled} ? 'canceled'">
+        <span class="avatar" aria-hidden="true" th:text="${r.initial}">가</span>
+        <div class="body">
+          <div class="name" th:text="${r.merchant}">가맹점</div>
+          <div class="desc" th:text="${r.time + ' · ' + r.desc}">품목</div>
+        </div>
+        <div class="end">
+          <div class="amount" th:text="${r.amount}">0원</div>
+          <div class="note" th:if="${r.krw != null}" th:text="${r.krw}">≈0원</div>
+          <div class="note" th:if="${r.canceled}">취소</div>
+        </div>
+      </div>
+    </th:block>
+  </details>
 
-<h2>결제 <span class="muted" th:text="${#lists.size(rows)} + '건'">0건</span></h2>
-<p th:if="${#lists.isEmpty(rows)}" class="muted">이 달 결제가 없습니다.</p>
-<table th:unless="${#lists.isEmpty(rows)}">
-  <thead>
-  <tr><th>시각</th><th>가맹점</th><th class="num">금액</th><th>분류</th><th>품목 · 답</th><th>결제수단</th></tr>
-  </thead>
-  <tbody>
-  <tr th:each="r : ${rows}" th:classappend="${r.canceled} ? 'canceled'">
-    <td th:text="${#temporals.format(r.paidAt, 'MM-dd HH:mm')}">시각</td>
-    <td th:text="${r.merchant}">가맹점</td>
-    <td class="num">
-      <span th:text="${r.amount}">0원</span>
-      <span th:if="${r.krw != null}" class="muted" th:text="${r.krw}">≈0원</span>
-      <span th:if="${r.canceled}" class="muted">취소</span>
-    </td>
-    <td th:text="${r.category}">-</td>
-    <td>
-      <span th:if="${r.waiting}" class="muted">답 기다림</span>
-      <span th:unless="${r.waiting}" th:text="${r.items}"></span>
-    </td>
-    <td class="muted" th:text="${r.paymentMethod}"></td>
-  </tr>
-  </tbody>
-</table>
+  <h2>달마다</h2>
+  <div class="bars">
+    <a class="bar-row" th:each="m : ${months}" th:classappend="${m.current} ? 'current'" th:href="@{/ledger(month=${m.month})}">
+      <span class="label" th:text="${m.label}">11월</span>
+      <span class="track"><span class="fill" th:style="${m.widthStyle}"></span></span>
+      <span class="value" th:text="${m.amount}">0원</span>
+    </a>
+  </div>
+</main>
 </body>
 </html>

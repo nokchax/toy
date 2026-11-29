@@ -3,6 +3,7 @@ package com.nokchax.toy.external.web
 import com.nokchax.toy.common.config.ToyProperties
 import com.nokchax.toy.common.exception.BotException
 import com.nokchax.toy.crawl.service.CrawlService
+import com.nokchax.toy.crawl.service.CrawlView
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Controller
 import org.springframework.ui.Model
@@ -12,8 +13,10 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseBody
 import org.springframework.web.bind.annotation.ResponseStatus
+import java.net.URI
 import java.time.Clock
 import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 
 /** 읽기 전용 페이지. 크롤 변경은 봇 명령이나 인터널 API · MCP 로 한다. */
 @Controller
@@ -26,7 +29,10 @@ class PageController(
 
     @GetMapping("/")
     fun index(model: Model): String {
-        model.addAttribute("crawls", crawlService.list(chatId))
+        val crawls = crawlService.list(chatId)
+        model.addAttribute("rows", crawls.map { CrawlRow.of(it) })
+        model.addAttribute("activeCount", crawls.count { it.active })
+        model.addAttribute("inactiveCount", crawls.count { !it.active })
         return "index"
     }
 
@@ -58,6 +64,39 @@ class PageController(
 
     companion object {
         private const val RECENT_VALUES = 10
+    }
+}
+
+/** 크롤 목록 한 줄: 머리글자 · 이름 · "주소 · 주기 · 알림" · 상태 */
+data class CrawlRow(
+    val id: Long,
+    val name: String,
+    val initial: String,
+    val desc: String,
+    val active: Boolean,
+    /** "연속 실패 3" · "다음 15:00" · "꺼짐" */
+    val status: String,
+    val failing: Boolean,
+) {
+    companion object {
+        private val NEXT = DateTimeFormatter.ofPattern("MM-dd HH:mm")
+
+        fun of(c: CrawlView): CrawlRow {
+            val host = runCatching { URI(c.url).host }.getOrNull()?.removePrefix("www.") ?: c.url
+            return CrawlRow(
+                id = c.id,
+                name = c.name,
+                initial = c.name.trim().take(1).uppercase().ifEmpty { "?" },
+                desc = listOf(host, c.cron, c.notifyMode.description).joinToString(" · "),
+                active = c.active,
+                status = when {
+                    c.failCount > 0 -> "연속 실패 ${c.failCount}"
+                    !c.active -> "꺼짐"
+                    else -> c.nextRunAt?.let { "다음 ${it.format(NEXT)}" } ?: ""
+                },
+                failing = c.failCount > 0,
+            )
+        }
     }
 }
 
