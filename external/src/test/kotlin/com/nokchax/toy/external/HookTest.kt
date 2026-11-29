@@ -132,6 +132,24 @@ class HookTest(
     }
 
     @Test
+    fun `같은 결제를 알리는 다른 알림(시각 · 금액 · 결제수단이 같음)은 결제를 또 만들지 않는다`() {
+        post("하나카드\n[Web발신]\n하나0*3*체크승인 김*현 21,000원11/29 17:13 쿠팡이츠", sourceApp = "com.samsung.android.messaging")
+        // 결제 내용을 옮겨 적은 다른 앱의 알림 (가맹점 이름은 다르게 읽힌다)
+        post(
+            "toy / feat/ledger-fx - Claude 완료됨\n배포가 끝났고 외화 환산이 동작합니다. | 결제 | 금액 | 원화 | 분류 | |---|---|---|---| " +
+                "| 11-29 17:13 쿠팡이츠 · 하나카드(0*3*) | 21,000원 | 21,000원 | **식비 > 배달** (가마치 통닭) | …",
+            sourceApp = "dev.orca.app",
+        )
+        // 같은 카드 · 시각이라도 금액이 다르면 다른 결제
+        post("하나카드\n[Web발신]\n하나0*3*체크승인 김*현 3,000원11/29 17:13 쿠팡이츠", sourceApp = "com.samsung.android.messaging")
+
+        assertThat(transactions().map { it.amount.toInt() }).containsExactly(21000, 3000)
+        val ignored = repository.findAll().single { it.sender == "dev.orca.app" }
+        assertThat(ignored.parseStatus).isEqualTo(LedgerParseStatus.IGNORED)
+        assertThat(ignored.parseError).contains("같은 결제 알림이 이미 있음")
+    }
+
+    @Test
     fun `같은 앱의 같은 알림은 한 번만 저장한다`() {
         post(sample)
 

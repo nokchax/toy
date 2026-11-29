@@ -99,6 +99,10 @@ class LedgerIngestService(
             is ParseResult.Failure -> raw.markFailed(result.reason)
 
             is ParseResult.Payment -> {
+                duplicateOf(raw, result)?.let {
+                    raw.markIgnored("같은 결제 알림이 이미 있음 (결제 #${it.id}: 같은 시각 · 금액 · 결제수단)")
+                    return raw.parseStatus
+                }
                 val merchant = merchantOf(raw.chatId, result.merchant)
                 if (result.kind == PaymentKind.CANCEL) cancel(raw, merchant, result) else record(raw, merchant, result, result.amount)
                 raw.markParsed()
@@ -122,6 +126,23 @@ class LedgerIngestService(
 
         original.cancel(payment.paidAt)
         questionService.cancelFor(original.id)
+    }
+
+    /**
+     * 같은 결제를 알리는 다른 알림: 문자와 카드사 앱이 둘 다 알리거나, 결제 내용을 옮긴 다른 앱 알림.
+     * 시각(분) · 금액 · 통화 · 결제수단이 같으면 가맹점 이름이 달라도 같은 결제로 본다.
+     * 같은 카드로 같은 분에 같은 금액을 두 번 결제하면 하나로 합쳐지는 한계가 있다 (드물다).
+     */
+    private fun duplicateOf(raw: LedgerRawMessage, payment: ParseResult.Payment): LedgerTransaction? {
+        if (payment.kind == PaymentKind.CANCEL) return null
+        return transactionRepository.findFirstByChatIdAndSourceAndPaidAtAndAmountAndCurrencyAndPaymentMethod(
+            raw.chatId,
+            LedgerTransactionSource.NOTIFICATION,
+            payment.paidAt,
+            payment.amount,
+            payment.currency,
+            payment.paymentMethod?.ellipsis(LedgerTransaction.PAYMENT_METHOD_LENGTH),
+        )?.takeIf { it.rawMessageId != raw.id }
     }
 
     /** 결제를 만들고, 물어볼 가맹점이면 질문도 만든다 */
