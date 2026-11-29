@@ -1,6 +1,6 @@
 package com.nokchax.toy.bot.ledger
 
-import com.nokchax.toy.common.domain.ledger.LedgerCategory
+import com.nokchax.toy.common.domain.ledger.Category
 import com.nokchax.toy.common.ledger.PaymentInfo
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -11,19 +11,25 @@ import java.time.ZonedDateTime
 class ClaudeAnswerInterpreterTest {
     private val interpreter = ClaudeAnswerInterpreter(LedgerLlmProperties(apiKey = "test"))
     private val payment = PaymentInfo("쿠팡이츠", BigDecimal("21000"), "KRW", ZonedDateTime.parse("2026-11-29T17:13:00+09:00"), "하나카드(0*3*)")
+    private val categories = listOf(Category("식비", "배달"), Category("식비", "데이트"), Category("교통"))
 
     @Test
-    fun `답 해석 요청`() {
-        val body = interpreter.answerParams(payment, "치킨이랑 콜라, 콜라는 동료꺼").toString()
+    fun `답 해석 요청에 결제 정보 · 답 · 분류 목록이 들어간다`() {
+        val body = interpreter.answerParams(payment, "치킨이랑 콜라, 콜라는 동료꺼", categories).toString()
 
         assertThat(body).contains("claude-opus-5-5", "쿠팡이츠", "21000", "치킨이랑 콜라, 콜라는 동료꺼", "low")
-        // 분류는 enum 으로 스키마에 들어간다
-        LedgerCategory.entries.forEach { assertThat(body).contains(it.name) }
+        assertThat(body).contains("- 식비 > 배달", "- 식비 > 데이트", "- 교통")
     }
 
     @Test
     fun `수동 입력 해석 요청`() {
-        assertThat(interpreter.manualParams("점심 김치찌개 9000원").toString()).contains("점심 김치찌개 9000원", "expense")
+        assertThat(interpreter.manualParams("점심 김치찌개 9000원", categories).toString()).contains("점심 김치찌개 9000원", "expense", "- 식비 > 배달")
+    }
+
+    @Test
+    fun `LLM 이 낸 분류 이름을 대분류 · 소분류로 나눈다`() {
+        assertThat(ItemOutput("치킨", 1, 0, "식비 > 배달", "").toNewItem().category).isEqualTo(Category("식비", "배달"))
+        assertThat(ItemOutput("버스", 1, 0, "교통", "").toNewItem().category).isEqualTo(Category("교통"))
     }
 
     @Test

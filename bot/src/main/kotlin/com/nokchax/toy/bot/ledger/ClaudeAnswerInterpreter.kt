@@ -10,7 +10,7 @@ import com.anthropic.models.messages.MessageCreateParams
 import com.anthropic.models.messages.OutputConfig
 import com.anthropic.models.messages.StopReason
 import com.anthropic.models.messages.StructuredOutputConfig
-import com.nokchax.toy.common.domain.ledger.LedgerCategory
+import com.nokchax.toy.common.domain.ledger.Category
 import com.nokchax.toy.common.ledger.NewItem
 import com.nokchax.toy.common.ledger.PaymentInfo
 import io.github.oshai.kotlinlogging.KotlinLogging
@@ -29,7 +29,7 @@ data class LedgerLlmProperties(
 )
 
 /**
- * Claude 로 답 · 수동 입력을 품목으로 바꾼다. 분류는 LedgerCategory 안에서만 고르게 한다.
+ * Claude 로 답 · 수동 입력을 품목으로 바꾼다. 분류는 사람마다 다른 목록(ledger_categories)을 메시지에 넣어 그 안에서 고르게 한다.
  * 출력은 구조화된 출력(JSON 스키마)으로 받아서 파싱 실패가 없다.
  */
 @Component
@@ -42,9 +42,13 @@ class ClaudeAnswerInterpreter(
 
     override val enabled: Boolean get() = properties.apiKey.isNotBlank()
 
-    override fun interpret(payment: PaymentInfo, answer: String): List<NewItem> = call(ANSWER_SYSTEM, answerPrompt(payment, answer), ItemsOutput::class.java).items.map { it.toNewItem() }
+    override fun interpret(payment: PaymentInfo, answer: String, categories: List<Category>): List<NewItem> = call(ANSWER_SYSTEM, answerPrompt(payment, answer, categories), ItemsOutput::class.java).items.map { it.toNewItem() }
 
-    private fun answerPrompt(payment: PaymentInfo, answer: String) = buildString {
+    /** 분류 목록은 사람마다 바뀌므로 시스템 프롬프트가 아니라 메시지에 넣는다 */
+    private fun categoryBlock(categories: List<Category>) = categories.joinToString("\n", "<categories>\n", "\n</categories>\n") { "- ${it.label}" }
+
+    private fun answerPrompt(payment: PaymentInfo, answer: String, categories: List<Category>) = buildString {
+        append(categoryBlock(categories))
         appendLine("<payment>")
         appendLine("가맹점: ${payment.merchant}")
         appendLine("금액: ${payment.amount.toPlainString()} ${payment.currency}")
@@ -56,10 +60,10 @@ class ClaudeAnswerInterpreter(
         append("</answer>")
     }
 
-    private fun manualPrompt(text: String) = "<message>\n$text\n</message>"
+    private fun manualPrompt(text: String, categories: List<Category>) = "${categoryBlock(categories)}<message>\n$text\n</message>"
 
-    override fun interpretManual(text: String): ManualExpense? {
-        val output = call(MANUAL_SYSTEM, manualPrompt(text), ManualOutput::class.java)
+    override fun interpretManual(text: String, categories: List<Category>): ManualExpense? {
+        val output = call(MANUAL_SYSTEM, manualPrompt(text, categories), ManualOutput::class.java)
         if (!output.expense || output.amount <= 0) return null
         return ManualExpense(output.merchant, BigDecimal.valueOf(output.amount), output.items.map { it.toNewItem() })
     }
@@ -73,9 +77,9 @@ class ClaudeAnswerInterpreter(
         .outputConfig(StructuredOutputConfig.builder<T>().format(type).effort(OutputConfig.Effort.of(properties.effort)).build())
         .build()
 
-    internal fun answerParams(payment: PaymentInfo, answer: String) = params(ANSWER_SYSTEM, answerPrompt(payment, answer), ItemsOutput::class.java)
+    internal fun answerParams(payment: PaymentInfo, answer: String, categories: List<Category>) = params(ANSWER_SYSTEM, answerPrompt(payment, answer, categories), ItemsOutput::class.java)
 
-    internal fun manualParams(text: String) = params(MANUAL_SYSTEM, manualPrompt(text), ManualOutput::class.java)
+    internal fun manualParams(text: String, categories: List<Category>) = params(MANUAL_SYSTEM, manualPrompt(text, categories), ManualOutput::class.java)
 
     private fun <T : Any> call(system: String, userMessage: String, type: Class<T>): T {
         val params = params(system, userMessage, type)
@@ -106,19 +110,16 @@ class ClaudeAnswerInterpreter(
     companion object {
         private const val MAX_TOKENS = 4096L
         private val TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
-        private val CATEGORIES = LedgerCategory.entries.joinToString("\n") { "- ${it.name}: ${it.label}" }
-
         private val RULES = """
             품목 규칙:
             - 사람이 말한 품목만 만든다. 말하지 않은 품목을 지어내지 않는다.
             - name 은 짧은 한국어 이름 (줄임말은 풀어 쓴다: 아아 → 아이스 아메리카노).
             - quantity 는 말하지 않았으면 1.
             - amount 는 그 품목에 쓴 원화 금액. 말하지 않았으면 0 (나눠 계산하지 않는다).
-            - category 는 아래 목록의 이름 중 하나만 쓴다.
+            - category 는 <categories> 목록의 한 줄을 그대로 쓴다 (예: "식비 > 배달", "교통").
+              가맹점이 배달 앱이면 배달, 식당이면 외식처럼 가맹점도 단서로 쓴다.
+              데이트 · 회식 같은 목적 분류는 답에 그 단서(애인, 동료와 술 등)가 있을 때만 고른다.
             - memo 는 품목에 붙은 사정 (예: "동료 것", "선물"). 없으면 빈 문자열.
-
-            분류 목록:
-            $CATEGORIES
         """.trimIndent()
 
         private val ANSWER_SYSTEM = """
@@ -156,14 +157,15 @@ data class ItemOutput(
     val name: String,
     val quantity: Int,
     val amount: Long,
-    val category: LedgerCategory,
+    /** "식비 > 배달" 처럼 목록의 한 줄. 목록에 없는 이름이면 저장할 때 가장 가까운 분류로 맞춘다 */
+    val category: String,
     val memo: String,
 ) {
     fun toNewItem() = NewItem(
         name = name,
         quantity = quantity,
         amount = BigDecimal.valueOf(amount).takeIf { amount > 0 },
-        category = category,
+        category = Category.parse(category),
         memo = memo.ifBlank { null },
     )
 }

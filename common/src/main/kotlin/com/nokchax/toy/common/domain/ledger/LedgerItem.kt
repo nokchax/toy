@@ -25,9 +25,13 @@ class LedgerItem(
     @Column(precision = 15, scale = 2)
     val amount: BigDecimal?,
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 32)
-    val category: LedgerCategory,
+    /** 대분류 (ledger_categories 의 이름) */
+    @Column(nullable = false, length = LedgerCategoryEntry.NAME_LENGTH)
+    val categoryMajor: String,
+
+    /** 소분류. 없으면 null */
+    @Column(length = LedgerCategoryEntry.NAME_LENGTH)
+    val categoryMinor: String?,
 
     @Column(length = MEMO_LENGTH)
     val memo: String?,
@@ -36,6 +40,8 @@ class LedgerItem(
     @Column(nullable = false, length = 16)
     val source: LedgerItemSource,
 ) : BaseEntity() {
+    val category: Category get() = Category(categoryMajor, categoryMinor)
+
     companion object {
         const val NAME_LENGTH = 255
         const val MEMO_LENGTH = 255
@@ -48,18 +54,4 @@ enum class LedgerItemSource {
 
     /** 질문 없이 보낸 수동 입력 */
     MANUAL,
-}
-
-/** 분류. LLM 에는 이 목록 안에서만 고르게 한다. 바꾸고 싶어지면 테이블로 뺀다 (docs/ledger-plan.md) */
-enum class LedgerCategory(val label: String) {
-    FOOD("식비"),
-    CAFE("카페/간식"),
-    GROCERY("장보기"),
-    TRANSPORT("교통"),
-    SHOPPING("쇼핑"),
-    SUBSCRIPTION("구독"),
-    HOUSING("주거/통신"),
-    MEDICAL("의료"),
-    LEISURE("문화/여가"),
-    ETC("기타"),
 }

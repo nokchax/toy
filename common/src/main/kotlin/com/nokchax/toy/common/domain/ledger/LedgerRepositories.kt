@@ -38,6 +38,16 @@ interface LedgerTransactionRepository : JpaRepository<LedgerTransaction, Long> {
         """,
     )
     fun findCancelTargets(chatId: Long, merchantId: Long, amount: BigDecimal, currency: String, from: ZonedDateTime, to: ZonedDateTime): List<LedgerTransaction>
+
+    /** 지운 분류의 결제를 다른 분류로 옮긴다. minor 가 null 이면 그 대분류 전체 */
+    @Modifying
+    @Query(
+        """
+        UPDATE LedgerTransaction t SET t.categoryMajor = :toMajor, t.categoryMinor = :toMinor
+         WHERE t.chatId = :chatId AND t.categoryMajor = :major AND (:minor IS NULL OR t.categoryMinor = :minor)
+        """,
+    )
+    fun moveCategory(chatId: Long, major: String, minor: String?, toMajor: String, toMinor: String?): Int
 }
 
 interface LedgerQuestionRepository : JpaRepository<LedgerQuestion, Long> {
@@ -79,7 +89,26 @@ interface LedgerQuestionRepository : JpaRepository<LedgerQuestion, Long> {
     fun findRecentAnswers(merchantId: Long): List<String>
 }
 
+interface LedgerCategoryRepository : JpaRepository<LedgerCategoryEntry, Long> {
+    fun findAllByChatIdOrderBySortOrderAscIdAsc(chatId: Long): List<LedgerCategoryEntry>
+
+    fun findByChatIdAndMajorAndMinor(chatId: Long, major: String, minor: String): LedgerCategoryEntry?
+
+    fun findAllByChatIdAndMajor(chatId: Long, major: String): List<LedgerCategoryEntry>
+}
+
 interface LedgerItemRepository : JpaRepository<LedgerItem, Long> {
+    /** 지운 분류에 있던 품목을 다른 분류로 옮긴다. minor 가 null 이면 그 대분류 전체 */
+    @Modifying
+    @Query(
+        """
+        UPDATE LedgerItem i SET i.categoryMajor = :toMajor, i.categoryMinor = :toMinor
+         WHERE i.categoryMajor = :major AND (:minor IS NULL OR i.categoryMinor = :minor)
+           AND i.transactionId IN (SELECT t.id FROM LedgerTransaction t WHERE t.chatId = :chatId)
+        """,
+    )
+    fun moveCategory(chatId: Long, major: String, minor: String?, toMajor: String, toMinor: String?): Int
+
     fun findAllByTransactionIdInOrderById(transactionIds: Collection<Long>): List<LedgerItem>
 
     @Modifying

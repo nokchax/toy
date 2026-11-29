@@ -2,6 +2,7 @@ package com.nokchax.toy.bot.ledger
 
 import com.nokchax.toy.bot.command.Button
 import com.nokchax.toy.bot.command.buttons
+import com.nokchax.toy.common.domain.ledger.Category
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
 import com.nokchax.toy.common.function.ellipsis
 import com.nokchax.toy.common.ledger.ItemView
@@ -79,6 +80,7 @@ object LedgerFormats {
         val krw = live.filter { it.currency == "KRW" }.sumOf { it.amount }
         append("🧾 $title 결제 ${live.size}건 · 합계 ${krw.money("KRW")}")
         live.filter { it.currency != "KRW" }.groupBy { it.currency }.forEach { (currency, items) -> append(" + ${items.sumOf { it.amount }.money(currency)}") }
+        append(subtotals(live.filter { it.currency == "KRW" }))
         appendLine()
 
         list.take(MAX_LIST).forEach {
@@ -91,6 +93,35 @@ object LedgerFormats {
             }
         }
         if (list.size > MAX_LIST) append("\n… 외 ${list.size - MAX_LIST}건")
+    }
+
+    /**
+     * 대분류별 소계 (원화, 결제의 대표 분류 기준). 소분류가 있으면 괄호로.
+     * "\n식비 21,000원 (배달 21,000원) · 구독 5,000원 · 미분류 3,000원"
+     */
+    private fun subtotals(krw: List<TransactionView>): String {
+        if (krw.none { it.category != null }) return ""
+        val byMajor = krw.groupBy { it.category?.major ?: UNCATEGORIZED }.entries.sortedByDescending { (_, list) -> list.sumOf { it.amount } }
+        return byMajor.joinToString(" · ", "\n") { (major, list) ->
+            val minors = list.filter { it.category?.minor != null }.groupBy { it.category!!.minor!! }
+                .entries.sortedByDescending { (_, items) -> items.sumOf { it.amount } }
+                .joinToString(", ") { (minor, items) -> "$minor ${items.sumOf { it.amount }.money("KRW")}" }
+            "$major ${list.sumOf { it.amount }.money("KRW")}" + if (minors.isEmpty()) "" else " ($minors)"
+        }
+    }
+
+    private const val UNCATEGORIZED = "미분류"
+
+    /** 분류 목록: 한 줄에 대분류 하나와 그 소분류 */
+    fun categories(list: List<Category>): String = buildString {
+        append("🏷 분류")
+        list.groupBy { it.major }.forEach { (major, rows) ->
+            val minors = rows.mapNotNull { it.minor }
+            append("\n$major")
+            if (minors.isNotEmpty()) append(" > ${minors.joinToString(" · ")}")
+        }
+        append("\n\n추가: /lg cat add 식비 야식 · /lg cat add 반려동물")
+        append("\n삭제: /lg cat del 식비 야식 (그 분류 품목은 식비 > 기타로)")
     }
 
     fun openList(questions: List<QuestionView>): String = buildString {

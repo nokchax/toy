@@ -4,24 +4,28 @@ import com.nokchax.toy.bot.command.BotRequest
 import com.nokchax.toy.bot.command.CommandDispatcher
 import com.nokchax.toy.bot.command.TextResponse
 import com.nokchax.toy.bot.telegram.TelegramSender
-import com.nokchax.toy.common.domain.ledger.LedgerCategory
+import com.nokchax.toy.common.domain.ledger.Category
+import com.nokchax.toy.common.domain.ledger.LedgerCategoryRepository
 import com.nokchax.toy.common.domain.ledger.LedgerItemRepository
 import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
+import com.nokchax.toy.common.ledger.LedgerCategoryService
 import com.nokchax.toy.common.ledger.LedgerIngestService
 import com.nokchax.toy.common.ledger.NewItem
 import com.nokchax.toy.common.ledger.PaymentInfo
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyBoolean
 import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.ArgumentMatchers.anyList
 import org.mockito.ArgumentMatchers.anyLong
 import org.mockito.ArgumentMatchers.anyString
+import org.mockito.ArgumentMatchers.eq
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.reset
 import org.mockito.Mockito.`when`
@@ -45,6 +49,8 @@ class LedgerInterpretFlowTest(
     @Autowired private val merchantRepository: LedgerMerchantRepository,
     @Autowired private val rawMessageRepository: LedgerRawMessageRepository,
     @Autowired private val itemRepository: LedgerItemRepository,
+    @Autowired private val categoryRepository: LedgerCategoryRepository,
+    @Autowired private val categoryService: LedgerCategoryService,
 ) {
     @MockitoBean
     private lateinit var sender: TelegramSender
@@ -56,8 +62,14 @@ class LedgerInterpretFlowTest(
     private var nextMessageId = 900
     private val edits = mutableListOf<String>()
 
-    private val chicken = NewItem("치킨", 1, BigDecimal("18000"), LedgerCategory.FOOD, null)
-    private val coke = NewItem("콜라", 2, BigDecimal("3000"), LedgerCategory.CAFE, "동료 것")
+    private val chicken = NewItem("치킨", 1, BigDecimal("18000"), Category("식비", "배달"), null)
+    private val coke = NewItem("콜라", 2, BigDecimal("3000"), Category("식비", "간식/카페"), "동료 것")
+
+    /** interpret(payment, answer, categories) 를 어떤 인자로 부르든 */
+    private fun anyInterpret() = interpreter.interpret(any(PaymentInfo::class.java) ?: payment(), anyString(), anyList())
+
+    /** interpretManual(text, categories). Kotlin 의 non-null 인자라 eq() 가 돌려주는 null 대신 같은 값을 넘긴다 */
+    private fun anyManual(text: String) = interpreter.interpretManual(eq(text) ?: text, anyList())
 
     @BeforeEach
     fun setUp() {
@@ -66,6 +78,7 @@ class LedgerInterpretFlowTest(
         transactionRepository.deleteAll()
         merchantRepository.deleteAll()
         rawMessageRepository.deleteAll()
+        categoryRepository.deleteAll()
         reset(sender, interpreter)
         edits.clear()
         `when`(sender.enabled).thenReturn(true)
@@ -85,25 +98,59 @@ class LedgerInterpretFlowTest(
 
     @Test
     fun `답을 품목으로 바꾸고, 금액이 가장 큰 품목의 분류를 대표 분류로 하고, 질문 메시지를 바꾼다`() {
-        `when`(interpreter.interpret(org.mockito.ArgumentMatchers.any(PaymentInfo::class.java) ?: payment(), anyString())).thenReturn(listOf(coke, chicken))
+        `when`(anyInterpret()).thenReturn(listOf(coke, chicken))
         answered("치킨이랑 콜라 두 개, 콜라는 동료꺼")
 
         assertThat(interpretJob.interpretPending()).isEqualTo(1)
 
         val transaction = transactionRepository.findAll().single()
-        assertThat(transaction.category).isEqualTo(LedgerCategory.FOOD)
+        assertThat(transaction.category).isEqualTo(Category("식비", "배달"))
         assertThat(itemRepository.findAll().map { it.name }).containsExactly("콜라", "치킨")
         assertThat(questionRepository.findAll().single().interpretedAt).isNotNull()
-        assertThat(edits.last()).contains("✅ 쿠팡이츠 21,000원", "→ 치킨 18,000원 (식비)", "→ 콜라 ×2 3,000원 (카페/간식) · 동료 것")
+        assertThat(edits.last()).contains("✅ 쿠팡이츠 21,000원", "→ 치킨 18,000원 (식비 > 배달)", "→ 콜라 ×2 3,000원 (식비 > 간식/카페) · 동료 것")
 
         // 이미 바꾼 답은 다시 하지 않는다
         assertThat(interpretJob.interpretPending()).isZero()
-        assertThat(command("/lg list 30").text).contains("쿠팡이츠 21,000원 → 콜라, 치킨 (식비)")
+        assertThat(command("/lg list 30").text).contains("쿠팡이츠 21,000원 → 콜라, 치킨 (식비 > 배달)", "식비 21,000원 (배달 21,000원)")
+    }
+
+    @Test
+    fun `LLM 이 목록에 없는 분류를 내면 소분류 → 대분류 → 기타 순서로 맞춘다`() {
+        `when`(anyInterpret()).thenReturn(
+            listOf(
+                NewItem("야식", 1, null, Category("식비", "야식"), null),
+                NewItem("모르는 것", 1, null, Category("없는 분류"), null),
+            ),
+        )
+        answered("야식이랑 뭔가")
+
+        interpretJob.interpretPending()
+
+        assertThat(itemRepository.findAll().map { it.category }).containsExactly(Category("식비"), Category("기타"))
+    }
+
+    @Test
+    fun `분류를 추가하면 LLM 목록에 들어가고, 지우면 그 분류 품목을 옮긴다`() {
+        assertThat(command("/lg cat").text).contains("식비 > 외식 · 배달 · 데이트 · 식재료 · 간식/카페 · 술/회식 · 기타", "교통")
+
+        assertThat(command("/lg cat add 식비 야식").text).contains("식비 > 야식 추가했다옹")
+        assertThat(categoryService.choices(chatId)).contains(Category("식비", "야식")).doesNotContain(Category("식비"))
+
+        `when`(anyInterpret()).thenReturn(listOf(NewItem("떡볶이", 1, null, Category("식비", "야식"), null)))
+        answered("떡볶이")
+        interpretJob.interpretPending()
+        assertThat(itemRepository.findAll().single().category).isEqualTo(Category("식비", "야식"))
+
+        assertThat(command("/lg cat del 식비 야식").text).contains("식비 > 기타 로 옮겼다옹")
+        assertThat(itemRepository.findAll().single().category).isEqualTo(Category("식비", "기타"))
+        assertThat(transactionRepository.findAll().single().category).isEqualTo(Category("식비", "기타"))
+
+        assertThat(command("/lg cat del 기타").text).contains("지울 수 없다옹")
     }
 
     @Test
     fun `잠깐 실패하면 다음에 다시, 다시 해도 안 되는 실패는 포기하고 답 원문은 남긴다`() {
-        `when`(interpreter.interpret(org.mockito.ArgumentMatchers.any(PaymentInfo::class.java) ?: payment(), anyString()))
+        `when`(anyInterpret())
             .thenThrow(InterpretException("요청 한도 초과", retryable = true))
             .thenThrow(InterpretException("요청 오류 (400)", retryable = false))
         answered("치킨")
@@ -132,21 +179,21 @@ class LedgerInterpretFlowTest(
 
     @Test
     fun `질문이 없을 때 보낸 지출은 수동 결제로 기록한다`() {
-        `when`(interpreter.interpretManual("점심 김치찌개 9000원"))
-            .thenReturn(ManualExpense("김치찌개집", BigDecimal("9000"), listOf(NewItem("김치찌개", 1, BigDecimal("9000"), LedgerCategory.FOOD, null))))
+        `when`(anyManual("점심 김치찌개 9000원"))
+            .thenReturn(ManualExpense("김치찌개집", BigDecimal("9000"), listOf(NewItem("김치찌개", 1, BigDecimal("9000"), Category("식비", "외식"), null))))
 
         val outcome = answerHandler.handle(chatId, null, "점심 김치찌개 9000원")
 
-        assertThat(outcome.reply).contains("직접 기록했다옹", "김치찌개집 9,000원", "→ 김치찌개 9,000원 (식비)")
+        assertThat(outcome.reply).contains("직접 기록했다옹", "김치찌개집 9,000원", "→ 김치찌개 9,000원 (식비 > 외식)")
         val transaction = transactionRepository.findAll().single()
         assertThat(transaction.source).isEqualTo(LedgerTransactionSource.MANUAL)
-        assertThat(transaction.category).isEqualTo(LedgerCategory.FOOD)
+        assertThat(transaction.category).isEqualTo(Category("식비", "외식"))
         assertThat(questionRepository.count()).isZero()
     }
 
     @Test
     fun `지출이 아닌 글은 안내만 한다`() {
-        `when`(interpreter.interpretManual("안녕")).thenReturn(null)
+        `when`(anyManual("안녕")).thenReturn(null)
 
         assertThat(answerHandler.handle(chatId, null, "안녕").reply).contains("답을 기다리는 결제가 없다옹")
         assertThat(transactionRepository.count()).isZero()

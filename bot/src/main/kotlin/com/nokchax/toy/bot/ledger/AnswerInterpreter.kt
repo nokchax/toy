@@ -1,5 +1,6 @@
 package com.nokchax.toy.bot.ledger
 
+import com.nokchax.toy.common.domain.ledger.Category
 import com.nokchax.toy.common.ledger.NewItem
 import com.nokchax.toy.common.ledger.PaymentInfo
 import java.math.BigDecimal
@@ -11,11 +12,11 @@ interface AnswerInterpreter {
     /** API 키가 없으면 false. 답은 원문으로만 남고 해석은 키를 넣은 뒤에 한다 */
     val enabled: Boolean
 
-    /** 결제에 대해 받은 답 → 품목 */
-    fun interpret(payment: PaymentInfo, answer: String): List<NewItem>
+    /** 결제에 대해 받은 답 → 품목. 분류는 categories 안에서 고른다 */
+    fun interpret(payment: PaymentInfo, answer: String, categories: List<Category>): List<NewItem>
 
     /** 질문 없이 보낸 글 → 지출이면 가맹점 · 금액 · 품목, 지출이 아니면 null */
-    fun interpretManual(text: String): ManualExpense?
+    fun interpretManual(text: String, categories: List<Category>): ManualExpense?
 }
 
 data class ManualExpense(
