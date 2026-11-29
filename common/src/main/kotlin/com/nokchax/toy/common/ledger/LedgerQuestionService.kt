@@ -25,13 +25,15 @@ class LedgerQuestionService(
     private val questionRepository: LedgerQuestionRepository,
     private val transactionRepository: LedgerTransactionRepository,
     private val merchantRepository: LedgerMerchantRepository,
+    private val orderProperties: LedgerOrderProperties,
 ) {
 
     /** 결제가 생기면 같은 트랜잭션에서 부른다. 묻지 않기로 한 가맹점 · 음수(취소) 결제는 묻지 않는다 */
     fun createFor(transaction: LedgerTransaction, merchant: LedgerMerchant, now: ZonedDateTime) {
         if (merchant.askPolicy == LedgerAskPolicy.NEVER || transaction.amount.signum() <= 0) return
         if (questionRepository.findByTransactionId(transaction.id) != null) return
-        questionRepository.save(LedgerQuestion(transaction.chatId, transaction.id, now))
+        // 그 사이 주문내역에서 품목을 찾으면 묻지 않는다 (LedgerOrderService)
+        questionRepository.save(LedgerQuestion(transaction.chatId, transaction.id, now.plus(orderProperties.questionDelay)))
     }
 
     /** 결제가 취소되면 아직 답하지 않은 질문을 닫는다 */

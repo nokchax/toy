@@ -32,6 +32,12 @@ services:
     build: { context: ., args: { APP: crawler } }
     image: toy-crawler:latest
     container_name: toy-crawler
+    # browser-client 의 environment · depends_on 을 덮으므로 둘 다 적는다
+    environment:
+      TOY_CRAWL_BROWSER_URL: http://browser:4444
+      # 가계부 7단계: 카드 결제를 네이버페이 결제내역과 맞춘다 (LedgerOrderJob)
+      TOY_CRAWL_ORDER_BROWSER_URL: http://order-browser:4444
+    depends_on: [browser, order-browser]
 
   # REST API · MCP. 리버스 프록시 없음 (외부 비공개)
   # 기본은 127.0.0.1 만. TOY_INTERNAL_BIND_IP 에 NAS 의 내부망 IP 를 넣으면 집 안 네트워크에서도 붙는다 (공유기 포트포워딩은 하지 않는다)

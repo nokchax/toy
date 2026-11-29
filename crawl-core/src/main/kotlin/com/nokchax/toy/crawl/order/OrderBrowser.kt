@@ -114,6 +114,21 @@ class OrderBrowser(
         }
     }
 
+    /** 수집기용: 프로필로 세션 하나를 열어 block 을 실행하고 닫는다. 로그인 창이 열려 있으면 먼저 닫는다 */
+    fun <T> session(block: (BrowserSession) -> T): T {
+        closeLogin()
+        return lock.withLock {
+            val driver = connect()
+            try {
+                block(BrowserSession(driver, settings.settle))
+            } catch (e: WebDriverException) {
+                throw FetchException("주문내역 브라우저 오류: ${e.firstLine()}", e)
+            } finally {
+                runCatching { driver.quit() }.onFailure { log.warn(it) { "order browser quit failed" } }
+            }
+        }
+    }
+
     /** 페이지가 부른 데이터 요청(XHR · fetch) 주소 */
     private fun dataRequests(driver: WebDriver): List<String> = runCatching {
         ((driver as JavascriptExecutor).executeScript(RESOURCES_SCRIPT) as? List<*>).orEmpty().filterIsInstance<String>()
@@ -176,6 +191,23 @@ class OrderBrowser(
               .catch(e => done({ status: 0, contentType: '', body: String(e) }));
         """
     }
+}
+
+/** 열려 있는 브라우저 세션 하나 (수집기가 페이지를 열고 그 안에서 스크립트를 돌린다) */
+class BrowserSession(
+    private val driver: WebDriver,
+    private val settle: Duration,
+) {
+    val url: String get() = runCatching { driver.currentUrl }.getOrNull().orEmpty()
+
+    /** 페이지를 열고 스크립트가 내용을 채울 때까지 잠깐 기다린다 */
+    fun open(url: String) {
+        driver.get(url)
+        Thread.sleep(settle)
+    }
+
+    /** 비동기 스크립트: 마지막 인자(콜백)에 결과를 넘긴다 */
+    fun script(asyncScript: String, vararg args: Any): Any? = (driver as JavascriptExecutor).executeAsyncScript(asyncScript, *args)
 }
 
 data class ApiResponse(
