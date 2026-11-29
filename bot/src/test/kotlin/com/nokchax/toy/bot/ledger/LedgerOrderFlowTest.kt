@@ -158,6 +158,18 @@ class LedgerOrderFlowTest(
     }
 
     @Test
+    fun `주문내역으로 거래처를 바꾼 결제도 네이버페이 취소 알림으로 취소된다`() {
+        val paidAt = pay()
+        orderService.found(orderService.due(chatId, paidAt.plusHours(1)).single(), order("A", "20560", paidAt.plusSeconds(40)), paidAt.plusMinutes(1))
+
+        ingestService.ingestNotification(chatId, "card", "신한카드(1234)승인취소 홍*동 20,560원 11/26 10:00 네이버페이")
+
+        val transaction = transactionRepository.findAll().single()
+        assertThat(transaction.canceledAt).isNotNull()
+        assertThat(transaction.amount).isEqualByComparingTo("20560")
+    }
+
+    @Test
     fun `못 찾으면 1분 · 5분 · 30분에 다시 보고, 그래도 없으면 그만 (질문은 그대로)`() {
         val paidAt = pay()
         val now = paidAt.plusMinutes(1)
