@@ -1,0 +1,40 @@
+package com.nokchax.toy.internal.api
+
+import com.nokchax.toy.common.config.ToyProperties
+import com.nokchax.toy.common.domain.ledger.LedgerParseStatus
+import com.nokchax.toy.common.ledger.LedgerIngestService
+import com.nokchax.toy.common.ledger.LedgerQueryService
+import com.nokchax.toy.common.ledger.RawMessageView
+import com.nokchax.toy.common.ledger.ReprocessResult
+import com.nokchax.toy.common.ledger.TransactionView
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
+import org.springframework.web.bind.annotation.RestController
+import java.time.Clock
+import java.time.ZonedDateTime
+
+/** 가계부 조회 · 다시 처리. 모두 toy.owner-chat-id 소유로 다룬다 */
+@RestController
+@RequestMapping("/api/ledger")
+class LedgerApiController(
+    private val queryService: LedgerQueryService,
+    private val ingestService: LedgerIngestService,
+    private val clock: Clock,
+    toyProperties: ToyProperties,
+) {
+    private val chatId = toyProperties.ownerChatId
+
+    /** 최근 원문 100개. status: PENDING | PARSED | IGNORED | FAILED */
+    @GetMapping("/raw-messages")
+    fun rawMessages(@RequestParam(required = false) status: LedgerParseStatus?): List<RawMessageView> = queryService.rawMessages(chatId, status)
+
+    /** 최근 며칠 결제 (기본 30일, 최대 500개) */
+    @GetMapping("/transactions")
+    fun transactions(@RequestParam(defaultValue = "30") days: Long): List<TransactionView> = queryService.transactions(chatId, ZonedDateTime.now(clock).minusDays(days))
+
+    /** 결제로 만들지 못한 원문(PENDING · FAILED · IGNORED)을 다시 처리한다. 파서를 고쳐 배포한 뒤 부른다 */
+    @PostMapping("/reprocess")
+    fun reprocess(): ReprocessResult = ingestService.reprocess(chatId)
+}

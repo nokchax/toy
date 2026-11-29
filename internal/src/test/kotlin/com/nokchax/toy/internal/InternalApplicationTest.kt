@@ -65,6 +65,13 @@ class InternalApplicationTest {
     }
 
     @Test
+    fun `가계부 원문 · 결제 조회는 키가 있어야 한다`() {
+        assertThat(get("/api/ledger/raw-messages").statusCode()).isEqualTo(401)
+        assertThat(get("/api/ledger/raw-messages?status=FAILED", apiKey = key).statusCode()).isEqualTo(200)
+        assertThat(get("/api/ledger/transactions?days=7", apiKey = key).body()).isEqualTo("[]")
+    }
+
+    @Test
     fun `없는 크롤의 값 추이는 400`() {
         assertThat(get("/api/crawls/999/values?days=30", apiKey = key).statusCode()).isEqualTo(400)
     }
@@ -81,7 +88,7 @@ class InternalApplicationTest {
         val tools = mcp("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""", sessionId)
 
         assertThat(tools.statusCode()).isEqualTo(200)
-        assertThat(tools.body()).contains("list_crawls", "register_crawl", "run_crawl", "preview_crawl", "set_crawl_track_value", "crawl_values")
+        assertThat(tools.body()).contains("list_crawls", "register_crawl", "run_crawl", "preview_crawl", "set_crawl_track_value", "crawl_values", "ledger_raw_messages", "ledger_transactions", "reprocess_ledger")
     }
 
     @Test

@@ -1,0 +1,145 @@
+package com.nokchax.toy.common.ledger
+
+import java.math.BigDecimal
+import java.time.DateTimeException
+import java.time.ZonedDateTime
+
+/**
+ * 결제 알림 원문 → 결제 정보.
+ *
+ * 카드사마다 형식이 달라서 형식별로 맞추지 않고, 공통으로 나오는 요소를 찾는다.
+ * 승인/취소 · 금액 · 날짜와 시각 · 카드 · 할부를 찾아 지우고, 남은 글자 중 마지막 덩어리를 가맹점으로 본다
+ * (카드 알림은 대부분 가맹점이 시각 뒤, 누적 금액 앞에 온다).
+ * 형식이 안 맞으면 Failure 로 원문을 남기고, 파서를 고친 뒤 다시 처리한다.
+ */
+object NotificationParser {
+
+    /** 결제 알림이 아닌 것. 승인 문구가 있어도 안내 · 청구 · 거절 등은 결제가 아니다 */
+    private val NOT_PAYMENT = listOf(
+        Regex("""[(\[]광고[)\]]""") to "광고",
+        // "청구할인" 은 결제 알림에도 나오므로 청구 뒤에 오는 말까지 본다
+        Regex("""결제\s*예정|결제일|청구\s*(금액|예정|서|내역)|명세서|납부""") to "청구 · 결제 예정 안내",
+        Regex("""거절|실패|오류|불가|비밀번호""") to "승인 거절 · 오류 안내",
+    )
+    private val PAYMENT_WORD = Regex("""승인|결제|사용""")
+    private val CANCEL_WORD = Regex("""취소""")
+
+    /** 금액이 아닌 숫자 앞에 붙는 말 (누적 · 잔액 · 한도 · 포인트) */
+    private val NOT_AMOUNT_PREFIX = Regex("""(누적|잔액|잔여|한도|포인트|적립)\s*:?\s*$""")
+    private val KRW = Regex("""(?<![\d,.])(\d{1,3}(?:,\d{3})+|\d+)\s?원""")
+    private val FOREIGN = Regex("""(USD|JPY|EUR|CNY|GBP|HKD|SGD|AUD|CAD)\s?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)|(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s?(USD|JPY|EUR|CNY|GBP|HKD|SGD|AUD|CAD|달러)""")
+
+    /** 원이 없는 금액: 쉼표 금액, 또는 날짜 · 시각 · 카드번호에 붙지 않은 세 자리 이상 숫자 */
+    private val BARE = Regex("""(?<![\d/:(*.,])(\d{1,3}(?:,\d{3})+|\d{3,})(?![\d/:)*.,]|\s?개월)""")
+
+    private val DATE_TIME = Regex("""(\d{1,2})[/.-](\d{1,2})\s*(\d{1,2}):(\d{2})""")
+    private val KOREAN_DATE_TIME = Regex("""(\d{1,2})월\s*(\d{1,2})일\s*(\d{1,2}):(\d{2})""")
+    private val INSTALLMENT = Regex("""(\d{1,2})\s?개월""")
+
+    private val CARD = Regex("""([가-힣A-Za-z]{1,10}카드)\s*\(?([\d*]{3,4})?\)?""")
+    private val PAY_APP = Regex("""카카오페이|네이버페이|토스페이|페이코|PAYCO|삼성페이|SSG페이|스마일페이|쿠페이""")
+
+    /** 가맹점을 찾기 전에 지우는 것들 */
+    private val NOISE = listOf(
+        Regex("""\[[^\]]*]"""), // [Web발신], [테스트] 같은 머리말
+        Regex("""(누적|잔액|잔여|한도|포인트|적립)\s*:?\s*[\d,]+\s?원?"""),
+        Regex("""[가-힣]{1,3}\*[가-힣*]{0,2}\s?님?"""), // 홍*동님
+        Regex("""\d{1,2}[/.-]\d{1,2}(\s*\d{1,2}:\d{2}(:\d{2})?)?"""),
+        Regex("""\d{1,2}월\s*\d{1,2}일(\s*\d{1,2}:\d{2})?"""),
+        Regex("""\d{1,2}:\d{2}"""),
+        Regex("""일시불|할부|\d{1,2}\s?개월"""),
+        Regex("""승인\s*취소|취소|승인|결제\s*완료|결제|완료|사용|체크|신용|해외|국내"""),
+        Regex("""\(\s*\)"""),
+    )
+    private val SEPARATOR = '\u0000'
+    private val EDGE = Regex("""^[\s()\[\]<>·:/,.|~\-]+|[\s()\[\]<>·:/,.|~\-]+$""")
+    private val LETTER = Regex("""[가-힣A-Za-z]""")
+
+    fun parse(body: String, receivedAt: ZonedDateTime): ParseResult {
+        NOT_PAYMENT.firstOrNull { (regex, _) -> regex.containsMatchIn(body) }?.let { return ParseResult.NotPayment(it.second) }
+        if (!PAYMENT_WORD.containsMatchIn(body)) return ParseResult.NotPayment("승인 · 결제 문구가 없음")
+
+        val (amount, currency, amountText) = findAmount(body) ?: return ParseResult.Failure("금액을 찾지 못함")
+        val method = findPaymentMethod(body)
+        val merchant = findMerchant(body, listOfNotNull(amountText, method?.second))
+            ?: return ParseResult.Failure("가맹점을 찾지 못함")
+
+        return ParseResult.Payment(
+            kind = if (CANCEL_WORD.containsMatchIn(body)) PaymentKind.CANCEL else PaymentKind.APPROVAL,
+            amount = amount,
+            currency = currency,
+            paidAt = findPaidAt(body, receivedAt) ?: receivedAt,
+            merchant = merchant,
+            paymentMethod = method?.first,
+            installmentMonths = if (body.contains("일시불")) 0 else INSTALLMENT.find(body)?.groupValues?.get(1)?.toInt() ?: 0,
+        )
+    }
+
+    /** (금액, 통화, 원문에서 찾은 글자) */
+    private fun findAmount(body: String): Triple<BigDecimal, String, String>? {
+        fun allowed(match: MatchResult) = !NOT_AMOUNT_PREFIX.containsMatchIn(body.substring(0, match.range.first))
+
+        FOREIGN.findAll(body).firstOrNull(::allowed)?.let { m ->
+            val code = m.groupValues[1].ifEmpty { m.groupValues[4] }.let { if (it == "달러") "USD" else it }
+            val number = m.groupValues[2].ifEmpty { m.groupValues[3] }
+            return Triple(BigDecimal(number.replace(",", "")), code, m.value)
+        }
+        val match = KRW.findAll(body).firstOrNull(::allowed) ?: BARE.findAll(body).firstOrNull(::allowed) ?: return null
+        return Triple(BigDecimal(match.groupValues[1].replace(",", "")), "KRW", match.value)
+    }
+
+    /** (저장할 이름, 원문에서 찾은 글자). 카드면 "신한카드(1234)" */
+    private fun findPaymentMethod(body: String): Pair<String, String>? {
+        CARD.find(body)?.let { m ->
+            val digits = m.groupValues[2]
+            return (if (digits.isEmpty()) m.groupValues[1] else "${m.groupValues[1]}($digits)") to m.value
+        }
+        return PAY_APP.find(body)?.let { it.value to it.value }
+    }
+
+    private fun findPaidAt(body: String, receivedAt: ZonedDateTime): ZonedDateTime? {
+        val m = DATE_TIME.find(body) ?: KOREAN_DATE_TIME.find(body) ?: return null
+        val (month, day, hour, minute) = m.destructured
+        return try {
+            val candidate = receivedAt.withMonth(month.toInt()).withDayOfMonth(day.toInt())
+                .withHour(hour.toInt()).withMinute(minute.toInt()).withSecond(0).withNano(0)
+            // 12/31 결제 알림을 1/1 에 받은 경우 작년이다
+            if (candidate.isAfter(receivedAt.plusDays(1))) candidate.minusYears(1) else candidate
+        } catch (e: DateTimeException) {
+            null
+        }
+    }
+
+    /** 아는 요소를 모두 지우고 남은 덩어리 중 마지막. 글자가 하나도 없으면 null */
+    private fun findMerchant(body: String, found: List<String>): String? {
+        var text = body.replace("\r", "")
+        found.forEach { text = text.replace(it, SEPARATOR.toString()) }
+        NOISE.forEach { text = it.replace(text, SEPARATOR.toString()) }
+        return text.split(SEPARATOR, '\n', '·', '|')
+            .map { EDGE.replace(it, "").replace(Regex("""\s+"""), " ") }
+            .lastOrNull { it.length >= 2 && LETTER.containsMatchIn(it) }
+    }
+}
+
+sealed interface ParseResult {
+    data class Payment(
+        val kind: PaymentKind,
+        val amount: BigDecimal,
+        val currency: String,
+        val paidAt: ZonedDateTime,
+        val merchant: String,
+        val paymentMethod: String?,
+        val installmentMonths: Int,
+    ) : ParseResult
+
+    /** 결제 알림이 아님 (광고, 청구 안내 등) */
+    data class NotPayment(val reason: String) : ParseResult
+
+    /** 결제 알림 같지만 읽지 못함. 파서를 고친 뒤 다시 처리한다 */
+    data class Failure(val reason: String) : ParseResult
+}
+
+enum class PaymentKind {
+    APPROVAL,
+    CANCEL,
+}
