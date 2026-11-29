@@ -6,6 +6,12 @@ import com.nokchax.toy.common.domain.crawl.CrawlValue
 import com.nokchax.toy.common.domain.crawl.CrawlValueRepository
 import com.nokchax.toy.common.domain.crawl.Page
 import com.nokchax.toy.common.domain.crawl.PageRepository
+import com.nokchax.toy.common.domain.ledger.Category
+import com.nokchax.toy.common.domain.ledger.LedgerMerchant
+import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
+import com.nokchax.toy.common.domain.ledger.LedgerTransaction
+import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
+import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -28,6 +34,8 @@ class ExternalApplicationTest(
     @Autowired private val pageRepository: PageRepository,
     @Autowired private val crawlRepository: CrawlRepository,
     @Autowired private val valueRepository: CrawlValueRepository,
+    @Autowired private val merchantRepository: LedgerMerchantRepository,
+    @Autowired private val transactionRepository: LedgerTransactionRepository,
 ) {
 
     @LocalServerPort
@@ -107,5 +115,36 @@ class ExternalApplicationTest(
         valueRepository.deleteAll()
         crawlRepository.delete(crawl)
         pageRepository.delete(page)
+    }
+
+    @Test
+    fun `가계부 화면에서 이번 달 합계 · 월별 막대 · 분류별 · 결제 목록을 본다`() {
+        assertThat(get(client(), "/ledger").statusCode()).isEqualTo(302)
+
+        // HookTest 가 남긴 결제
+        transactionRepository.deleteAll()
+        merchantRepository.deleteAll()
+        val merchant = merchantRepository.save(LedgerMerchant(100L, "쿠팡이츠", "쿠팡이츠"))
+        val now = ZonedDateTime.now()
+        val paid = LedgerTransaction(100L, null, merchant.id, LedgerTransactionSource.MANUAL, now, BigDecimal("21000"), "KRW", "하나카드(0*3*)", 0)
+        paid.categorize(Category("식비", "배달"))
+        transactionRepository.save(paid)
+        val canceled = LedgerTransaction(100L, null, merchant.id, LedgerTransactionSource.MANUAL, now, BigDecimal("5000"), "KRW", null, 0)
+        canceled.cancel(now)
+        transactionRepository.save(canceled)
+        val client = client()
+        login(client, "secret")
+
+        val response = get(client, "/ledger")
+
+        assertThat(response.statusCode()).isEqualTo(200)
+        val body = response.body()
+        assertThat(body).contains("합계 <strong>21,000원</strong>", "쿠팡이츠", "식비 &gt; 배달", "하나카드(0*3*)", "width: 100%", "2.1만", "class=\"canceled\"")
+        assertThat(Regex("""<rect class="bar""").findAll(body).count()).isEqualTo(6)
+        // 다음 달 · 잘못된 달은 이번 달로
+        assertThat(get(client, "/ledger?month=2999-01").body()).contains("합계 <strong>21,000원</strong>")
+
+        transactionRepository.deleteAll()
+        merchantRepository.deleteAll()
     }
 }

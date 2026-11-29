@@ -8,7 +8,7 @@
 </head>
 <body>
 <header>
-  <h1>크롤 <span class="muted" th:text="${#lists.size(crawls)} + '개'">0개</span></h1>
+  <h1>크롤 <span class="muted" th:text="${#lists.size(crawls)} + '개'">0개</span> · <a th:href="@{/ledger}">가계부</a></h1>
   <form th:action="@{/logout}" method="post"><button type="submit">로그아웃</button></form>
 </header>
 

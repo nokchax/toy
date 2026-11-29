@@ -14,7 +14,7 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 | `bot` | 텔레그램 메시지 수신 · 명령 처리 · 발송. **텔레그램으로 보내는 유일한 앱** | 없음 |
 | `crawler` | 주기 크롤 실행. 결과와 알림을 DB 에 저장 | 없음 |
 | `internal` | 크롤 REST API (`/api/crawls`) · MCP 서버 (`/mcp`). API 키 필요, 외부 비공개 | 8090 |
-| `external` | 크롤 목록 · 상세 웹 페이지 (로그인 필요), 결제 알림 수신 `/hook/notifications` (키 필요). 리버스 프록시로 외부 공개 | 8080 |
+| `external` | 크롤 목록 · 상세, 가계부(`/ledger`: 한 달 합계 · 월별 막대 · 분류별 · 결제 목록) 웹 페이지 (로그인 필요), 결제 알림 수신 `/hook/notifications` (키 필요). 리버스 프록시로 외부 공개 | 8080 |
 | `browser` | 계속 떠 있는 원격 브라우저 (`selenium/standalone-chromium`). 앱이 아니라 compose 서비스 | 4444 (127.0.0.1) |
 
 ## 흐름
@@ -49,7 +49,7 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 | `bot` | 앱 | 텔레그램 수신 (`TelegramBot`), 명령어 (`@BotCommand` / `@SubCommand`), 발송 (`TelegramSender`, `NotificationDispatcher`), 가계부 질문 (`LedgerQuestionDispatcher`, `LedgerHandler`, `LedgerAnswerHandler`), 답 해석 (`LedgerInterpretJob`, `ClaudeAnswerInterpreter`) |
 | `crawler` | 앱 | `CrawlScheduler` |
 | `internal` | 앱 | `CrawlApiController` · `LedgerApiController` (REST), `CrawlTools` · `LedgerTools` (MCP 도구), `ApiKeyFilter` |
-| `external` | 앱 | `PageController` + Thymeleaf 템플릿, `ValueChart` (값 추이 SVG), `SecurityConfig` (폼 로그인), `HookController` · `HookKeyFilter` (결제 알림 수신) |
+| `external` | 앱 | `PageController` · `LedgerPageController` + Thymeleaf 템플릿, `ValueChart` (값 추이 SVG) · `MonthlyChart` (월별 합계 SVG), `SecurityConfig` (폼 로그인), `HookController` · `HookKeyFilter` (결제 알림 수신) |
 
 크롤 엔진 · 서비스는 `crawl-core` 를 bot · crawler · internal 이 함께 쓴다 (봇의 `/cr test` · `/cr run` 은 봇이 직접 가져온다).
 
