@@ -112,21 +112,30 @@ class LedgerIngestService(
         return raw.parseStatus
     }
 
-    /** 취소: 같은 가맹점 · 금액의 60일 안 원거래를 찾아 취소 시각을 찍는다. 못 찾으면 음수 금액으로 넣는다 */
+    /**
+     * 취소: 같은 가맹점 · 금액의 60일 안 원거래를 찾아 취소 시각을 찍는다. 못 찾으면 음수 금액으로 넣는다.
+     * 주문내역으로 거래처를 바꾼 결제(네이버페이 → 판매처)도 찾도록, 원거래 알림 원문의 가맹점과도 비교한다.
+     */
     private fun cancel(raw: LedgerRawMessage, merchant: LedgerMerchant, payment: ParseResult.Payment) {
         val original = transactionRepository.findCancelTargets(
             raw.chatId,
-            merchant.id,
             payment.amount,
             payment.currency,
             payment.paidAt.minusDays(CANCEL_LOOKBACK_DAYS),
             payment.paidAt,
-        ).firstOrNull()
+        ).firstOrNull { it.merchantId == merchant.id || notifiedMerchant(it) == merchant.rawName }
 
         if (original == null) return record(raw, merchant, payment, payment.amount.negate())
 
         original.cancel(payment.paidAt)
         questionService.cancelFor(original.id)
+    }
+
+    /** 결제 알림 원문에 적혀 있던 가맹점 (거래처를 바꾸기 전 이름). 직접 넣은 결제면 null */
+    private fun notifiedMerchant(transaction: LedgerTransaction): String? {
+        val raw = transaction.rawMessageId?.let { rawMessageRepository.findById(it).orElse(null) } ?: return null
+        val parsed = NotificationParser.parse(raw.body, raw.receivedAt) as? ParseResult.Payment ?: return null
+        return parsed.merchant.ellipsis(LedgerMerchant.RAW_NAME_LENGTH)
     }
 
     /**

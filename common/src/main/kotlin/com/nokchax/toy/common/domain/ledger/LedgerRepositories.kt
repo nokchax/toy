@@ -52,16 +52,19 @@ interface LedgerTransactionRepository : JpaRepository<LedgerTransaction, Long> {
     /** 아직 원화로 환산하지 않은 외화 결제 */
     fun findTop50ByAmountKrwIsNullOrderById(): List<LedgerTransaction>
 
-    /** 취소 알림의 원거래 후보: 같은 가맹점 · 금액 · 통화, 아직 취소 안 됨, 취소 시각 이전. 최근 것부터 */
+    /**
+     * 취소 알림의 원거래 후보: 같은 금액 · 통화, 아직 취소 안 됨, 취소 시각 이전. 최근 것부터.
+     * 가맹점은 주문내역으로 바뀌었을 수 있어서 여기서 거르지 않는다 (LedgerIngestService 가 거른다)
+     */
     @Query(
         """
         SELECT t FROM LedgerTransaction t
-         WHERE t.chatId = :chatId AND t.merchantId = :merchantId AND t.amount = :amount AND t.currency = :currency
+         WHERE t.chatId = :chatId AND t.amount = :amount AND t.currency = :currency
            AND t.canceledAt IS NULL AND t.paidAt BETWEEN :from AND :to
          ORDER BY t.paidAt DESC
         """,
     )
-    fun findCancelTargets(chatId: Long, merchantId: Long, amount: BigDecimal, currency: String, from: ZonedDateTime, to: ZonedDateTime): List<LedgerTransaction>
+    fun findCancelTargets(chatId: Long, amount: BigDecimal, currency: String, from: ZonedDateTime, to: ZonedDateTime): List<LedgerTransaction>
 
     /** 지운 분류의 결제를 다른 분류로 옮긴다. minor 가 null 이면 그 대분류 전체 */
     @Modifying
