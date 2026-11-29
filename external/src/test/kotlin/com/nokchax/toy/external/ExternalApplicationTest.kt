@@ -75,7 +75,7 @@ class ExternalApplicationTest(
         assertThat(response.headers().firstValue("Location").orElse("")).endsWith("/login")
 
         val login = get("/login").body()
-        assertThat(login).contains("네이버로 로그인", "/oauth2/authorization/naver")
+        assertThat(login).contains("Sandbox", "네이버로 로그인", "/oauth2/authorization/naver")
         assertThat(login).doesNotContain("password")
     }
 
@@ -109,7 +109,7 @@ class ExternalApplicationTest(
 
         assertThat(response.status).isEqualTo(200)
         val body = response.body()
-        assertThat(body).contains("<svg class=\"chart\"", "현재 <strong>2,190,000</strong>", "최저 <span>2,190,000</span>", "최고 <span>2,249,000</span>", "품절")
+        assertThat(body).contains("<svg class=\"chart\"", "<div class=\"hero\">2,190,000</div>", "최저 <span>2,190,000</span>", "최고 <span>2,249,000</span>", "품절")
         // 품절에서 선이 끊겨 두 조각으로 그린다
         assertThat(Regex("""<path class="line"""").findAll(body).count()).isEqualTo(2)
 
@@ -138,10 +138,10 @@ class ExternalApplicationTest(
 
         assertThat(response.status).isEqualTo(200)
         val body = response.body()
-        assertThat(body).contains("합계 <strong>21,000원</strong>", "쿠팡이츠", "식비 &gt; 배달", "하나카드(0*3*)", "width: 100%", "2.1만", "class=\"canceled\"")
-        assertThat(Regex("""<rect class="bar""").findAll(body).count()).isEqualTo(6)
+        assertThat(body).contains("<div class=\"hero\">21,000원</div>", "쿠팡이츠", "배달", "<span class=\"amount\">21,000원</span>", "<span class=\"pct\">100%</span>", "item canceled")
+        assertThat(Regex("""class="bar-row""").findAll(body).count()).isEqualTo(6)
         // 다음 달 · 잘못된 달은 이번 달로
-        assertThat(owner("/ledger?month=2999-01").body()).contains("합계 <strong>21,000원</strong>")
+        assertThat(owner("/ledger?month=2999-01").body()).contains("<div class=\"hero\">21,000원</div>")
 
         transactionRepository.deleteAll()
         merchantRepository.deleteAll()

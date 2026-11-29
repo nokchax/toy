@@ -1,19 +1,15 @@
 <!doctype html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>toy · 로그인</title>
-  <link rel="stylesheet" th:href="@{/style.css}">
-</head>
+<head th:replace="~{fragments :: head('Sandbox')}"></head>
 <body>
-<header>
-  <h1>toy</h1>
-</header>
-
-<p th:if="${loggedOut}" class="muted">로그아웃했습니다.</p>
-<p th:if="${error != null}" class="warn" th:text="${error}">로그인하지 못했습니다.</p>
-
-<p><a class="naver-login" th:href="@{/oauth2/authorization/naver}">네이버로 로그인</a></p>
+<main class="login">
+  <div class="box">
+    <div class="brand">Sandbox</div>
+    <a class="naver-login" th:href="@{/oauth2/authorization/naver}"><span class="n" aria-hidden="true">N</span>네이버로 로그인</a>
+    <div class="hint">허용한 네이버 계정만 들어올 수 있어요</div>
+    <p th:if="${error != null}" class="notice bad" th:text="${error}">로그인하지 못했다옹</p>
+    <p th:if="${loggedOut}" class="notice">로그아웃했어요</p>
+  </div>
+</main>
 </body>
 </html>
