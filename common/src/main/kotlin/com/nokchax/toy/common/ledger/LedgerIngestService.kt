@@ -21,7 +21,7 @@ import java.time.Clock
 import java.time.ZonedDateTime
 
 /**
- * 결제 알림 수신: 원문 저장 → 파싱 → 가맹점 · 결제 생성 (취소면 원거래에 취소 시각).
+ * 결제 알림 수신: 원문 저장 → 파싱 → 가맹점 · 결제 · 질문 생성 (취소면 원거래에 취소 시각, 질문은 닫음).
  * 원문 저장과 파싱은 트랜잭션을 나눈다. 파싱이 실패해도 원문은 남고 FAILED 가 된다.
  * 모든 앱에서 빈으로 뜨므로 DB 와 Clock 만 쓴다 (docs/ledger-plan.md "common 에 로직을 둘 때 지킬 것").
  */
@@ -30,6 +30,7 @@ class LedgerIngestService(
     private val rawMessageRepository: LedgerRawMessageRepository,
     private val merchantRepository: LedgerMerchantRepository,
     private val transactionRepository: LedgerTransactionRepository,
+    private val questionService: LedgerQuestionService,
     transactionManager: PlatformTransactionManager,
     private val clock: Clock,
 ) {
@@ -109,12 +110,16 @@ class LedgerIngestService(
             payment.paidAt,
         ).firstOrNull()
 
-        if (original != null) original.cancel(payment.paidAt) else record(raw, merchant, payment, payment.amount.negate())
+        if (original == null) return record(raw, merchant, payment, payment.amount.negate())
+
+        original.cancel(payment.paidAt)
+        questionService.cancelFor(original.id)
     }
 
+    /** 결제를 만들고, 물어볼 가맹점이면 질문도 만든다 */
     private fun record(raw: LedgerRawMessage, merchant: LedgerMerchant, payment: ParseResult.Payment, amount: BigDecimal) {
         if (transactionRepository.findByRawMessageId(raw.id) != null) return
-        transactionRepository.save(
+        val transaction = transactionRepository.save(
             LedgerTransaction(
                 chatId = raw.chatId,
                 rawMessageId = raw.id,
@@ -127,6 +132,7 @@ class LedgerIngestService(
                 installmentMonths = payment.installmentMonths,
             ),
         )
+        questionService.createFor(transaction, merchant, ZonedDateTime.now(clock))
     }
 
     private fun merchantOf(chatId: Long, name: String): LedgerMerchant {

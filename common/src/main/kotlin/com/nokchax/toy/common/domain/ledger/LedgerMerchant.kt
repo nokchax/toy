@@ -3,6 +3,8 @@ package com.nokchax.toy.common.domain.ledger
 import com.nokchax.toy.common.domain.BaseEntity
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
+import jakarta.persistence.EnumType
+import jakarta.persistence.Enumerated
 import jakarta.persistence.Table
 
 /** 가맹점. 알림에 처음 찍힐 때 자동으로 생긴다 */
@@ -20,6 +22,17 @@ class LedgerMerchant(
     @Column(nullable = false, length = DISPLAY_NAME_LENGTH)
     var displayName: String,
 ) : BaseEntity() {
+
+    /** 이 가맹점의 결제를 물을지 */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 16)
+    var askPolicy: LedgerAskPolicy = LedgerAskPolicy.ASK
+        protected set
+
+    fun neverAsk() {
+        askPolicy = LedgerAskPolicy.NEVER
+    }
+
     companion object {
         const val RAW_NAME_LENGTH = 128
         const val DISPLAY_NAME_LENGTH = 64

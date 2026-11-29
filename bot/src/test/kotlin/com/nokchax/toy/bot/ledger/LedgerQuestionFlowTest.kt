@@ -1,0 +1,165 @@
+package com.nokchax.toy.bot.ledger
+
+import com.nokchax.toy.bot.command.BotRequest
+import com.nokchax.toy.bot.command.CommandDispatcher
+import com.nokchax.toy.bot.command.TextResponse
+import com.nokchax.toy.bot.telegram.SendException
+import com.nokchax.toy.bot.telegram.TelegramSender
+import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
+import com.nokchax.toy.common.domain.ledger.LedgerQuestionRepository
+import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
+import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
+import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
+import com.nokchax.toy.common.ledger.LedgerIngestService
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.mockito.ArgumentMatchers.anyBoolean
+import org.mockito.ArgumentMatchers.anyList
+import org.mockito.ArgumentMatchers.anyLong
+import org.mockito.ArgumentMatchers.anyString
+import org.mockito.Mockito.doAnswer
+import org.mockito.Mockito.reset
+import org.mockito.Mockito.`when`
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.test.context.ActiveProfiles
+import org.springframework.test.context.bean.override.mockito.MockitoBean
+
+/** 결제 → 질문 발송 → 답(답장 · 그냥 보낸 글 · 버튼) · 건너뛰기 · 안 묻기 · 취소 */
+@SpringBootTest
+@ActiveProfiles("test")
+class LedgerQuestionFlowTest(
+    @Autowired private val ingestService: LedgerIngestService,
+    @Autowired private val questionDispatcher: LedgerQuestionDispatcher,
+    @Autowired private val answerHandler: LedgerAnswerHandler,
+    @Autowired private val commandDispatcher: CommandDispatcher,
+    @Autowired private val questionRepository: LedgerQuestionRepository,
+    @Autowired private val transactionRepository: LedgerTransactionRepository,
+    @Autowired private val merchantRepository: LedgerMerchantRepository,
+    @Autowired private val rawMessageRepository: LedgerRawMessageRepository,
+) {
+    @MockitoBean
+    private lateinit var sender: TelegramSender
+
+    private val chatId = 100L
+    private var nextMessageId = 500
+    private val sentTexts = mutableListOf<String>()
+
+    private fun pay(amount: String, merchant: String = "스타벅스강남점", time: String = "12:34") = ingestService.ingestNotification(chatId, "card", "신한카드(1234)승인 홍*동 ${amount}원 11/29 $time $merchant")
+
+    private fun questions() = questionRepository.findAll().sortedBy { it.id }
+
+    private fun command(text: String) = commandDispatcher.dispatch(BotRequest.parse(text, chatId)!!) as TextResponse
+
+    @BeforeEach
+    fun setUp() {
+        questionRepository.deleteAll()
+        transactionRepository.deleteAll()
+        merchantRepository.deleteAll()
+        rawMessageRepository.deleteAll()
+        reset(sender)
+        sentTexts.clear()
+        `when`(sender.enabled).thenReturn(true)
+        sendWill { sentTexts.add(it.getArgument(1)) }
+    }
+
+    /** sender.send 의 동작을 바꾼다. 기본은 보낸 글을 남기고 새 메시지 id 를 돌려준다 */
+    private fun sendWill(block: (org.mockito.invocation.InvocationOnMock) -> Unit) {
+        doAnswer {
+            block(it)
+            nextMessageId++
+        }.`when`(sender).send(anyLong(), anyString(), anyList(), anyBoolean())
+    }
+
+    @Test
+    fun `결제가 생기면 질문을 보내고, 질문 메시지에 답장하면 그 결제에 답이 달린다`() {
+        pay("12,500")
+        pay("6,000", merchant = "GS25역삼점", time = "12:40")
+
+        assertThat(questionDispatcher.sendDue()).isEqualTo(2)
+        assertThat(sentTexts).hasSize(2)
+        assertThat(sentTexts.first()).contains("스타벅스강남점 12,500원", "신한카드(1234)")
+
+        val (first, second) = questions()
+        assertThat(first.status).isEqualTo(LedgerQuestionStatus.ASKED)
+        assertThat(questionDispatcher.sendDue()).isZero()
+
+        // 먼저 온 질문(스타벅스)에 답장한다
+        val outcome = answerHandler.handle(chatId, first.telegramMessageId, "아아랑 샌드위치")
+        assertThat(outcome.answered!!.id).isEqualTo(first.id)
+        assertThat(outcome.reply).contains("아아랑 샌드위치")
+
+        // 답장 없이 보내면 가장 최근 질문(GS25)에 단다
+        assertThat(answerHandler.handle(chatId, null, "삼각김밥").answered!!.id).isEqualTo(second.id)
+        assertThat(questions().map { it.answerText }).containsExactly("아아랑 샌드위치", "삼각김밥")
+
+        // 답할 질문이 없으면 안내만 한다
+        assertThat(answerHandler.handle(chatId, null, "안녕").answered).isNull()
+    }
+
+    @Test
+    fun `같은 가맹점의 최근 답은 버튼이 되고, 누르면 그 답이 달린다`() {
+        pay("4,500")
+        questionDispatcher.sendDue()
+        answerHandler.handle(chatId, null, "아이스 아메리카노")
+
+        pay("4,500", time = "15:00")
+        val question = questions().last()
+
+        val response = command("/lg pick ${question.id} 1")
+
+        assertThat(response.text).contains("아이스 아메리카노")
+        assertThat(questionRepository.findById(question.id).get().answerText).isEqualTo("아이스 아메리카노")
+    }
+
+    @Test
+    fun `건너뛰기 · 이 가게는 안 묻기`() {
+        pay("1,500", merchant = "버스")
+        pay("8,000", merchant = "김밥천국")
+        val (bus, kimbap) = questions()
+
+        assertThat(command("/lg skip ${kimbap.id}").text).contains("건너뜀")
+        assertThat(command("/lg never ${bus.id}").text).contains("앞으로 묻지 않는다옹")
+
+        // 묻지 않기로 한 가맹점은 질문을 만들지 않는다
+        pay("1,500", merchant = "버스", time = "18:00")
+        assertThat(questions()).hasSize(2)
+        assertThat(questionDispatcher.sendDue()).isZero()
+
+        // 이미 닫힌 질문
+        assertThat(command("/lg skip ${kimbap.id}").text).contains("이미 건너뛴 질문")
+    }
+
+    @Test
+    fun `결제가 취소되면 질문을 닫는다`() {
+        pay("12,500")
+        ingestService.ingestNotification(chatId, "card", "신한카드(1234)승인취소 홍*동 12,500원 11/29 13:00 스타벅스강남점")
+
+        assertThat(questions().single().status).isEqualTo(LedgerQuestionStatus.CANCELED)
+        assertThat(questionDispatcher.sendDue()).isZero()
+    }
+
+    @Test
+    fun `보내기가 잠깐 실패하면 나중에 다시 보내고, 봇이 막혔으면 건너뛴다`() {
+        pay("12,500")
+        sendWill { throw SendException("timeout", permanent = false) }
+
+        assertThat(questionDispatcher.sendDue()).isZero()
+        val question = questions().single()
+        assertThat(question.status).isEqualTo(LedgerQuestionStatus.WAITING)
+        assertThat(question.askAt).isAfter(question.createdAt)
+
+        pay("6,000", merchant = "GS25역삼점")
+        sendWill { throw SendException("blocked", permanent = true) }
+        questionDispatcher.sendDue()
+        assertThat(questions().last().status).isEqualTo(LedgerQuestionStatus.SKIPPED)
+    }
+
+    @Test
+    fun `lg 는 답을 기다리는 결제를 보여준다`() {
+        pay("12,500")
+
+        assertThat(command("/lg").text).contains("답을 기다리는 결제 1건", "스타벅스강남점 12,500원")
+    }
+}

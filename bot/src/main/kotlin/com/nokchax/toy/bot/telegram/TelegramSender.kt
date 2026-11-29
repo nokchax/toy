@@ -34,7 +34,8 @@ class TelegramSender(
 
     val enabled: Boolean get() = properties.enabled
 
-    fun send(chatId: Long, text: String, buttons: List<List<Button>> = emptyList(), preview: Boolean = false) = throttled(chatId) {
+    /** 보낸 메시지의 id 를 돌려준다 (가계부 질문은 이 id 로 답장을 잇는다) */
+    fun send(chatId: Long, text: String, buttons: List<List<Button>> = emptyList(), preview: Boolean = false): Int = throttled(chatId) {
         client.execute(
             SendMessage.builder()
                 .chatId(chatId)
@@ -42,10 +43,14 @@ class TelegramSender(
                 .disableWebPagePreview(!preview)
                 .apply { if (buttons.isNotEmpty()) replyMarkup(buttons.toMarkup()) }
                 .build(),
-        )
+        ).messageId
     }
 
-    fun edit(chatId: Long, messageId: Int, text: String, buttons: List<List<Button>> = emptyList()) = throttled(chatId) {
+    fun edit(chatId: Long, messageId: Int, text: String, buttons: List<List<Button>> = emptyList()) {
+        throttled(chatId) { editMessage(chatId, messageId, text, buttons) }
+    }
+
+    private fun editMessage(chatId: Long, messageId: Int, text: String, buttons: List<List<Button>>) {
         client.execute(
             EditMessageText.builder()
                 .chatId(chatId)
@@ -79,12 +84,12 @@ class TelegramSender(
         }
     }
 
-    private fun throttled(chatId: Long, block: () -> Unit) {
+    private fun <T> throttled(chatId: Long, block: () -> T): T {
         synchronized(locks.computeIfAbsent(chatId) { Any() }) {
             val wait = (lastSentAt[chatId] ?: 0) + MIN_INTERVAL_MS - System.currentTimeMillis()
             if (wait > 0) Thread.sleep(wait)
             try {
-                block()
+                return block()
             } catch (e: TelegramApiRequestException) {
                 throw e.toSendException()
             } catch (e: TelegramApiException) {

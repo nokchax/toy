@@ -275,7 +275,7 @@ create table ledger_order_sources
 | 1. 원문 수신 ✅ | `V6__ledger_raw_messages.sql`, `LedgerIngestService`, `external` 수신 경로 · 키 필터 | 알림을 보내면 원문이 `PENDING` 으로 쌓인다 |
 | 2. 파싱 ✅ | `V7__ledger_transactions.sql` (가맹점 · 결제), `NotificationParser`, 다시 처리 (internal API · MCP) | 원문이 결제가 된다 |
 | 3. 폰 설정 | MacroDroid 매크로, 배터리 예외 | 실제 결제가 자동으로 쌓인다 |
-| 4. 봇 질문 | 질문 발송 작업, 버튼, `TelegramSender` 가 메시지 id 반환 | 결제 직후 봇이 물어본다 |
+| 4. 봇 질문 ✅ | `V8__ledger_questions.sql` (질문, 가맹점 `ask_policy`), 질문 발송 작업, 버튼, `TelegramSender` 가 메시지 id 반환, 글 답 원문 저장 | 결제 직후 봇이 물어보고 답이 쌓인다 |
 | 5. 봇 답변 | 일반 메시지 · 사진 핸들러, LLM 해석, 수동 입력 | 답하면 품목이 채워진다 |
 | 6. 조회 | `/lg` 요약 (오늘 · 이번 달 · 분류별) | 텔레그램에서 소비 현황을 본다 |
 | 7. 주문내역 | 아래 "주문내역 수집" | 온라인 주문 품목이 자동으로 붙는다 |

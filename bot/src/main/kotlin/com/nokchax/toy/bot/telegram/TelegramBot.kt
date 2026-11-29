@@ -5,6 +5,8 @@ import com.nokchax.toy.bot.command.CommandDispatcher
 import com.nokchax.toy.bot.command.CommandRegistry
 import com.nokchax.toy.bot.command.TextResponse
 import com.nokchax.toy.bot.config.TelegramProperties
+import com.nokchax.toy.bot.ledger.LedgerAnswerHandler
+import com.nokchax.toy.bot.ledger.LedgerFormats
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.context.SmartLifecycle
 import org.springframework.stereotype.Component
@@ -16,6 +18,7 @@ import java.util.concurrent.Executors
 /**
  * 텔레그램 메시지 수신 (long polling).
  * 메시지와 버튼 콜백을 BotRequest 로 바꿔 dispatcher 에 넘기고, 응답은 TelegramSender 로 보낸다.
+ * "/" 로 시작하지 않는 글은 가계부 질문의 답으로 LedgerAnswerHandler 에 넘긴다.
  */
 @Component
 class TelegramBot(
@@ -23,6 +26,7 @@ class TelegramBot(
     private val dispatcher: CommandDispatcher,
     private val registry: CommandRegistry,
     private val sender: TelegramSender,
+    private val answerHandler: LedgerAnswerHandler,
 ) : LongPollingUpdateConsumer,
     SmartLifecycle {
 
@@ -54,6 +58,7 @@ class TelegramBot(
     }
 
     private fun handle(update: Update) {
+        if (update.isPlainText()) return handleAnswer(update)
         val request = update.toRequest() ?: return
         log.info { "chat=${request.chatId} /${request.command} ${request.args} ${request.options}${if (request.isCallback) " (button)" else ""}" }
 
@@ -68,6 +73,24 @@ class TelegramBot(
             }
         } catch (e: SendException) {
             if (!e.ignorable) log.warn { "reply failed chat=${request.chatId}: ${e.message}" }
+        }
+    }
+
+    /** "/" 로 시작하지 않는 글 */
+    private fun Update.isPlainText(): Boolean = hasMessage() && message.hasText() && !message.text.trimStart().startsWith("/")
+
+    /** 명령어가 아닌 글은 가계부 질문의 답으로 받는다. 답을 달면 질문 메시지의 버튼을 없애고 결과로 바꾼다 */
+    private fun handleAnswer(update: Update) {
+        val chatId = update.message.chatId
+        if (!dispatcher.isAllowed(chatId)) return
+
+        val outcome = answerHandler.handle(chatId, update.message.replyToMessage?.messageId, update.message.text)
+        log.info { "chat=$chatId ledger answer → ${outcome.answered?.let { "question#${it.id}" } ?: "no question"}" }
+        try {
+            outcome.answered?.telegramMessageId?.let { sender.edit(chatId, it, LedgerFormats.closed(outcome.answered)) }
+            sender.send(chatId, outcome.reply)
+        } catch (e: SendException) {
+            if (!e.ignorable) log.warn { "reply failed chat=$chatId: ${e.message}" }
         }
     }
 
