@@ -34,6 +34,26 @@ class NotificationParserTest {
     }
 
     @Test
+    fun `카드사 앱 알림 (항목 이름이 붙은 줄, 신한 앱 형식)`() {
+        val p = payment(
+            "[신한카드]\n[신한카드(1234)승인] 홍*동\n- 승인금액: 81,580원(일시불)\n- 승인일시: 11/29 20:27\n- 가맹점명: 네이버페이\n- 누적금액: 660,625원\n\n[신한카드 1544-7000]",
+        )
+
+        assertThat(p.amount).isEqualByComparingTo("81580")
+        assertThat(p.merchant).isEqualTo("네이버페이")
+        assertThat(p.paymentMethod).isEqualTo("신한카드(1234)")
+        assertThat(p.paidAt).isEqualTo(at(11, 29, 20, 27))
+        assertThat(p.installmentMonths).isZero()
+    }
+
+    @Test
+    fun `가맹점 줄이 없어도 누적금액 줄은 가맹점이 아니다`() {
+        val p = payment("신한카드(1234)승인 홍*동 9,000원 11/29 12:00 김밥천국\n누적금액: 660,625원")
+
+        assertThat(p.merchant).isEqualTo("김밥천국")
+    }
+
+    @Test
     fun `여러 줄 문자 (KB 형식)`() {
         val p = payment("[Web발신]\nKB국민카드1*2*승인\n홍*동님\n8,000원 일시불\n11/29 12:34\nGS25역삼점\n누적 345,000원")
 

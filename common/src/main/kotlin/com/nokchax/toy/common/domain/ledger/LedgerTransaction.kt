@@ -20,7 +20,7 @@ class LedgerTransaction(
     /** 원문 id. 원문 하나에 결제 하나 (unique) */
     val rawMessageId: Long?,
 
-    val merchantId: Long?,
+    merchantId: Long?,
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
@@ -42,6 +42,14 @@ class LedgerTransaction(
     @Column(nullable = false)
     val installmentMonths: Int,
 ) : BaseEntity() {
+
+    /** 가맹점. 카드 알림의 가맹점이 "네이버페이" 같은 결제 대행이면 주문내역의 판매처로 바꾼다 */
+    var merchantId: Long? = merchantId
+        protected set
+
+    fun changeMerchant(merchantId: Long) {
+        this.merchantId = merchantId
+    }
 
     var canceledAt: ZonedDateTime? = null
         protected set

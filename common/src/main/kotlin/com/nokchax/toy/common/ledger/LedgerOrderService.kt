@@ -1,11 +1,14 @@
 package com.nokchax.toy.common.ledger
 
+import com.nokchax.toy.common.domain.ledger.LedgerMerchant
+import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
 import com.nokchax.toy.common.domain.ledger.LedgerOrder
 import com.nokchax.toy.common.domain.ledger.LedgerOrderRepository
 import com.nokchax.toy.common.domain.ledger.LedgerOrderSource
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransaction
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
+import com.nokchax.toy.common.function.ellipsis
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -32,6 +35,7 @@ class LedgerOrderService(
     private val transactionRepository: LedgerTransactionRepository,
     private val orderRepository: LedgerOrderRepository,
     private val questionRepository: LedgerQuestionRepository,
+    private val merchantRepository: LedgerMerchantRepository,
     private val properties: LedgerOrderProperties,
 ) {
 
@@ -85,7 +89,15 @@ class LedgerOrderService(
                 transactionId = transaction.id,
             ),
         )
+        // 카드 알림의 가맹점("네이버페이")보다 주문내역의 판매처가 실제 거래처다
+        order.merchant.trim().ifEmpty { null }?.let { transaction.changeMerchant(merchantOf(transaction.chatId, it).id) }
         questionRepository.findByTransactionId(transaction.id)?.takeIf { it.open }?.answer(order.summary, now)
+    }
+
+    private fun merchantOf(chatId: Long, name: String): LedgerMerchant {
+        val rawName = name.ellipsis(LedgerMerchant.RAW_NAME_LENGTH)
+        return merchantRepository.findByChatIdAndRawName(chatId, rawName)
+            ?: merchantRepository.save(LedgerMerchant(chatId, rawName, rawName.ellipsis(LedgerMerchant.DISPLAY_NAME_LENGTH)))
     }
 
     /** 이번에 못 찾음: 다음 때를 잡거나, 다 해 봤으면 그만 */

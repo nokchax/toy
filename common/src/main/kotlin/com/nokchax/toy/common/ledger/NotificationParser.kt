@@ -25,7 +25,10 @@ object NotificationParser {
     private val CANCEL_WORD = Regex("""취소""")
 
     /** 금액이 아닌 숫자 앞에 붙는 말 (누적 · 잔액 · 한도 · 포인트) */
-    private val NOT_AMOUNT_PREFIX = Regex("""(누적|잔액|잔여|한도|포인트|적립)\s*:?\s*$""")
+    private val NOT_AMOUNT_PREFIX = Regex("""(누적|잔액|잔여|한도|포인트|적립)[가-힣]{0,4}\s*:?\s*$""")
+
+    /** 카드사 앱 알림처럼 항목 이름이 붙은 줄 ("- 가맹점명: 네이버페이"). 있으면 이 값을 가맹점으로 쓴다 */
+    private val LABELED_MERCHANT = Regex("""가맹점(?:명)?\s*[:：]\s*([^\n]+)""")
     private val KRW = Regex("""(?<![\d,.])(\d{1,3}(?:,\d{3})+|\d+)\s?원""")
     private val FOREIGN = Regex("""(USD|JPY|EUR|CNY|GBP|HKD|SGD|AUD|CAD)\s?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)|(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s?(USD|JPY|EUR|CNY|GBP|HKD|SGD|AUD|CAD|달러)""")
 
@@ -48,7 +51,7 @@ object NotificationParser {
     /** 가맹점을 찾기 전에 지우는 것들 */
     private val NOISE = listOf(
         Regex("""\[[^\]]*]"""), // [Web발신], [테스트] 같은 머리말
-        Regex("""(누적|잔액|잔여|한도|포인트|적립)\s*:?\s*[\d,]+\s?원?"""),
+        Regex("""(누적|잔액|잔여|한도|포인트|적립)[가-힣]{0,4}\s*:?\s*[\d,]+\s?원?"""), // 누적 · 누적금액: 660,625원
         Regex("""[가-힣]{1,3}\*[가-힣*]{0,2}\s?님?"""), // 홍*동님
         Regex("""\d{1,2}[/.-]\d{1,2}(\s*\d{1,2}:\d{2}(:\d{2})?)?"""),
         Regex("""\d{1,2}월\s*\d{1,2}일(\s*\d{1,2}:\d{2})?"""),
@@ -126,6 +129,9 @@ object NotificationParser {
 
     /** 아는 요소를 모두 지우고 남은 덩어리 중 마지막. 글자가 하나도 없으면 null */
     private fun findMerchant(body: String, found: List<String>): String? {
+        LABELED_MERCHANT.find(body)?.let { match ->
+            EDGE.replace(match.groupValues[1], "").replace(Regex("""\s+"""), " ").takeIf { it.isNotEmpty() }?.let { return it }
+        }
         var text = body.replace("\r", "")
         found.forEach { text = text.replace(it, SEPARATOR.toString()) }
         NOISE.forEach { text = it.replace(text, SEPARATOR.toString()) }
