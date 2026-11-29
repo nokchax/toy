@@ -6,11 +6,13 @@ import com.nokchax.toy.bot.command.CommandHandler
 import com.nokchax.toy.bot.command.SubCommand
 import com.nokchax.toy.bot.command.TextResponse
 import com.nokchax.toy.common.exception.botError
+import com.nokchax.toy.common.ledger.LedgerQueryService
 import com.nokchax.toy.common.ledger.LedgerQuestionService
 import com.nokchax.toy.common.ledger.QuestionView
 import org.springframework.stereotype.Component
 import java.time.Clock
 import java.time.ZonedDateTime
+import java.time.temporal.ChronoUnit
 
 /**
  * 가계부 질문 버튼과 명령. 버튼은 질문 메시지를 결과로 바꾼다 (TelegramBot 이 콜백이면 원래 메시지를 수정한다).
@@ -20,11 +22,21 @@ import java.time.ZonedDateTime
 @BotCommand("ledger", aliases = ["lg"], description = "가계부")
 class LedgerHandler(
     private val questionService: LedgerQuestionService,
+    private val queryService: LedgerQueryService,
     private val clock: Clock,
 ) : CommandHandler {
 
     @SubCommand("", usage = "/ledger", description = "답을 기다리는 결제")
     fun open(request: BotRequest) = TextResponse(LedgerFormats.openList(questionService.openQuestions(request.chatId)))
+
+    @SubCommand("list", aliases = ["ls", "l"], usage = "/ledger list [일수]", description = "이번 달 결제 (일수를 주면 최근 며칠)")
+    fun list(request: BotRequest): TextResponse {
+        val now = ZonedDateTime.now(clock)
+        val days = request.arg(0)?.toLongOrNull()
+        val since = days?.let { now.minusDays(it).truncatedTo(ChronoUnit.DAYS) } ?: now.withDayOfMonth(1).truncatedTo(ChronoUnit.DAYS)
+        val title = days?.let { "최근 ${it}일" } ?: "${now.monthValue}월"
+        return TextResponse(LedgerFormats.transactions(title, queryService.transactions(request.chatId, since)))
+    }
 
     @SubCommand("pick", usage = "/ledger pick <질문 id> <번호>", description = "최근 답 고르기 (버튼)")
     fun pick(request: BotRequest): TextResponse {

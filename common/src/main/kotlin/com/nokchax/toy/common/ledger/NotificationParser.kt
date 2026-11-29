@@ -37,6 +37,12 @@ object NotificationParser {
     private val INSTALLMENT = Regex("""(\d{1,2})\s?개월""")
 
     private val CARD = Regex("""([가-힣A-Za-z]{1,10}카드)\s*\(?([\d*]{3,4})?\)?""")
+
+    /** "카드" 없이 카드사 이름 + 끝자리로 오는 문자 (하나0*3*체크승인, 신한1234승인) */
+    private val ISSUER_WITH_DIGITS = Regex("""(KB국민|NH농협|IBK기업|SC제일|카카오뱅크|토스뱅크|케이뱅크|하나|신한|삼성|현대|롯데|우리|국민|농협|씨티|비씨|BC|KB|IBK)\s*\(?([\d*]{4})\)?""")
+
+    /** 문자 앱이 연락처 이름 앞뒤에 붙이는 방향 제어 문자 등 보이지 않는 글자 */
+    val INVISIBLE = Regex("""[​-‏‪-‮⁦-⁩]""")
     private val PAY_APP = Regex("""카카오페이|네이버페이|토스페이|페이코|PAYCO|삼성페이|SSG페이|스마일페이|쿠페이""")
 
     /** 가맹점을 찾기 전에 지우는 것들 */
@@ -55,7 +61,8 @@ object NotificationParser {
     private val EDGE = Regex("""^[\s()\[\]<>·:/,.|~\-]+|[\s()\[\]<>·:/,.|~\-]+$""")
     private val LETTER = Regex("""[가-힣A-Za-z]""")
 
-    fun parse(body: String, receivedAt: ZonedDateTime): ParseResult {
+    fun parse(raw: String, receivedAt: ZonedDateTime): ParseResult {
+        val body = INVISIBLE.replace(raw, "")
         NOT_PAYMENT.firstOrNull { (regex, _) -> regex.containsMatchIn(body) }?.let { return ParseResult.NotPayment(it.second) }
         if (!PAYMENT_WORD.containsMatchIn(body)) return ParseResult.NotPayment("승인 · 결제 문구가 없음")
 
@@ -88,12 +95,19 @@ object NotificationParser {
         return Triple(BigDecimal(match.groupValues[1].replace(",", "")), "KRW", match.value)
     }
 
-    /** (저장할 이름, 원문에서 찾은 글자). 카드면 "신한카드(1234)" */
+    /**
+     * (저장할 이름, 원문에서 찾은 글자). 카드면 "신한카드(1234)".
+     * 끝자리가 있는 카드를 먼저 찾는다. 첫 줄의 "하나카드" 는 문자 앱이 붙인 발신자(연락처) 이름일 수 있어서,
+     * 본문의 "하나0*3*" 처럼 끝자리가 있는 쪽이 더 정확하다.
+     */
     private fun findPaymentMethod(body: String): Pair<String, String>? {
-        CARD.find(body)?.let { m ->
-            val digits = m.groupValues[2]
-            return (if (digits.isEmpty()) m.groupValues[1] else "${m.groupValues[1]}($digits)") to m.value
+        CARD.findAll(body).firstOrNull { it.groupValues[2].isNotEmpty() }?.let { m ->
+            return "${m.groupValues[1]}(${m.groupValues[2]})" to m.value
         }
+        ISSUER_WITH_DIGITS.find(body)?.let { m ->
+            return "${m.groupValues[1]}카드(${m.groupValues[2]})" to m.value
+        }
+        CARD.find(body)?.let { return it.groupValues[1] to it.value }
         return PAY_APP.find(body)?.let { it.value to it.value }
     }
 

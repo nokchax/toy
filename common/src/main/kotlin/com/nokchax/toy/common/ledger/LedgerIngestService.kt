@@ -38,7 +38,7 @@ class LedgerIngestService(
     private val transaction = TransactionTemplate(transactionManager)
 
     fun ingestNotification(chatId: Long, sender: String?, body: String): IngestResult {
-        val text = body.trim()
+        val text = NotificationParser.INVISIBLE.replace(body, "").trim()
         if (text.isEmpty()) return IngestResult.EMPTY
         require(text.length <= LedgerRawMessage.BODY_LENGTH) { "알림이 ${LedgerRawMessage.BODY_LENGTH}자를 넘음" }
 

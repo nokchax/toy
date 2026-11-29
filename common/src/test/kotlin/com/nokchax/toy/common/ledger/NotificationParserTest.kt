@@ -92,6 +92,23 @@ class NotificationParserTest {
     }
 
     @Test
+    fun `실제 원문 - 하나 체크카드 문자 (삼성 문자 앱, 첫 줄은 연락처 이름)`() {
+        // 문자 앱이 연락처 이름 앞뒤에 보이지 않는 방향 제어 문자(U+2068, U+2069)를 붙인다
+        val p = payment("⁨하나카드⁩\n[Web발신]\n하나0*3*체크승인 김*현 21,000원11/29 17:13 쿠팡이츠")
+
+        assertThat(p.amount).isEqualByComparingTo("21000")
+        assertThat(p.paidAt).isEqualTo(at(11, 29, 17, 13))
+        assertThat(p.merchant).isEqualTo("쿠팡이츠")
+        assertThat(p.paymentMethod).isEqualTo("하나카드(0*3*)")
+    }
+
+    @Test
+    fun `연락처에 없는 번호라 첫 줄이 없어도 카드사 + 끝자리로 결제수단을 읽는다`() {
+        assertThat(payment("[Web발신]\n하나0*3*체크승인 김*현 21,000원11/29 17:13 쿠팡이츠").paymentMethod).isEqualTo("하나카드(0*3*)")
+        assertThat(payment("신한1234승인 홍*동 9,000원 11/29 12:00 김밥천국").paymentMethod).isEqualTo("신한카드(1234)")
+    }
+
+    @Test
     fun `텔레그램으로 보낸 테스트 알림 (제목 줄 + 본문)`() {
         val p = payment("괭봇\n[테스트]신한카드(1234)승인 홍*동 12,500원(일시불)11/29 16:40 스타벅스강남점 누적1,234,567원")
 

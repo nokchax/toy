@@ -2,8 +2,11 @@ package com.nokchax.toy.internal.api
 
 import com.nokchax.toy.common.config.ToyProperties
 import com.nokchax.toy.common.domain.ledger.LedgerParseStatus
+import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
 import com.nokchax.toy.common.ledger.LedgerIngestService
 import com.nokchax.toy.common.ledger.LedgerQueryService
+import com.nokchax.toy.common.ledger.LedgerQuestionService
+import com.nokchax.toy.common.ledger.QuestionView
 import com.nokchax.toy.common.ledger.RawMessageView
 import com.nokchax.toy.common.ledger.ReprocessResult
 import com.nokchax.toy.common.ledger.TransactionView
@@ -21,6 +24,7 @@ import java.time.ZonedDateTime
 class LedgerApiController(
     private val queryService: LedgerQueryService,
     private val ingestService: LedgerIngestService,
+    private val questionService: LedgerQuestionService,
     private val clock: Clock,
     toyProperties: ToyProperties,
 ) {
@@ -33,6 +37,10 @@ class LedgerApiController(
     /** 최근 며칠 결제 (기본 30일, 최대 500개) */
     @GetMapping("/transactions")
     fun transactions(@RequestParam(defaultValue = "30") days: Long): List<TransactionView> = queryService.transactions(chatId, ZonedDateTime.now(clock).minusDays(days))
+
+    /** 최근 질문과 답 100개. status: WAITING | ASKED | ANSWERED | SKIPPED | CANCELED */
+    @GetMapping("/questions")
+    fun questions(@RequestParam(required = false) status: LedgerQuestionStatus?): List<QuestionView> = questionService.questions(chatId, status)
 
     /** 결제로 만들지 못한 원문(PENDING · FAILED · IGNORED)을 다시 처리한다. 파서를 고쳐 배포한 뒤 부른다 */
     @PostMapping("/reprocess")

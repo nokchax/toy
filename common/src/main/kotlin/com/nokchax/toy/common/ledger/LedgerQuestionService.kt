@@ -102,6 +102,17 @@ class LedgerQuestionService(
         return view(question)
     }
 
+    /** 최근 질문 100개 (답 포함). status 를 주면 그 상태만 */
+    @Transactional(readOnly = true)
+    fun questions(chatId: Long, status: LedgerQuestionStatus? = null): List<QuestionView> {
+        val questions = if (status == null) {
+            questionRepository.findTop100ByChatIdOrderByIdDesc(chatId)
+        } else {
+            questionRepository.findTop100ByChatIdAndStatusOrderByIdDesc(chatId, status)
+        }
+        return questions.map { view(it) }
+    }
+
     /** 아직 답하지 않은 질문 (최근 것부터 20개) */
     @Transactional(readOnly = true)
     fun openQuestions(chatId: Long): List<QuestionView> = questionRepository.findTop20ByChatIdAndStatusInOrderByAskAtDesc(chatId, OPEN).map { view(it) }

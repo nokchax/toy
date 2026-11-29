@@ -70,6 +70,7 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 /cr on|off|run|history|del <id>
 
 /lg                                             답을 기다리는 결제 (가계부 질문)
+/lg list [일수]                                  이번 달 결제 · 합계 · 답 (일수를 주면 최근 며칠)
 질문 메시지에 답장 · 그냥 글 보내기                  그 결제에 답 기록 (답장 안 하면 가장 최근 질문)
 ```
 
@@ -100,11 +101,12 @@ DELETE /api/crawls/{id}/filters/{seq}
 DELETE /api/crawls/{id}
 
 GET    /api/ledger/raw-messages?status=FAILED  받은 알림 원문 최근 100개 (status 없으면 전체)
-GET    /api/ledger/transactions?days=30        결제 (최대 500개)
+GET    /api/ledger/transactions?days=30        결제 · 질문 상태 · 답 (최대 500개)
+GET    /api/ledger/questions?status=ANSWERED   질문과 답 최근 100개
 POST   /api/ledger/reprocess                   PARSED 가 아닌 원문을 지금 파서로 다시 처리
 ```
 
-MCP 도구 (Streamable HTTP, `POST /mcp`): `list_crawls` · `get_crawl` · `crawl_history` · `preview_crawl` · `register_crawl` · `run_crawl` · `set_crawl_active` · `change_crawl_cron` · `change_crawl_fetch_method` · `set_crawl_track_value` · `crawl_values` · `add_crawl_filter` · `remove_crawl_filter` · 가계부 `ledger_raw_messages` · `ledger_transactions` · `reprocess_ledger`
+MCP 도구 (Streamable HTTP, `POST /mcp`): `list_crawls` · `get_crawl` · `crawl_history` · `preview_crawl` · `register_crawl` · `run_crawl` · `set_crawl_active` · `change_crawl_cron` · `change_crawl_fetch_method` · `set_crawl_track_value` · `crawl_values` · `add_crawl_filter` · `remove_crawl_filter` · 가계부 `ledger_raw_messages` · `ledger_transactions` · `ledger_questions` · `reprocess_ledger`
 
 ```sh
 # Claude Code 에 등록 (로컬 실행 기준)

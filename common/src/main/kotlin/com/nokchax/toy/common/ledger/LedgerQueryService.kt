@@ -2,6 +2,8 @@ package com.nokchax.toy.common.ledger
 
 import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
 import com.nokchax.toy.common.domain.ledger.LedgerParseStatus
+import com.nokchax.toy.common.domain.ledger.LedgerQuestionRepository
+import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
 import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import org.springframework.stereotype.Service
@@ -14,6 +16,7 @@ class LedgerQueryService(
     private val rawMessageRepository: LedgerRawMessageRepository,
     private val merchantRepository: LedgerMerchantRepository,
     private val transactionRepository: LedgerTransactionRepository,
+    private val questionRepository: LedgerQuestionRepository,
 ) {
 
     /** 최근 원문 100개. status 를 주면 그 상태만 */
@@ -26,10 +29,11 @@ class LedgerQueryService(
         return messages.map { RawMessageView(it.id, it.receivedAt, it.sender, it.body, it.parseStatus, it.parseError) }
     }
 
-    /** since 이후 결제, 최근 것부터 최대 500개 */
+    /** since 이후 결제, 최근 것부터 최대 500개. 질문 상태와 답을 함께 준다 */
     fun transactions(chatId: Long, since: ZonedDateTime): List<TransactionView> {
         val transactions = transactionRepository.findTop500ByChatIdAndPaidAtGreaterThanEqualOrderByPaidAtDesc(chatId, since)
         val merchants = merchantRepository.findAllById(transactions.mapNotNull { it.merchantId }.toSet()).associateBy { it.id }
+        val questions = questionRepository.findAllByTransactionIdIn(transactions.map { it.id }).associateBy { it.transactionId }
         return transactions.map {
             TransactionView(
                 id = it.id,
@@ -41,6 +45,8 @@ class LedgerQueryService(
                 installmentMonths = it.installmentMonths,
                 canceledAt = it.canceledAt,
                 rawMessageId = it.rawMessageId,
+                questionStatus = questions[it.id]?.status,
+                answer = questions[it.id]?.answerText,
             )
         }
     }
@@ -66,4 +72,8 @@ data class TransactionView(
     val installmentMonths: Int,
     val canceledAt: ZonedDateTime?,
     val rawMessageId: Long?,
+    /** 질문 상태 (묻지 않은 결제면 null) */
+    val questionStatus: LedgerQuestionStatus?,
+    /** 질문에 한 답 원문 */
+    val answer: String?,
 )

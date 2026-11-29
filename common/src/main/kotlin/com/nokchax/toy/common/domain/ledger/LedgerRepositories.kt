@@ -45,6 +45,12 @@ interface LedgerQuestionRepository : JpaRepository<LedgerQuestion, Long> {
 
     fun findByTransactionId(transactionId: Long): LedgerQuestion?
 
+    fun findAllByTransactionIdIn(transactionIds: Collection<Long>): List<LedgerQuestion>
+
+    fun findTop100ByChatIdOrderByIdDesc(chatId: Long): List<LedgerQuestion>
+
+    fun findTop100ByChatIdAndStatusOrderByIdDesc(chatId: Long, status: LedgerQuestionStatus): List<LedgerQuestion>
+
     /** 질문 메시지에 답장한 경우 */
     fun findByChatIdAndTelegramMessageId(chatId: Long, telegramMessageId: Int): LedgerQuestion?
 

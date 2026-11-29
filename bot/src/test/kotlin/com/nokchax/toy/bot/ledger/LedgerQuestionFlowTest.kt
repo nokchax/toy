@@ -157,6 +157,21 @@ class LedgerQuestionFlowTest(
     }
 
     @Test
+    fun `lg list 는 결제와 답, 취소를 뺀 합계를 보여준다`() {
+        pay("12,500")
+        pay("6,000", merchant = "GS25역삼점", time = "12:40")
+        pay("3,000", merchant = "편의점", time = "12:50")
+        questionDispatcher.sendDue()
+        answerHandler.handle(chatId, questions().first().telegramMessageId, "아아랑 샌드위치")
+        ingestService.ingestNotification(chatId, "card", "신한카드(1234)승인취소 홍*동 3,000원 11/29 13:00 편의점")
+
+        val text = command("/lg list 30").text
+
+        assertThat(text).contains("최근 30일 결제 2건 · 합계 18,500원")
+        assertThat(text).contains("스타벅스강남점 12,500원 → 아아랑 샌드위치", "GS25역삼점 6,000원 → ❔", "편의점 3,000원 (취소)")
+    }
+
+    @Test
     fun `lg 는 답을 기다리는 결제를 보여준다`() {
         pay("12,500")
 

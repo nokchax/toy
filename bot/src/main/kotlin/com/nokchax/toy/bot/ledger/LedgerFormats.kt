@@ -5,6 +5,7 @@ import com.nokchax.toy.bot.command.buttons
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
 import com.nokchax.toy.common.function.ellipsis
 import com.nokchax.toy.common.ledger.QuestionView
+import com.nokchax.toy.common.ledger.TransactionView
 import java.math.BigDecimal
 import java.text.DecimalFormat
 import java.time.format.DateTimeFormatter
@@ -42,6 +43,33 @@ object LedgerFormats {
         else -> question(q)
     }
 
+    /** 텔레그램 메시지 한도(4096자) 안에 들어가게 보여 줄 결제 수 */
+    private const val MAX_LIST = 40
+
+    /** 결제 목록: 합계(취소 뺀 원화) · 한 줄에 결제 하나와 답 */
+    fun transactions(title: String, list: List<TransactionView>): String = buildString {
+        if (list.isEmpty()) {
+            append("🧾 $title 결제가 없다옹")
+            return@buildString
+        }
+        val live = list.filter { it.canceledAt == null }
+        val krw = live.filter { it.currency == "KRW" }.sumOf { it.amount }
+        append("🧾 $title 결제 ${live.size}건 · 합계 ${krw.money("KRW")}")
+        live.filter { it.currency != "KRW" }.groupBy { it.currency }.forEach { (currency, items) -> append(" + ${items.sumOf { it.amount }.money(currency)}") }
+        appendLine()
+
+        list.take(MAX_LIST).forEach {
+            append("\n${it.paidAt.format(TIME)} ${it.merchant ?: "(가맹점 모름)"} ${it.amount.money(it.currency)}")
+            if (it.canceledAt != null) append(" (취소)")
+            when (it.questionStatus) {
+                LedgerQuestionStatus.ANSWERED -> append(" → ${it.answer?.ellipsis(30)}")
+                LedgerQuestionStatus.WAITING, LedgerQuestionStatus.ASKED -> append(" → ❔")
+                else -> Unit
+            }
+        }
+        if (list.size > MAX_LIST) append("\n… 외 ${list.size - MAX_LIST}건")
+    }
+
     fun openList(questions: List<QuestionView>): String = buildString {
         if (questions.isEmpty()) {
             append("답을 기다리는 질문이 없다옹")
@@ -49,6 +77,6 @@ object LedgerFormats {
         }
         append("🧾 답을 기다리는 결제 ${questions.size}건")
         questions.forEach { append("\n#${it.id} ${it.paidAt.format(TIME)} ${payment(it)}") }
-        append("\n\n질문 메시지에 답장하면 그 결제에 기록한다옹")
+        append("\n\n질문 메시지에 답장하면 그 결제에 기록한다옹\n결제 목록은 /lg list")
     }
 }
