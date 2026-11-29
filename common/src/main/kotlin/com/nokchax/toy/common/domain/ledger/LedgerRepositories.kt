@@ -29,6 +29,13 @@ interface LedgerTransactionRepository : JpaRepository<LedgerTransaction, Long> {
 
     fun findByRawMessageId(rawMessageId: Long): LedgerTransaction?
 
+    /** 요약 · 결산: [from, to) 의 결제 전부 */
+    fun findAllByChatIdAndPaidAtGreaterThanEqualAndPaidAtLessThan(chatId: Long, from: ZonedDateTime, to: ZonedDateTime): List<LedgerTransaction>
+
+    /** 월 결산을 보낼 채팅: 그 기간에 결제가 있는 채팅 */
+    @Query("SELECT DISTINCT t.chatId FROM LedgerTransaction t WHERE t.paidAt >= :from AND t.paidAt < :to")
+    fun findChatIdsPaidBetween(from: ZonedDateTime, to: ZonedDateTime): List<Long>
+
     /** 아직 원화로 환산하지 않은 외화 결제 */
     fun findTop50ByAmountKrwIsNullOrderById(): List<LedgerTransaction>
 

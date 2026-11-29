@@ -11,9 +11,11 @@ import com.nokchax.toy.common.ledger.LedgerCategoryService
 import com.nokchax.toy.common.ledger.LedgerItemService
 import com.nokchax.toy.common.ledger.LedgerQueryService
 import com.nokchax.toy.common.ledger.LedgerQuestionService
+import com.nokchax.toy.common.ledger.LedgerSummaryService
 import com.nokchax.toy.common.ledger.QuestionView
 import org.springframework.stereotype.Component
 import java.time.Clock
+import java.time.YearMonth
 import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
 
@@ -28,11 +30,24 @@ class LedgerHandler(
     private val queryService: LedgerQueryService,
     private val categoryService: LedgerCategoryService,
     private val itemService: LedgerItemService,
+    private val summaryService: LedgerSummaryService,
     private val clock: Clock,
 ) : CommandHandler {
 
-    @SubCommand("", usage = "/ledger", description = "답을 기다리는 결제")
-    fun open(request: BotRequest) = TextResponse(LedgerFormats.openList(questionService.openQuestions(request.chatId)))
+    @SubCommand("", usage = "/ledger", description = "오늘 · 이번 달 합계와 답을 기다리는 결제")
+    fun open(request: BotRequest): TextResponse {
+        val headline = LedgerSummaryFormats.headline(summaryService.overview(request.chatId, ZonedDateTime.now(clock)))
+        return TextResponse("$headline\n\n${LedgerFormats.openList(questionService.openQuestions(request.chatId))}")
+    }
+
+    @SubCommand("sum", aliases = ["s", "summary"], usage = "/ledger sum", description = "오늘 · 이번 주 · 이번 달, 지난달 대비, 분류별 비중")
+    fun summary(request: BotRequest) = TextResponse(LedgerSummaryFormats.overview(summaryService.overview(request.chatId, ZonedDateTime.now(clock))))
+
+    @SubCommand("month", aliases = ["m"], usage = "/ledger month [last|2026-11|11]", description = "한 달 결산 (없으면 이번 달)")
+    fun month(request: BotRequest): TextResponse {
+        val month = parseMonth(request.arg(0), YearMonth.now(clock)) ?: botError("/ledger month [last|2026-11|11]")
+        return TextResponse(LedgerSummaryFormats.monthReport(summaryService.monthReport(request.chatId, month)))
+    }
 
     @SubCommand("list", aliases = ["ls", "l"], usage = "/ledger list [일수]", description = "이번 달 결제 (일수를 주면 최근 며칠)")
     fun list(request: BotRequest): TextResponse {
@@ -110,4 +125,18 @@ class LedgerHandler(
     }
 
     private fun closed(question: QuestionView) = TextResponse(LedgerFormats.closed(question))
+
+    companion object {
+        /** null → 이번 달, last · 지난달 → 지난달, 2026-11, 11 (이번 달보다 뒤면 작년) */
+        fun parseMonth(arg: String?, current: YearMonth): YearMonth? = when (arg?.lowercase()) {
+            null, "this", "이번달" -> current
+
+            "last", "prev", "지난달" -> current.minusMonths(1)
+
+            else -> runCatching { YearMonth.parse(arg) }.getOrNull()
+                ?: arg.toIntOrNull()?.takeIf { it in 1..12 }?.let { m ->
+                    current.withMonth(m).let { if (it.isAfter(current)) it.minusYears(1) else it }
+                }
+        }
+    }
 }
