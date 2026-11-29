@@ -4,6 +4,9 @@ import com.nokchax.toy.bot.command.Button
 import com.nokchax.toy.bot.command.buttons
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
 import com.nokchax.toy.common.function.ellipsis
+import com.nokchax.toy.common.ledger.ItemView
+import com.nokchax.toy.common.ledger.ManualResult
+import com.nokchax.toy.common.ledger.PaymentInfo
 import com.nokchax.toy.common.ledger.QuestionView
 import com.nokchax.toy.common.ledger.TransactionView
 import java.math.BigDecimal
@@ -43,6 +46,26 @@ object LedgerFormats {
         else -> question(q)
     }
 
+    /** "→ 아이스 아메리카노 ×2 4,500원 (카페/간식) · 동료 것" */
+    private fun item(item: ItemView): String = buildString {
+        append("→ ${item.name}")
+        if (item.quantity > 1) append(" ×${item.quantity}")
+        item.amount?.let { append(" ${it.money("KRW")}") }
+        append(" (${item.category.label})")
+        item.memo?.let { append(" · $it") }
+    }
+
+    /** 답을 품목으로 바꾼 뒤 질문 메시지 */
+    fun interpreted(payment: PaymentInfo, answer: String, items: List<ItemView>): String = buildString {
+        append("✅ ${payment.merchant} ${payment.amount.money(payment.currency)}")
+        if (items.isEmpty()) append("\n→ $answer") else items.forEach { append("\n${item(it)}") }
+    }
+
+    fun manual(result: ManualResult): String = buildString {
+        append("${result.merchant} ${result.amount.money("KRW")}")
+        result.items.forEach { append("\n${item(it)}") }
+    }
+
     /** 텔레그램 메시지 한도(4096자) 안에 들어가게 보여 줄 결제 수 */
     private const val MAX_LIST = 40
 
@@ -61,10 +84,10 @@ object LedgerFormats {
         list.take(MAX_LIST).forEach {
             append("\n${it.paidAt.format(TIME)} ${it.merchant ?: "(가맹점 모름)"} ${it.amount.money(it.currency)}")
             if (it.canceledAt != null) append(" (취소)")
-            when (it.questionStatus) {
-                LedgerQuestionStatus.ANSWERED -> append(" → ${it.answer?.ellipsis(30)}")
-                LedgerQuestionStatus.WAITING, LedgerQuestionStatus.ASKED -> append(" → ❔")
-                else -> Unit
+            when {
+                it.items.isNotEmpty() -> append(" → ${it.items.joinToString(", ") { item -> item.name }.ellipsis(30)} (${it.category?.label ?: "-"})")
+                it.questionStatus == LedgerQuestionStatus.ANSWERED -> append(" → ${it.answer?.ellipsis(30)}")
+                it.questionStatus == LedgerQuestionStatus.WAITING || it.questionStatus == LedgerQuestionStatus.ASKED -> append(" → ❔")
             }
         }
         if (list.size > MAX_LIST) append("\n… 외 ${list.size - MAX_LIST}건")

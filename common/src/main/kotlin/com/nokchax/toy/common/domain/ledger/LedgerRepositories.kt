@@ -1,6 +1,7 @@
 package com.nokchax.toy.common.domain.ledger
 
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import java.math.BigDecimal
 import java.time.ZonedDateTime
@@ -57,6 +58,12 @@ interface LedgerQuestionRepository : JpaRepository<LedgerQuestion, Long> {
     /** 답장 없이 그냥 보낸 경우: 가장 최근에 물어본 미응답 질문 */
     fun findFirstByChatIdAndStatusOrderByAskedAtDesc(chatId: Long, status: LedgerQuestionStatus): LedgerQuestion?
 
+    /** 답을 품목으로 바꿀 차례: 답했고, 아직 해석 안 했고, 시도가 남은 질문 */
+    fun findTop10ByStatusAndInterpretedAtIsNullAndInterpretAttemptsLessThanOrderByAnsweredAt(
+        status: LedgerQuestionStatus,
+        attempts: Int,
+    ): List<LedgerQuestion>
+
     fun findTop20ByChatIdAndStatusInOrderByAskAtDesc(chatId: Long, statuses: Collection<LedgerQuestionStatus>): List<LedgerQuestion>
 
     /** 같은 가맹점에 했던 답. 최근 것부터 (버튼 선택지로 쓴다) */
@@ -70,4 +77,12 @@ interface LedgerQuestionRepository : JpaRepository<LedgerQuestion, Long> {
         """,
     )
     fun findRecentAnswers(merchantId: Long): List<String>
+}
+
+interface LedgerItemRepository : JpaRepository<LedgerItem, Long> {
+    fun findAllByTransactionIdInOrderById(transactionIds: Collection<Long>): List<LedgerItem>
+
+    @Modifying
+    @Query("DELETE FROM LedgerItem i WHERE i.transactionId = :transactionId")
+    fun deleteAllByTransactionId(transactionId: Long): Int
 }

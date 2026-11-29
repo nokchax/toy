@@ -3,7 +3,7 @@
 등록한 페이지를 주기적으로 크롤해서, 조건에 맞는 새 항목이 생기면 텔레그램으로 알려주는 봇.
 텔레그램 봇 외에 REST API · MCP(인터널)와 웹 페이지(익스터널)로도 크롤을 다룬다.
 
-Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambots 10 (long polling) · Spring AI MCP 서버 2.0
+Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambots 10 (long polling) · Spring AI MCP 서버 2.0 · Anthropic Java SDK 3 (가계부 답 해석, bot 만)
 
 ## 앱
 
@@ -25,6 +25,7 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 (C) 알림 발송     bot ─▶ 알림 큐 (5초마다, bot 안에서 생긴 알림은 바로) ─▶ TelegramSender ─▶ 텔레그램
 (D) 가계부 수신   폰 결제 알림 ─(MacroDroid)─▶ external /hook/notifications ─▶ LedgerIngestService ─▶ 원문 저장 → 파싱 → 가맹점 · 결제 · 질문
 (E) 가계부 질문   bot 5초마다 ─▶ 질문 발송 (버튼: 최근 답 · 건너뛰기 · 안 묻기) ─▶ 답장 · 글 ─▶ 답 원문 저장
+(F) 답 해석       bot 10초마다 ─▶ 답 ─(Claude)─▶ 품목 · 분류 ─▶ 질문 메시지를 품목으로 바꿈. 질문 없이 보낸 지출은 수동 결제로
 ```
 
 - 다른 앱은 알림 큐(`notification_messages`)에 쌓기만 하고 발송은 bot 만 한다. 텔레그램 라이브러리도 `bot` 모듈에만 있다.
@@ -45,7 +46,7 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 |---|---|---|
 | `common` | 라이브러리 | Entity · Repository · Flyway 마이그레이션 (`db/migration`) · 공통 설정 `toy-common.yaml`, 가계부 로직 (`common/ledger`) |
 | `crawl-core` | 라이브러리 | 크롤 엔진 (`FetcherRouter` → `HttpFetcher` · `BrowserFetcher` → `Extractor` → 필터 → `CrawlResultRecorder`), `CrawlClaimer`, `CrawlService` |
-| `bot` | 앱 | 텔레그램 수신 (`TelegramBot`), 명령어 (`@BotCommand` / `@SubCommand`), 발송 (`TelegramSender`, `NotificationDispatcher`), 가계부 질문 (`LedgerQuestionDispatcher`, `LedgerHandler`, `LedgerAnswerHandler`) |
+| `bot` | 앱 | 텔레그램 수신 (`TelegramBot`), 명령어 (`@BotCommand` / `@SubCommand`), 발송 (`TelegramSender`, `NotificationDispatcher`), 가계부 질문 (`LedgerQuestionDispatcher`, `LedgerHandler`, `LedgerAnswerHandler`), 답 해석 (`LedgerInterpretJob`, `ClaudeAnswerInterpreter`) |
 | `crawler` | 앱 | `CrawlScheduler` |
 | `internal` | 앱 | `CrawlApiController` · `LedgerApiController` (REST), `CrawlTools` · `LedgerTools` (MCP 도구), `ApiKeyFilter` |
 | `external` | 앱 | `PageController` + Thymeleaf 템플릿, `ValueChart` (값 추이 SVG), `SecurityConfig` (폼 로그인), `HookController` · `HookKeyFilter` (결제 알림 수신) |
@@ -150,7 +151,19 @@ Content-Type: text/plain
 - 답: 질문 메시지에 답장하면 그 질문, 그냥 보낸 글은 가장 최근에 물어본 질문. "/" 로 시작하지 않는 글은 모두 답으로 본다.
   - 답하면 질문 메시지가 `✅ 가맹점 금액 → 답` 으로 바뀌고 버튼이 사라진다.
   - 버튼: 같은 가맹점에 했던 최근 답 3개 · 건너뛰기 · 이 가게는 안 묻기.
-- 지금은 답 원문(`answer_text`)만 저장한다. 품목 · 분류로 바꾸는 건 5단계(LLM)에서 쌓인 답까지 처리한다.
+- 답 원문(`answer_text`)을 저장하고, 품목으로 바꾸는 건 아래 답 해석이 한다.
+
+### 답 해석 (5단계)
+
+- bot 이 10초마다 해석 안 한 답을 Claude(`ClaudeAnswerInterpreter`, 구조화된 출력)로 품목(`ledger_items`: 이름 · 수량 · 금액 · 분류 · 메모)으로 바꾼다.
+  - 분류는 `LedgerCategory` 안에서만 고른다: 식비 · 카페/간식 · 장보기 · 교통 · 쇼핑 · 구독 · 주거/통신 · 의료 · 문화/여가 · 기타.
+  - 결제의 대표 분류(`ledger_transactions.category`)는 금액이 가장 큰 품목의 분류 (금액을 모르면 첫 품목).
+  - 끝나면 질문 메시지를 `✅ 쿠팡이츠 21,000원 / → 치킨 18,000원 (식비) / → 콜라 ×2 (카페/간식) · 동료 것` 으로 바꾼다.
+  - 요청 한도 · 서버 · 연결 오류는 다음 주기에 다시, 3번 실패하거나 다시 해도 같은 오류(400 등 · 거절)면 포기한다. 답 원문은 남는다.
+- 답을 기다리는 질문이 없을 때 보낸 글은 수동 입력으로 본다 ("점심 김치찌개 9000원"). Claude 가 지출로 읽으면 수동 결제(`source = MANUAL`)와 품목을 만들고, 아니면 안내만 한다.
+- `TOY_ANTHROPIC_API_KEY` (bot 만) 가 비어 있으면 해석하지 않는다. 답은 쌓이고, 키를 넣고 bot 을 다시 띄우면 쌓인 답부터 처리한다.
+  - 모델 · effort 는 `TOY_LEDGER_LLM_MODEL` (기본 `claude-opus-5-5`) · `TOY_LEDGER_LLM_EFFORT` (기본 `low`).
+- 사진 답(영수증 · 주문 화면)은 아직 없다.
 - `TOY_HOOK_API_KEY` 는 `TOY_INTERNAL_API_KEY` 와 다른 값으로 둔다 (폰에 두는 키라서). 비어 있으면 모든 요청을 거부한다.
 - 로그인 체인과 따로 돈다: 세션 · CSRF 없음, 키만 본다.
 

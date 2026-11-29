@@ -44,6 +44,29 @@ class LedgerQuestion(
     var answeredAt: ZonedDateTime? = null
         protected set
 
+    /** 답을 품목으로 바꾼 시각. ANSWERED 인데 null 이면 bot 이 해석할 차례 */
+    var interpretedAt: ZonedDateTime? = null
+        protected set
+
+    @Column(nullable = false)
+    var interpretAttempts: Int = 0
+        protected set
+
+    @Column(length = 1000)
+    var interpretError: String? = null
+        protected set
+
+    fun markInterpreted(at: ZonedDateTime) {
+        interpretedAt = at
+        interpretError = null
+    }
+
+    /** 해석 실패. giveUp 이면 다시 시도하지 않는다 */
+    fun interpretFailed(error: String, giveUp: Boolean) {
+        interpretAttempts = if (giveUp) MAX_INTERPRET_ATTEMPTS else interpretAttempts + 1
+        interpretError = error.ellipsis(1000)
+    }
+
     /** 아직 답할 수 있는 질문 (보내기 전이거나 보낸 뒤 답이 없음) */
     val open: Boolean get() = status == LedgerQuestionStatus.WAITING || status == LedgerQuestionStatus.ASKED
 
@@ -62,6 +85,9 @@ class LedgerQuestion(
         status = LedgerQuestionStatus.ANSWERED
         answerText = text.ellipsis(ANSWER_LENGTH)
         answeredAt = at
+        interpretedAt = null
+        interpretAttempts = 0
+        interpretError = null
     }
 
     fun skip() {
@@ -74,6 +100,9 @@ class LedgerQuestion(
 
     companion object {
         const val ANSWER_LENGTH = 1000
+
+        /** 해석을 이만큼 실패하면 더 시도하지 않는다 (답 원문은 남는다) */
+        const val MAX_INTERPRET_ATTEMPTS = 3
     }
 }
 

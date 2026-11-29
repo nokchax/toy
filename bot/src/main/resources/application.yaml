@@ -17,3 +17,9 @@ toy:
   notification:
     # 텔레그램 발송은 bot 앱만 한다. 다른 앱(crawler, internal)이 쌓은 알림은 이 주기로 훑어서 보낸다
     sweep-interval: 5s
+  ledger:
+    # 가계부 답 · 수동 입력을 품목으로 바꾸는 LLM. 키가 비어 있으면 답은 원문으로만 남는다
+    llm:
+      api-key: ${TOY_ANTHROPIC_API_KEY:}
+      model: ${TOY_LEDGER_LLM_MODEL:claude-opus-5-5}
+      effort: ${TOY_LEDGER_LLM_EFFORT:low}
