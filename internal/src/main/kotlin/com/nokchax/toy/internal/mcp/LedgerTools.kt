@@ -6,6 +6,9 @@ import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
 import com.nokchax.toy.common.ledger.LedgerIngestService
 import com.nokchax.toy.common.ledger.LedgerQueryService
 import com.nokchax.toy.common.ledger.LedgerQuestionService
+import com.nokchax.toy.common.ledger.LedgerSummaryService
+import com.nokchax.toy.common.ledger.MonthReport
+import com.nokchax.toy.common.ledger.Overview
 import com.nokchax.toy.common.ledger.QuestionView
 import com.nokchax.toy.common.ledger.RawMessageView
 import com.nokchax.toy.common.ledger.ReprocessResult
@@ -14,6 +17,7 @@ import org.springframework.ai.mcp.annotation.McpTool
 import org.springframework.ai.mcp.annotation.McpToolParam
 import org.springframework.stereotype.Component
 import java.time.Clock
+import java.time.YearMonth
 import java.time.ZonedDateTime
 
 /** 가계부 MCP 도구: 받은 알림 원문 · 결제 조회, 파서를 고친 뒤 다시 처리 */
@@ -22,6 +26,7 @@ class LedgerTools(
     private val queryService: LedgerQueryService,
     private val ingestService: LedgerIngestService,
     private val questionService: LedgerQuestionService,
+    private val summaryService: LedgerSummaryService,
     private val clock: Clock,
     toyProperties: ToyProperties,
 ) {
@@ -47,6 +52,17 @@ class LedgerTools(
     fun questions(
         @McpToolParam(description = "WAITING(보내기 전) / ASKED(답 기다림) / ANSWERED / SKIPPED / CANCELED. 없으면 전체", required = false) status: LedgerQuestionStatus?,
     ): List<QuestionView> = questionService.questions(chatId, status)
+
+    @McpTool(
+        name = "ledger_summary",
+        description = "소비 요약 (원화, 취소 제외): 오늘 · 이번 주(월요일부터) · 이번 달 합계, 지난달 같은 기간 합계, 이번 달 대분류별 금액 · 비율과 소분류",
+    )
+    fun summary(): Overview = summaryService.overview(chatId)
+
+    @McpTool(name = "ledger_month_report", description = "한 달 결산: 합계 · 건수 · 하루 평균, 지난달 합계, 분류별 금액 · 비율, 많이 쓴 가맹점 5곳")
+    fun monthReport(
+        @McpToolParam(description = "yyyy-MM (예: 2026-11). 없으면 이번 달", required = false) month: String?,
+    ): MonthReport = summaryService.monthReport(chatId, month?.let { YearMonth.parse(it) } ?: YearMonth.now(clock))
 
     @McpTool(name = "reprocess_ledger", description = "결제로 만들지 못한 원문(PENDING · FAILED · IGNORED)을 지금 파서로 다시 처리한다. 파서를 고쳐 배포한 뒤 부른다")
     fun reprocess(): ReprocessResult = ingestService.reprocess(chatId)

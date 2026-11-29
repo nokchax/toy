@@ -70,7 +70,9 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 /cr values <id>                                 최근 값 10개 · 최저 · 최고
 /cr on|off|run|history|del <id>
 
-/lg                                             답을 기다리는 결제 (가계부 질문)
+/lg                                             오늘 · 이번 주 · 이번 달 합계, 답을 기다리는 결제 (가계부 질문)
+/lg sum                                         요약: 오늘 · 이번 주 · 이번 달, 지난달 같은 기간 대비, 이번 달 분류별 비중
+/lg month [last|2026-11|11]                     한 달 결산: 합계 · 하루 평균 · 지난달 대비 · 분류별 · 많이 쓴 곳 (매달 1일 9시에 지난달 것을 보낸다)
 /lg list [일수]                                  이번 달 결제 · 합계 · 분류별 소계 · 품목 (일수를 주면 최근 며칠)
 /lg cat                                         분류 목록 (대분류 > 소분류)
 /lg cat add <대분류> [소분류] · del <대분류> [소분류]  분류 추가 · 삭제 (지운 분류의 품목은 옮긴다)
@@ -106,10 +108,12 @@ DELETE /api/crawls/{id}
 GET    /api/ledger/raw-messages?status=FAILED  받은 알림 원문 최근 100개 (status 없으면 전체)
 GET    /api/ledger/transactions?days=30        결제 · 질문 상태 · 답 (최대 500개)
 GET    /api/ledger/questions?status=ANSWERED   질문과 답 최근 100개
+GET    /api/ledger/summary                     오늘 · 이번 주 · 이번 달 합계, 지난달 같은 기간, 분류별
+GET    /api/ledger/month?month=2026-11         한 달 결산 (없으면 이번 달)
 POST   /api/ledger/reprocess                   PARSED 가 아닌 원문을 지금 파서로 다시 처리
 ```
 
-MCP 도구 (Streamable HTTP, `POST /mcp`): `list_crawls` · `get_crawl` · `crawl_history` · `preview_crawl` · `register_crawl` · `run_crawl` · `set_crawl_active` · `change_crawl_cron` · `change_crawl_fetch_method` · `set_crawl_track_value` · `crawl_values` · `add_crawl_filter` · `remove_crawl_filter` · 가계부 `ledger_raw_messages` · `ledger_transactions` · `ledger_questions` · `reprocess_ledger`
+MCP 도구 (Streamable HTTP, `POST /mcp`): `list_crawls` · `get_crawl` · `crawl_history` · `preview_crawl` · `register_crawl` · `run_crawl` · `set_crawl_active` · `change_crawl_cron` · `change_crawl_fetch_method` · `set_crawl_track_value` · `crawl_values` · `add_crawl_filter` · `remove_crawl_filter` · 가계부 `ledger_raw_messages` · `ledger_transactions` · `ledger_questions` · `ledger_summary` · `ledger_month_report` · `reprocess_ledger`
 
 ```sh
 # Claude Code 에 등록 (로컬 실행 기준)
