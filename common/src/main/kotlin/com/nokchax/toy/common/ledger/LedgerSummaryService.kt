@@ -72,6 +72,17 @@ class LedgerSummaryService(
         )
     }
 
+    /** last 까지 최근 count 달의 합계 (오래된 달부터). 결제가 없는 달은 0 */
+    @Transactional(readOnly = true)
+    fun monthlyTotals(chatId: Long, last: YearMonth, count: Int): List<MonthTotal> {
+        val first = last.minusMonths(count - 1L)
+        val from = first.atDay(1).atStartOfDay(clock.zone)
+        val to = last.plusMonths(1).atDay(1).atStartOfDay(clock.zone)
+        val byMonth = live(transactionRepository.findAllByChatIdAndPaidAtGreaterThanEqualAndPaidAtLessThan(chatId, from, to))
+            .groupBy { YearMonth.from(it.paidAt.withZoneSameInstant(clock.zone)) }
+        return (0 until count).map { first.plusMonths(it.toLong()) }.map { MonthTotal(it, Total.of(byMonth[it].orEmpty())) }
+    }
+
     /** 그 달에 결제가 있는 채팅 (월 결산 대상) */
     @Transactional(readOnly = true)
     fun chatsWithPayments(month: YearMonth): List<Long> {
@@ -149,6 +160,11 @@ data class MerchantTotal(
     val merchant: String,
     val amount: BigDecimal,
     val count: Int,
+)
+
+data class MonthTotal(
+    val month: YearMonth,
+    val total: Total,
 )
 
 data class Overview(
