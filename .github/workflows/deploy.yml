@@ -78,6 +78,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: Check env file
         run: test -f "$APP_HOME/.env" || { echo "$APP_HOME/.env 가 없음"; exit 1; }
+      # 주문내역 브라우저의 로그인 프로필 폴더 (쇼핑 계정 쿠키). 컨테이너 사용자(seluser)만 읽고 쓰게 700 으로 둔다
+      - name: Prepare order browser profile
+        run: |
+          mkdir -p "$APP_HOME/order-browser-profile"
+          # 서비스 설정(이미지 · 볼륨)을 그대로 써서 한 번 띄워 권한만 바꾼다. 포트는 열지 않는다
+          docker compose -p "$APP" --env-file "$APP_HOME/.env" run --rm --no-deps --user root --entrypoint sh order-browser \
+            -c 'chown seluser:seluser /home/seluser/order-profile && chmod 700 /home/seluser/order-profile'
       - name: Build and restart
         run: |
           # --env-file: compose 파일 안의 ${...} (TOY_INTERNAL_BIND_IP 등) 도 NAS 의 .env 에서 읽는다
