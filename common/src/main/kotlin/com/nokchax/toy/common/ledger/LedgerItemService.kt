@@ -96,6 +96,14 @@ class LedgerItemService(
     @Transactional(readOnly = true)
     fun paymentItems(chatId: Long, transactionId: Long): PaymentItems = view(transaction(chatId, transactionId))
 
+    /** 자연어로 고친 품목으로 바꾼다 (bot 이 Claude 로 고친 목록을 만든다) */
+    @Transactional
+    fun revise(chatId: Long, transactionId: Long, items: List<NewItem>): PaymentItems {
+        val transaction = transaction(chatId, transactionId)
+        replaceItems(transaction, items, LedgerItemSource.ANSWER)
+        return view(transaction)
+    }
+
     /** 결제의 분류를 사람이 고른 것으로 바꾼다. 품목이 여러 개면 모두 같은 분류로 */
     @Transactional
     fun recategorize(chatId: Long, transactionId: Long, category: Category): PaymentItems {

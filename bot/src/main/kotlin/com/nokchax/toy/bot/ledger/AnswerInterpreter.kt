@@ -1,6 +1,7 @@
 package com.nokchax.toy.bot.ledger
 
 import com.nokchax.toy.common.domain.ledger.Category
+import com.nokchax.toy.common.ledger.ItemView
 import com.nokchax.toy.common.ledger.NewItem
 import com.nokchax.toy.common.ledger.PaymentInfo
 import java.math.BigDecimal
@@ -20,6 +21,9 @@ interface AnswerInterpreter {
 
     /** 결제에 대해 받은 사진 (영수증 · 주문 화면, JPEG) → 품목. caption 은 사진에 붙인 글 */
     fun interpretImage(payment: PaymentInfo, jpeg: ByteArray, caption: String?, categories: List<Category>): List<NewItem>
+
+    /** 이미 있는 품목을 사람의 말("마른오징어는 간식이야", "콜라는 빼줘")대로 고친 전체 목록 */
+    fun revise(payment: PaymentInfo, current: List<ItemView>, request: String, categories: List<Category>): List<NewItem>
 
     /** 질문 없이 보낸 사진 → 영수증 · 주문 화면이면 가맹점 · 금액 · 품목, 아니면 null */
     fun interpretManualImage(jpeg: ByteArray, caption: String?, categories: List<Category>): ManualExpense?

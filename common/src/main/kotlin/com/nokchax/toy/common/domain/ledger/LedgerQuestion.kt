@@ -70,6 +70,11 @@ class LedgerQuestion(
     /** 아직 답할 수 있는 질문 (보내기 전이거나 보낸 뒤 답이 없음) */
     val open: Boolean get() = status == LedgerQuestionStatus.WAITING || status == LedgerQuestionStatus.ASKED
 
+    /** 묻지 않고 채운 결제(주문내역)를 알린 메시지. 그 메시지에 답장하면 품목을 고친다 */
+    fun attachMessage(messageId: Int) {
+        telegramMessageId = messageId
+    }
+
     fun markAsked(messageId: Int, at: ZonedDateTime) {
         status = LedgerQuestionStatus.ASKED
         telegramMessageId = messageId

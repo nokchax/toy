@@ -1,6 +1,7 @@
 package com.nokchax.toy.bot.ledger
 
 import com.nokchax.toy.common.domain.ledger.Category
+import com.nokchax.toy.common.ledger.ItemView
 import com.nokchax.toy.common.ledger.PaymentInfo
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -35,6 +36,14 @@ class ClaudeAnswerInterpreterTest {
         assertThat(body.indexOf("/9j/4A==")).isLessThan(body.indexOf("<categories>"))
 
         assertThat(interpreter.manualImageParams(jpeg, null, categories).toString()).contains("image/jpeg", "<caption></caption>", "expense")
+    }
+
+    @Test
+    fun `품목 고치기 요청에 지금 품목 · 고칠 말 · 분류 목록이 들어간다`() {
+        val current = listOf(ItemView("마른오징어", 1, BigDecimal("81580"), Category("식비", "식재료"), null))
+        val body = interpreter.reviseParams(payment, current, "마른오징어는 간식이야", categories).toString()
+
+        assertThat(body).contains("- 마른오징어 ×1 | 81580원 | 식비 > 식재료 | ", "<request>\n마른오징어는 간식이야\n</request>", "- 식비 > 배달", "쿠팡이츠")
     }
 
     @Test

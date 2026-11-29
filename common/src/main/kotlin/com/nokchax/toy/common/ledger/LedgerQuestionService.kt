@@ -83,6 +83,17 @@ class LedgerQuestionService(
         return view(question)
     }
 
+    /** 답장한 메시지가 이미 답한 질문(품목이 있는 결제)이면 그 질문. 품목 고치기에 쓴다 */
+    @Transactional(readOnly = true)
+    fun answeredByMessage(chatId: Long, messageId: Int): QuestionView? = questionRepository.findByChatIdAndTelegramMessageId(chatId, messageId)
+        ?.takeIf { it.status == LedgerQuestionStatus.ANSWERED }
+        ?.let { view(it) }
+
+    @Transactional
+    fun attachMessage(questionId: Long, messageId: Int) {
+        questionRepository.findById(questionId).orElseThrow().attachMessage(messageId)
+    }
+
     private fun findTarget(chatId: Long, replyToMessageId: Int?): LedgerQuestion? {
         val question = replyToMessageId?.let { questionRepository.findByChatIdAndTelegramMessageId(chatId, it) }
             ?: questionRepository.findFirstByChatIdAndStatusOrderByAskedAtDesc(chatId, LedgerQuestionStatus.ASKED)
