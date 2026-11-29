@@ -1,21 +1,34 @@
 package com.nokchax.toy.external
 
+import com.nokchax.toy.common.domain.crawl.Crawl
+import com.nokchax.toy.common.domain.crawl.CrawlRepository
+import com.nokchax.toy.common.domain.crawl.CrawlValue
+import com.nokchax.toy.common.domain.crawl.CrawlValueRepository
+import com.nokchax.toy.common.domain.crawl.Page
+import com.nokchax.toy.common.domain.crawl.PageRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.test.context.ActiveProfiles
+import java.math.BigDecimal
 import java.net.CookieManager
 import java.net.URI
 import java.net.URLEncoder
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.time.ZonedDateTime
 
 /** 실제 서버를 띄워 로그인 요구 → 폼 로그인 → 목록 페이지 흐름을 확인한다. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
-class ExternalApplicationTest {
+class ExternalApplicationTest(
+    @Autowired private val pageRepository: PageRepository,
+    @Autowired private val crawlRepository: CrawlRepository,
+    @Autowired private val valueRepository: CrawlValueRepository,
+) {
 
     @LocalServerPort
     private var port: Int = 0
@@ -70,5 +83,29 @@ class ExternalApplicationTest {
 
         assertThat(page.statusCode()).isEqualTo(200)
         assertThat(page.body()).contains("등록된 크롤이 없습니다")
+    }
+
+    @Test
+    fun `크롤 상세에서 값 추이 그래프를 본다`() {
+        val page = pageRepository.save(Page("https://shop.example.com/gpu"))
+        val crawl = crawlRepository.save(Crawl(page, 100L, "gpu", "div.price", cron = "0 0 10 * * *"))
+        val now = ZonedDateTime.now()
+        valueRepository.save(CrawlValue(crawl.id, now.minusDays(3), BigDecimal("2249000"), "2,249,000원"))
+        valueRepository.save(CrawlValue(crawl.id, now.minusDays(2), null, "품절"))
+        valueRepository.save(CrawlValue(crawl.id, now.minusDays(1), BigDecimal("2190000"), "2,190,000원"))
+        val client = client()
+        login(client, "secret")
+
+        val response = get(client, "/crawls/${crawl.id}?range=7d")
+
+        assertThat(response.statusCode()).isEqualTo(200)
+        val body = response.body()
+        assertThat(body).contains("<svg class=\"chart\"", "현재 <strong>2,190,000</strong>", "최저 <span>2,190,000</span>", "최고 <span>2,249,000</span>", "품절")
+        // 품절에서 선이 끊겨 두 조각으로 그린다
+        assertThat(Regex("""<path class="line"""").findAll(body).count()).isEqualTo(2)
+
+        valueRepository.deleteAll()
+        crawlRepository.delete(crawl)
+        pageRepository.delete(page)
     }
 }

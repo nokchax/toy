@@ -108,6 +108,35 @@ class CrawlHandler(
         return TextResponse("🔄 가져오는 방법: ${crawl.fetchMethod.description}\n지금 보이는 항목을 기준값으로 다시 잡았다옹\n\n${CrawlFormats.detail(crawl)}", detailButtons(crawl))
     }
 
+    @SubCommand("track", usage = "/crawl track <id> <on|off>", description = "값 추이 저장 켜기/끄기")
+    fun track(request: BotRequest): TextResponse {
+        val usage = "/crawl track <id> <on|off>\n켜면 실행할 때마다 필터를 통과한 첫 항목의 숫자(가격 등)를 저장한다옹"
+        val id = request.id(usage)
+        val track = when (request.arg(1, usage).lowercase()) {
+            "on" -> true
+            "off" -> false
+            else -> botError(usage)
+        }
+
+        val result = crawlService.changeTrackValue(request.chatId, id, track)
+        val message = if (track) {
+            "📈 값 추이 저장을 켰다옹\n${CrawlFormats.trackStarted(result.value!!)}"
+        } else {
+            "값 추이 저장을 껐다옹. 쌓인 값은 남겨 둔다옹"
+        }
+        return TextResponse("$message\n\n${CrawlFormats.detail(result.crawl)}", detailButtons(result.crawl))
+    }
+
+    @SubCommand("values", aliases = ["value", "v"], usage = "/crawl values <id>", description = "최근 값 추이")
+    fun values(request: BotRequest): TextResponse {
+        val id = request.id("/crawl values <id>")
+        val crawl = crawlService.get(request.chatId, id)
+        return TextResponse(
+            CrawlFormats.values(crawl, crawlService.values(request.chatId, id)),
+            buttons(listOf(Button("◀️ 상세", "/cr show $id"))),
+        )
+    }
+
     @SubCommand(
         "filter",
         aliases = ["f"],
@@ -177,7 +206,10 @@ class CrawlHandler(
             Button("🧾 기록", "/cr history ${crawl.id}"),
             Button("🗑 삭제", "/cr del ${crawl.id}"),
         ),
-        listOf(Button("📋 목록", "/cr list")),
+        listOfNotNull(
+            if (crawl.trackValue) Button("📈 값 추이", "/cr values ${crawl.id}") else null,
+            Button("📋 목록", "/cr list"),
+        ),
     )
 
     private fun BotRequest.id(usage: String): Long = longArg(0, usage)
@@ -201,12 +233,14 @@ class CrawlHandler(
             주기      /cr cron <id> 30m
             모드      /cr mode <id> new|changed|always
             가져오기  /cr fetch <id> http|browser
+            값 추이   /cr track <id> on|off · /cr values <id>
             켜기/끄기 /cr on|off <id>
             실행      /cr run <id>
             기록      /cr history <id>
             삭제      /cr del <id>
 
             가져오기는 기본 http. JS 로 내용을 그리는 페이지만 browser 로 한다옹.
+            값 추이를 켜면 실행할 때마다 첫 항목의 숫자(가격 등)를 저장한다옹. 그래프는 웹 페이지에서.
             selector 에 공백이 있으면 따옴표로 감싸도 되고 그냥 이어 적어도 된다옹.
             예) $ADD_HINT
         """.trimIndent()
