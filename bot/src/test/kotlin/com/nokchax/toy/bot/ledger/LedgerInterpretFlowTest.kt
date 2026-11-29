@@ -1,0 +1,156 @@
+package com.nokchax.toy.bot.ledger
+
+import com.nokchax.toy.bot.command.BotRequest
+import com.nokchax.toy.bot.command.CommandDispatcher
+import com.nokchax.toy.bot.command.TextResponse
+import com.nokchax.toy.bot.telegram.TelegramSender
+import com.nokchax.toy.common.domain.ledger.LedgerCategory
+import com.nokchax.toy.common.domain.ledger.LedgerItemRepository
+import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
+import com.nokchax.toy.common.domain.ledger.LedgerQuestionRepository
+import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
+import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
+import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
+import com.nokchax.toy.common.ledger.LedgerIngestService
+import com.nokchax.toy.common.ledger.NewItem
+import com.nokchax.toy.common.ledger.PaymentInfo
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.mockito.ArgumentMatchers.anyBoolean
+import org.mockito.ArgumentMatchers.anyInt
+import org.mockito.ArgumentMatchers.anyList
+import org.mockito.ArgumentMatchers.anyLong
+import org.mockito.ArgumentMatchers.anyString
+import org.mockito.Mockito.doAnswer
+import org.mockito.Mockito.reset
+import org.mockito.Mockito.`when`
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.test.context.ActiveProfiles
+import org.springframework.test.context.bean.override.mockito.MockitoBean
+import java.math.BigDecimal
+
+/** 답 → (LLM) 품목 · 대표 분류 → 질문 메시지 갱신, 실패 재시도, 수동 입력. LLM 은 가짜 */
+@SpringBootTest
+@ActiveProfiles("test")
+class LedgerInterpretFlowTest(
+    @Autowired private val ingestService: LedgerIngestService,
+    @Autowired private val questionDispatcher: LedgerQuestionDispatcher,
+    @Autowired private val answerHandler: LedgerAnswerHandler,
+    @Autowired private val interpretJob: LedgerInterpretJob,
+    @Autowired private val commandDispatcher: CommandDispatcher,
+    @Autowired private val questionRepository: LedgerQuestionRepository,
+    @Autowired private val transactionRepository: LedgerTransactionRepository,
+    @Autowired private val merchantRepository: LedgerMerchantRepository,
+    @Autowired private val rawMessageRepository: LedgerRawMessageRepository,
+    @Autowired private val itemRepository: LedgerItemRepository,
+) {
+    @MockitoBean
+    private lateinit var sender: TelegramSender
+
+    @MockitoBean
+    private lateinit var interpreter: AnswerInterpreter
+
+    private val chatId = 100L
+    private var nextMessageId = 900
+    private val edits = mutableListOf<String>()
+
+    private val chicken = NewItem("치킨", 1, BigDecimal("18000"), LedgerCategory.FOOD, null)
+    private val coke = NewItem("콜라", 2, BigDecimal("3000"), LedgerCategory.CAFE, "동료 것")
+
+    @BeforeEach
+    fun setUp() {
+        itemRepository.deleteAll()
+        questionRepository.deleteAll()
+        transactionRepository.deleteAll()
+        merchantRepository.deleteAll()
+        rawMessageRepository.deleteAll()
+        reset(sender, interpreter)
+        edits.clear()
+        `when`(sender.enabled).thenReturn(true)
+        `when`(interpreter.enabled).thenReturn(true)
+        doAnswer { nextMessageId++ }.`when`(sender).send(anyLong(), anyString(), anyList(), anyBoolean())
+        doAnswer { edits.add(it.getArgument(2)) }.`when`(sender).edit(anyLong(), anyInt(), anyString(), anyList())
+    }
+
+    /** 결제 → 질문 발송 → 답 */
+    private fun answered(answer: String) {
+        ingestService.ingestNotification(chatId, "card", "하나0*3*체크승인 김*현 21,000원11/29 17:13 쿠팡이츠")
+        questionDispatcher.sendDue()
+        answerHandler.handle(chatId, null, answer)
+    }
+
+    private fun command(text: String) = commandDispatcher.dispatch(BotRequest.parse(text, chatId)!!) as TextResponse
+
+    @Test
+    fun `답을 품목으로 바꾸고, 금액이 가장 큰 품목의 분류를 대표 분류로 하고, 질문 메시지를 바꾼다`() {
+        `when`(interpreter.interpret(org.mockito.ArgumentMatchers.any(PaymentInfo::class.java) ?: payment(), anyString())).thenReturn(listOf(coke, chicken))
+        answered("치킨이랑 콜라 두 개, 콜라는 동료꺼")
+
+        assertThat(interpretJob.interpretPending()).isEqualTo(1)
+
+        val transaction = transactionRepository.findAll().single()
+        assertThat(transaction.category).isEqualTo(LedgerCategory.FOOD)
+        assertThat(itemRepository.findAll().map { it.name }).containsExactly("콜라", "치킨")
+        assertThat(questionRepository.findAll().single().interpretedAt).isNotNull()
+        assertThat(edits.last()).contains("✅ 쿠팡이츠 21,000원", "→ 치킨 18,000원 (식비)", "→ 콜라 ×2 3,000원 (카페/간식) · 동료 것")
+
+        // 이미 바꾼 답은 다시 하지 않는다
+        assertThat(interpretJob.interpretPending()).isZero()
+        assertThat(command("/lg list 30").text).contains("쿠팡이츠 21,000원 → 콜라, 치킨 (식비)")
+    }
+
+    @Test
+    fun `잠깐 실패하면 다음에 다시, 다시 해도 안 되는 실패는 포기하고 답 원문은 남긴다`() {
+        `when`(interpreter.interpret(org.mockito.ArgumentMatchers.any(PaymentInfo::class.java) ?: payment(), anyString()))
+            .thenThrow(InterpretException("요청 한도 초과", retryable = true))
+            .thenThrow(InterpretException("요청 오류 (400)", retryable = false))
+        answered("치킨")
+
+        assertThat(interpretJob.interpretPending()).isZero()
+        assertThat(questionRepository.findAll().single().interpretAttempts).isEqualTo(1)
+
+        assertThat(interpretJob.interpretPending()).isZero()
+        val question = questionRepository.findAll().single()
+        assertThat(question.interpretError).contains("400")
+        assertThat(question.answerText).isEqualTo("치킨")
+
+        // 포기한 답은 더 시도하지 않는다
+        assertThat(interpretJob.interpretPending()).isZero()
+        assertThat(itemRepository.count()).isZero()
+    }
+
+    @Test
+    fun `키가 없으면 해석하지 않고 답만 남긴다`() {
+        `when`(interpreter.enabled).thenReturn(false)
+        answered("치킨")
+
+        assertThat(interpretJob.interpretPending()).isZero()
+        assertThat(questionRepository.findAll().single().answerText).isEqualTo("치킨")
+    }
+
+    @Test
+    fun `질문이 없을 때 보낸 지출은 수동 결제로 기록한다`() {
+        `when`(interpreter.interpretManual("점심 김치찌개 9000원"))
+            .thenReturn(ManualExpense("김치찌개집", BigDecimal("9000"), listOf(NewItem("김치찌개", 1, BigDecimal("9000"), LedgerCategory.FOOD, null))))
+
+        val outcome = answerHandler.handle(chatId, null, "점심 김치찌개 9000원")
+
+        assertThat(outcome.reply).contains("직접 기록했다옹", "김치찌개집 9,000원", "→ 김치찌개 9,000원 (식비)")
+        val transaction = transactionRepository.findAll().single()
+        assertThat(transaction.source).isEqualTo(LedgerTransactionSource.MANUAL)
+        assertThat(transaction.category).isEqualTo(LedgerCategory.FOOD)
+        assertThat(questionRepository.count()).isZero()
+    }
+
+    @Test
+    fun `지출이 아닌 글은 안내만 한다`() {
+        `when`(interpreter.interpretManual("안녕")).thenReturn(null)
+
+        assertThat(answerHandler.handle(chatId, null, "안녕").reply).contains("답을 기다리는 결제가 없다옹")
+        assertThat(transactionRepository.count()).isZero()
+    }
+
+    private fun payment() = PaymentInfo("", BigDecimal.ZERO, "KRW", java.time.ZonedDateTime.now(), null)
+}

@@ -1,11 +1,14 @@
 package com.nokchax.toy.common.ledger
 
+import com.nokchax.toy.common.domain.ledger.LedgerCategory
+import com.nokchax.toy.common.domain.ledger.LedgerItemRepository
 import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
 import com.nokchax.toy.common.domain.ledger.LedgerParseStatus
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
 import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
+import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
 import org.springframework.stereotype.Service
 import java.math.BigDecimal
 import java.time.ZonedDateTime
@@ -17,6 +20,7 @@ class LedgerQueryService(
     private val merchantRepository: LedgerMerchantRepository,
     private val transactionRepository: LedgerTransactionRepository,
     private val questionRepository: LedgerQuestionRepository,
+    private val itemRepository: LedgerItemRepository,
 ) {
 
     /** 최근 원문 100개. status 를 주면 그 상태만 */
@@ -34,6 +38,7 @@ class LedgerQueryService(
         val transactions = transactionRepository.findTop500ByChatIdAndPaidAtGreaterThanEqualOrderByPaidAtDesc(chatId, since)
         val merchants = merchantRepository.findAllById(transactions.mapNotNull { it.merchantId }.toSet()).associateBy { it.id }
         val questions = questionRepository.findAllByTransactionIdIn(transactions.map { it.id }).associateBy { it.transactionId }
+        val items = itemRepository.findAllByTransactionIdInOrderById(transactions.map { it.id }).groupBy { it.transactionId }
         return transactions.map {
             TransactionView(
                 id = it.id,
@@ -47,6 +52,9 @@ class LedgerQueryService(
                 rawMessageId = it.rawMessageId,
                 questionStatus = questions[it.id]?.status,
                 answer = questions[it.id]?.answerText,
+                source = it.source,
+                category = it.category,
+                items = items[it.id].orEmpty().map { item -> ItemView.of(item) },
             )
         }
     }
@@ -76,4 +84,10 @@ data class TransactionView(
     val questionStatus: LedgerQuestionStatus?,
     /** 질문에 한 답 원문 */
     val answer: String?,
+    /** NOTIFICATION 알림 · MANUAL 수동 입력 */
+    val source: LedgerTransactionSource,
+    /** 대표 분류 (품목이 없으면 null) */
+    val category: LedgerCategory?,
+    /** 답 · 수동 입력을 해석한 품목 */
+    val items: List<ItemView>,
 )

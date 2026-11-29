@@ -3,4 +3,6 @@ dependencies {
     implementation(project(":crawl-core"))
     implementation("org.telegram:telegrambots-longpolling:10.3.0")
     implementation("org.telegram:telegrambots-client:10.3.0")
+    // 가계부 답 해석 (LLM). LLM 호출은 bot 에서만 한다 (docs/ledger-plan.md)
+    implementation("com.anthropic:anthropic-java:3.3.0")
 }
