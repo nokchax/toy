@@ -14,7 +14,7 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 | `bot` | 텔레그램 메시지 수신 · 명령 처리 · 발송. **텔레그램으로 보내는 유일한 앱** | 없음 |
 | `crawler` | 주기 크롤 실행. 결과와 알림을 DB 에 저장 | 없음 |
 | `internal` | 크롤 REST API (`/api/crawls`) · MCP 서버 (`/mcp`). API 키 필요, 외부 비공개 | 8090 |
-| `external` | 크롤 목록 · 상세 웹 페이지 (로그인 필요), 결제 알림 수신 `/hook/notifications` (키 필요). 리버스 프록시로 외부 공개 | 8080 |
+| `external` | 크롤 목록 · 상세, 가계부(`/ledger`: 한 달 합계 · 월별 막대 · 분류별 · 결제 목록) 웹 페이지 (로그인 필요), 결제 알림 수신 `/hook/notifications` (키 필요). 리버스 프록시로 외부 공개 | 8080 |
 | `browser` | 계속 떠 있는 원격 브라우저 (`selenium/standalone-chromium`). 앱이 아니라 compose 서비스 | 4444 (127.0.0.1) |
 
 ## 흐름
@@ -49,7 +49,7 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 | `bot` | 앱 | 텔레그램 수신 (`TelegramBot`), 명령어 (`@BotCommand` / `@SubCommand`), 발송 (`TelegramSender`, `NotificationDispatcher`), 가계부 질문 (`LedgerQuestionDispatcher`, `LedgerHandler`, `LedgerAnswerHandler`), 답 해석 (`LedgerInterpretJob`, `ClaudeAnswerInterpreter`) |
 | `crawler` | 앱 | `CrawlScheduler` |
 | `internal` | 앱 | `CrawlApiController` · `LedgerApiController` (REST), `CrawlTools` · `LedgerTools` (MCP 도구), `ApiKeyFilter` |
-| `external` | 앱 | `PageController` + Thymeleaf 템플릿, `ValueChart` (값 추이 SVG), `SecurityConfig` (폼 로그인), `HookController` · `HookKeyFilter` (결제 알림 수신) |
+| `external` | 앱 | `PageController` · `LedgerPageController` + Thymeleaf 템플릿, `ValueChart` (값 추이 SVG) · `MonthlyChart` (월별 합계 SVG), `SecurityConfig` (폼 로그인), `HookController` · `HookKeyFilter` (결제 알림 수신) |
 
 크롤 엔진 · 서비스는 `crawl-core` 를 bot · crawler · internal 이 함께 쓴다 (봇의 `/cr test` · `/cr run` 은 봇이 직접 가져온다).
 
@@ -70,11 +70,14 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 /cr values <id>                                 최근 값 10개 · 최저 · 최고
 /cr on|off|run|history|del <id>
 
-/lg                                             답을 기다리는 결제 (가계부 질문)
+/lg                                             오늘 · 이번 주 · 이번 달 합계, 답을 기다리는 결제 (가계부 질문)
+/lg sum                                         요약: 오늘 · 이번 주 · 이번 달, 지난달 같은 기간 대비, 이번 달 분류별 비중
+/lg month [last|2026-11|11]                     한 달 결산: 합계 · 하루 평균 · 지난달 대비 · 분류별 · 많이 쓴 곳 (매달 1일 9시에 지난달 것을 보낸다)
 /lg list [일수]                                  이번 달 결제 · 합계 · 분류별 소계 · 품목 (일수를 주면 최근 며칠)
 /lg cat                                         분류 목록 (대분류 > 소분류)
 /lg cat add <대분류> [소분류] · del <대분류> [소분류]  분류 추가 · 삭제 (지운 분류의 품목은 옮긴다)
 질문 메시지에 답장 · 그냥 글 보내기                  그 결제에 답 기록 (답장 안 하면 가장 최근 질문)
+영수증 · 주문 화면 사진 보내기                      사진에서 품목을 읽어 그 결제에 기록 (질문이 없으면 수동 결제로)
 ```
 
 - 필터는 번호 순서대로 **모두** 통과해야 남는다 (AND). OR 은 `regex "a|b"`.
@@ -106,10 +109,12 @@ DELETE /api/crawls/{id}
 GET    /api/ledger/raw-messages?status=FAILED  받은 알림 원문 최근 100개 (status 없으면 전체)
 GET    /api/ledger/transactions?days=30        결제 · 질문 상태 · 답 (최대 500개)
 GET    /api/ledger/questions?status=ANSWERED   질문과 답 최근 100개
+GET    /api/ledger/summary                     오늘 · 이번 주 · 이번 달 합계, 지난달 같은 기간, 분류별
+GET    /api/ledger/month?month=2026-11         한 달 결산 (없으면 이번 달)
 POST   /api/ledger/reprocess                   PARSED 가 아닌 원문을 지금 파서로 다시 처리
 ```
 
-MCP 도구 (Streamable HTTP, `POST /mcp`): `list_crawls` · `get_crawl` · `crawl_history` · `preview_crawl` · `register_crawl` · `run_crawl` · `set_crawl_active` · `change_crawl_cron` · `change_crawl_fetch_method` · `set_crawl_track_value` · `crawl_values` · `add_crawl_filter` · `remove_crawl_filter` · 가계부 `ledger_raw_messages` · `ledger_transactions` · `ledger_questions` · `reprocess_ledger`
+MCP 도구 (Streamable HTTP, `POST /mcp`): `list_crawls` · `get_crawl` · `crawl_history` · `preview_crawl` · `register_crawl` · `run_crawl` · `set_crawl_active` · `change_crawl_cron` · `change_crawl_fetch_method` · `set_crawl_track_value` · `crawl_values` · `add_crawl_filter` · `remove_crawl_filter` · 가계부 `ledger_raw_messages` · `ledger_transactions` · `ledger_questions` · `ledger_summary` · `ledger_month_report` · `reprocess_ledger`
 
 ```sh
 # Claude Code 에 등록 (로컬 실행 기준)
@@ -169,6 +174,9 @@ Content-Type: text/plain
   - 요청 한도 · 서버 · 연결 오류는 다음 주기에 다시, 3번 실패하거나 다시 해도 같은 오류(400 등 · 거절)면 포기한다. 답 원문은 남는다.
   - 키 · 권한 · 크레딧 오류(401 · 403 · 크레딧 부족 400)는 답 탓이 아니라서 시도 횟수를 쓰지 않는다. 10분 쉬고 다시 해 보며, 텔레그램으로 한 번 알린다. 고치면 쌓인 답을 이어서 정리한다.
 - 답을 기다리는 질문이 없을 때 보낸 글은 수동 입력으로 본다 ("점심 김치찌개 9000원"). Claude 가 지출로 읽으면 수동 결제(`source = MANUAL`)와 품목을 만들고, 아니면 안내만 한다.
+- 사진 답 (영수증 · 주문 화면): 글 답과 같은 기준으로 질문을 고르고, 받자마자 사진을 Claude 로 읽어 답(`캡션 · 📷 치킨, 콜라`)과 품목을 함께 저장한다. 사진 글(캡션)은 누구 것인지 같은 단서로 쓴다.
+  - 질문이 없으면 영수증으로 읽어 수동 결제를 만든다. 읽지 못하면 질문은 그대로 두고 글로 답해 달라고 한다.
+  - 사진은 저장하지 않는다 (텔레그램에서 받아 요청에만 쓴다). 긴 변 1600px 이하 중 가장 큰 크기를 받는다.
 - `TOY_ANTHROPIC_API_KEY` (bot 만) 가 비어 있으면 해석하지 않는다. 답은 쌓이고, 키를 넣고 bot 을 다시 띄우면 쌓인 답부터 처리한다.
   - 모델 · effort 는 `TOY_LEDGER_LLM_MODEL` (기본 `claude-opus-5-5`) · `TOY_LEDGER_LLM_EFFORT` (기본 `low`).
 - 사진 답(영수증 · 주문 화면)은 아직 없다.

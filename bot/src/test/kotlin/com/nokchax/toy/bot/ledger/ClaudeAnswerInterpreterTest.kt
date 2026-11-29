@@ -27,6 +27,17 @@ class ClaudeAnswerInterpreterTest {
     }
 
     @Test
+    fun `사진 해석 요청에 사진(base64 JPEG)이 글보다 앞에, 결제 정보 · 사진 글 · 분류 목록이 들어간다`() {
+        val jpeg = byteArrayOf(-1, -40, -1, -32)
+        val body = interpreter.imageParams(payment, jpeg, "콜라는 동료꺼", categories).toString()
+
+        assertThat(body).contains("image/jpeg", "/9j/4A==", "쿠팡이츠", "<caption>\n콜라는 동료꺼\n</caption>", "- 식비 > 배달")
+        assertThat(body.indexOf("/9j/4A==")).isLessThan(body.indexOf("<categories>"))
+
+        assertThat(interpreter.manualImageParams(jpeg, null, categories).toString()).contains("image/jpeg", "<caption></caption>", "expense")
+    }
+
+    @Test
     fun `LLM 이 낸 분류 이름을 대분류 · 소분류로 나눈다`() {
         assertThat(ItemOutput("치킨", 1, 0, "식비 > 배달", "").toNewItem().category).isEqualTo(Category("식비", "배달"))
         assertThat(ItemOutput("버스", 1, 0, "교통", "").toNewItem().category).isEqualTo(Category("교통"))

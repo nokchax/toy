@@ -17,6 +17,12 @@ interface AnswerInterpreter {
 
     /** 질문 없이 보낸 글 → 지출이면 가맹점 · 금액 · 품목, 지출이 아니면 null */
     fun interpretManual(text: String, categories: List<Category>): ManualExpense?
+
+    /** 결제에 대해 받은 사진 (영수증 · 주문 화면, JPEG) → 품목. caption 은 사진에 붙인 글 */
+    fun interpretImage(payment: PaymentInfo, jpeg: ByteArray, caption: String?, categories: List<Category>): List<NewItem>
+
+    /** 질문 없이 보낸 사진 → 영수증 · 주문 화면이면 가맹점 · 금액 · 품목, 아니면 null */
+    fun interpretManualImage(jpeg: ByteArray, caption: String?, categories: List<Category>): ManualExpense?
 }
 
 data class ManualExpense(

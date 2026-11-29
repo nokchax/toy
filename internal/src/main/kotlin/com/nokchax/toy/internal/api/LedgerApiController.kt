@@ -6,6 +6,9 @@ import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
 import com.nokchax.toy.common.ledger.LedgerIngestService
 import com.nokchax.toy.common.ledger.LedgerQueryService
 import com.nokchax.toy.common.ledger.LedgerQuestionService
+import com.nokchax.toy.common.ledger.LedgerSummaryService
+import com.nokchax.toy.common.ledger.MonthReport
+import com.nokchax.toy.common.ledger.Overview
 import com.nokchax.toy.common.ledger.QuestionView
 import com.nokchax.toy.common.ledger.RawMessageView
 import com.nokchax.toy.common.ledger.ReprocessResult
@@ -16,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import java.time.Clock
+import java.time.YearMonth
 import java.time.ZonedDateTime
 
 /** 가계부 조회 · 다시 처리. 모두 toy.owner-chat-id 소유로 다룬다 */
@@ -25,6 +29,7 @@ class LedgerApiController(
     private val queryService: LedgerQueryService,
     private val ingestService: LedgerIngestService,
     private val questionService: LedgerQuestionService,
+    private val summaryService: LedgerSummaryService,
     private val clock: Clock,
     toyProperties: ToyProperties,
 ) {
@@ -41,6 +46,14 @@ class LedgerApiController(
     /** 최근 질문과 답 100개. status: WAITING | ASKED | ANSWERED | SKIPPED | CANCELED */
     @GetMapping("/questions")
     fun questions(@RequestParam(required = false) status: LedgerQuestionStatus?): List<QuestionView> = questionService.questions(chatId, status)
+
+    /** 오늘 · 이번 주 · 이번 달 합계, 지난달 같은 기간, 이번 달 분류별 */
+    @GetMapping("/summary")
+    fun summary(): Overview = summaryService.overview(chatId)
+
+    /** 한 달 결산. month: 2026-11 (없으면 이번 달) */
+    @GetMapping("/month")
+    fun month(@RequestParam(required = false) month: YearMonth?): MonthReport = summaryService.monthReport(chatId, month ?: YearMonth.now(clock))
 
     /** 결제로 만들지 못한 원문(PENDING · FAILED · IGNORED)을 다시 처리한다. 파서를 고쳐 배포한 뒤 부른다 */
     @PostMapping("/reprocess")
