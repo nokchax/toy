@@ -1,0 +1,63 @@
+package com.nokchax.toy.common.domain.ledger
+
+import com.nokchax.toy.common.domain.BaseEntity
+import jakarta.persistence.Column
+import jakarta.persistence.Entity
+import jakarta.persistence.EnumType
+import jakarta.persistence.Enumerated
+import jakarta.persistence.Table
+import java.time.ZonedDateTime
+
+/** 받은 결제 알림 원문. 파싱에 실패해도 남겨 두고, 파서를 고친 뒤 다시 돌린다 */
+@Entity
+@Table(name = "ledger_raw_messages")
+class LedgerRawMessage(
+    @Column(nullable = false)
+    val chatId: Long,
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 16)
+    val source: LedgerRawSource,
+
+    @Column(length = SENDER_LENGTH)
+    val sender: String?,
+
+    @Column(nullable = false, length = BODY_LENGTH)
+    val body: String,
+
+    @Column(nullable = false, length = 64)
+    val bodyHash: String,
+
+    @Column(nullable = false)
+    val receivedAt: ZonedDateTime,
+) : BaseEntity() {
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 16)
+    var parseStatus: LedgerParseStatus = LedgerParseStatus.PENDING
+        protected set
+
+    @Column(length = 1000)
+    var parseError: String? = null
+        protected set
+
+    companion object {
+        const val SENDER_LENGTH = 64
+        const val BODY_LENGTH = 4000
+    }
+}
+
+enum class LedgerRawSource {
+    /** 폰의 알림 (MacroDroid 가 external /hook/notifications 로 보낸다) */
+    NOTIFICATION,
+}
+
+enum class LedgerParseStatus {
+    /** 아직 파싱하지 않음 */
+    PENDING,
+    PARSED,
+
+    /** 결제 알림이 아님 (광고 등) */
+    IGNORED,
+    FAILED,
+}

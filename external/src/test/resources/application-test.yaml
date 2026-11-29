@@ -11,3 +11,6 @@ toy:
   external:
     username: owner
     password: secret
+  hook:
+    api-key: hook-key
+    max-requests-per-minute: 1000
