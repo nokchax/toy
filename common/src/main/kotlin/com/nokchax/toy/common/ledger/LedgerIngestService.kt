@@ -31,6 +31,7 @@ class LedgerIngestService(
     private val merchantRepository: LedgerMerchantRepository,
     private val transactionRepository: LedgerTransactionRepository,
     private val questionService: LedgerQuestionService,
+    private val fxService: LedgerFxService,
     transactionManager: PlatformTransactionManager,
     private val clock: Clock,
 ) {
@@ -72,14 +73,21 @@ class LedgerIngestService(
         )
     }
 
-    /** 원문 하나를 파싱해서 결제를 만든다. 예상 못 한 오류도 FAILED 로 남긴다 */
-    private fun process(rawId: Long): LedgerParseStatus = try {
-        transaction.execute { apply(rawMessageRepository.findById(rawId).orElseThrow()) }
-    } catch (e: Exception) {
-        log.error(e) { "ledger raw#$rawId 처리 실패" }
-        transaction.execute {
-            rawMessageRepository.findById(rawId).orElseThrow().apply { markFailed("${e.javaClass.simpleName}: ${e.message}") }.parseStatus
+    /**
+     * 원문 하나를 파싱해서 결제를 만든다. 예상 못 한 오류도 FAILED 로 남긴다.
+     * 외화 결제면 커밋한 뒤 바로 원화로 환산한다 (환율 조회는 트랜잭션 밖. 실패하면 bot 이 나중에 다시).
+     */
+    private fun process(rawId: Long): LedgerParseStatus {
+        val status = try {
+            transaction.execute { apply(rawMessageRepository.findById(rawId).orElseThrow()) }
+        } catch (e: Exception) {
+            log.error(e) { "ledger raw#$rawId 처리 실패" }
+            transaction.execute {
+                rawMessageRepository.findById(rawId).orElseThrow().apply { markFailed("${e.javaClass.simpleName}: ${e.message}") }.parseStatus
+            }
         }
+        transactionRepository.findByRawMessageId(rawId)?.takeIf { it.amountKrw == null }?.let { fxService.convert(it.id) }
+        return status
     }
 
     private fun apply(raw: LedgerRawMessage): LedgerParseStatus {

@@ -10,6 +10,8 @@ import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
+import com.nokchax.toy.common.ledger.FxRate
+import com.nokchax.toy.common.ledger.FxRateClient
 import com.nokchax.toy.common.ledger.LedgerFxService
 import com.nokchax.toy.common.ledger.LedgerIngestService
 import org.assertj.core.api.Assertions.assertThat
@@ -33,7 +35,6 @@ import java.time.LocalDate
 class LedgerFxFlowTest(
     @Autowired private val ingestService: LedgerIngestService,
     @Autowired private val fxJob: LedgerFxJob,
-    @Autowired private val fxService: LedgerFxService,
     @Autowired private val rates: FakeFxRateClient,
     @Autowired private val commandDispatcher: CommandDispatcher,
     @Autowired private val transactionRepository: LedgerTransactionRepository,
@@ -85,21 +86,19 @@ class LedgerFxFlowTest(
     private fun command(text: String) = commandDispatcher.dispatch(BotRequest.parse(text, chatId)!!) as TextResponse
 
     @Test
-    fun `원화 결제는 바로 원화 금액이 있고, 외화는 결제일 환율로 환산한다`() {
+    fun `원화 결제는 금액 그대로, 외화 결제는 받을 때 바로 결제일 환율로 환산한다`() {
         ingestService.ingestNotification(chatId, "card", "하나0*3*체크승인 김*현 21,000원11/29 17:13 쿠팡이츠")
         usd("5.50")
 
         val (krw, foreign) = transactionRepository.findAll().sortedBy { it.id }
         assertThat(krw.amountKrw).isEqualByComparingTo("21000")
-        assertThat(foreign.amountKrw).isNull()
-
-        assertThat(fxJob.convertPending()).isEqualTo(1)
-
-        val converted = transactionRepository.findById(foreign.id).get()
         // 5.50 × 1334.9 = 7341.95 → 7,342원
-        assertThat(converted.amountKrw).isEqualByComparingTo("7342")
-        assertThat(converted.fxRate).isEqualByComparingTo("1334.9")
+        assertThat(foreign.amountKrw).isEqualByComparingTo("7342")
+        assertThat(foreign.fxRate).isEqualByComparingTo("1334.9")
         assertThat(command("/lg list 30").text).contains("합계 28,342원 (외화 환산 포함)", "ANTHROPIC 5.5 USD (≈7,342원)")
+
+        // 다시 할 것이 없다
+        assertThat(fxJob.retryPending()).isZero()
     }
 
     @Test
@@ -107,32 +106,27 @@ class LedgerFxFlowTest(
         usd("5.50")
         usd("10.00", time = "18:00")
 
-        fxJob.convertPending()
-
         assertThat(rates.calls).isEqualTo(1)
         assertThat(rateRepository.findAll().single().sourceDate).isEqualTo(LocalDate.of(2026, 11, 27))
     }
 
     @Test
-    fun `환율 API 가 실패하면 환산 전으로 두고 다음에 다시 한다`() {
-        usd("5.50")
+    fun `환율 API 가 실패해도 결제는 저장하고, 환산 전으로 두었다가 bot 이 다시 한다`() {
         rates.fail = true
+        usd("5.50")
 
-        assertThat(fxJob.convertPending()).isZero()
+        assertThat(transactionRepository.findAll().single().amountKrw).isNull()
         assertThat(command("/lg list 30").text).contains("합계 0원", "+ 5.5 USD (환산 전)")
 
         rates.fail = false
-        assertThat(fxJob.convertPending()).isEqualTo(1)
+        assertThat(fxJob.retryPending()).isEqualTo(1)
+        assertThat(transactionRepository.findAll().single().amountKrw).isEqualByComparingTo("7342")
     }
 
     @Test
-    fun `수수료를 더해 환산한다`() {
-        usd("10.00")
-        val id = transactionRepository.findAll().single().id
-
-        fxService.convert(id, BigDecimal("1334.9"), BigDecimal("0.015"))
-
-        // 1334.9 × 1.015 = 1354.9235 → 10 USD = 13,549원
-        assertThat(transactionRepository.findById(id).get().amountKrw).isEqualByComparingTo("13549")
+    fun `수수료를 더한 환율`() {
+        // 1334.9 × 1.015 = 1354.9235
+        assertThat(LedgerFxService.withFee(BigDecimal("1334.9"), BigDecimal("0.015"))).isEqualByComparingTo("1354.9235")
+        assertThat(LedgerFxService.withFee(BigDecimal("1334.9"), BigDecimal.ZERO)).isEqualByComparingTo("1334.9")
     }
 }
