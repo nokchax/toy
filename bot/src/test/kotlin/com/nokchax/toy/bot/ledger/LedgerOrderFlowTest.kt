@@ -19,8 +19,12 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.ArgumentMatchers.any
+import org.mockito.ArgumentMatchers.anyBoolean
 import org.mockito.ArgumentMatchers.anyList
+import org.mockito.ArgumentMatchers.anyLong
+import org.mockito.ArgumentMatchers.anyString
 import org.mockito.ArgumentMatchers.eq
+import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.reset
 import org.mockito.Mockito.`when`
 import org.springframework.beans.factory.annotation.Autowired
@@ -37,6 +41,7 @@ class LedgerOrderFlowTest(
     @Autowired private val ingestService: LedgerIngestService,
     @Autowired private val orderService: LedgerOrderService,
     @Autowired private val interpretJob: LedgerInterpretJob,
+    @Autowired private val answerHandler: LedgerAnswerHandler,
     @Autowired private val orderRepository: LedgerOrderRepository,
     @Autowired private val questionRepository: LedgerQuestionRepository,
     @Autowired private val transactionRepository: LedgerTransactionRepository,
@@ -118,6 +123,38 @@ class LedgerOrderFlowTest(
 
         assertThat(interpretJob.interpretPending()).isEqualTo(1)
         assertThat(itemRepository.findAll().single().name).isEqualTo("갓구운 만전김 16개입")
+    }
+
+    @Test
+    fun `주문내역으로 채우면 새 메시지로 알리고, 그 메시지에 답장하면 말로 품목을 고친다`() {
+        val paidAt = pay()
+        val lookup = orderService.due(chatId, paidAt.plusHours(1)).single()
+        val found = order("A", "20560", paidAt.plusSeconds(40))
+        val kim = NewItem("갓구운 만전김 16개입", 1, BigDecimal("5390"), Category("식비", "식재료"), null)
+        `when`(interpreter.interpret(any(PaymentInfo::class.java) ?: payment(), eq(found.summary) ?: found.summary, anyList())).thenReturn(listOf(kim))
+        `when`(sender.enabled).thenReturn(true)
+        val sent = mutableListOf<String>()
+        doAnswer {
+            sent.add(it.getArgument(1))
+            777
+        }.`when`(sender).send(anyLong(), anyString(), anyList(), anyBoolean())
+        orderService.found(lookup, found, paidAt.plusMinutes(1))
+
+        interpretJob.interpretPending()
+
+        assertThat(sent.single()).contains("✅ 컬리N마트 20,560원", "→ 갓구운 만전김 16개입 5,390원 (식비 > 식재료)", "주문내역에서 채웠다옹")
+        assertThat(questionRepository.findAll().single().telegramMessageId).isEqualTo(777)
+
+        val request = "만전김은 간식이야"
+        `when`(interpreter.revise(any(PaymentInfo::class.java) ?: payment(), anyList(), eq(request) ?: request, anyList()))
+            .thenReturn(listOf(kim.copy(category = Category("식비", "간식/카페"))))
+
+        val outcome = answerHandler.handle(chatId, 777, request)
+
+        assertThat(outcome.reply).contains("고쳤다옹", "(식비 > 간식/카페)")
+        assertThat(outcome.answeredText).contains("(식비 > 간식/카페)")
+        assertThat(itemRepository.findAll().single().category).isEqualTo(Category("식비", "간식/카페"))
+        assertThat(transactionRepository.findAll().single().category).isEqualTo(Category("식비", "간식/카페"))
     }
 
     @Test

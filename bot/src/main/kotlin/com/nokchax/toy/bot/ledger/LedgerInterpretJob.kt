@@ -5,6 +5,7 @@ import com.nokchax.toy.bot.telegram.TelegramSender
 import com.nokchax.toy.common.ledger.InterpretTask
 import com.nokchax.toy.common.ledger.LedgerCategoryService
 import com.nokchax.toy.common.ledger.LedgerItemService
+import com.nokchax.toy.common.ledger.LedgerQuestionService
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
@@ -24,6 +25,7 @@ import kotlin.concurrent.withLock
 class LedgerInterpretJob(
     private val itemService: LedgerItemService,
     private val categoryService: LedgerCategoryService,
+    private val questionService: LedgerQuestionService,
     private val interpreter: AnswerInterpreter,
     private val sender: TelegramSender,
     private val clock: Clock,
@@ -73,7 +75,9 @@ class LedgerInterpretJob(
     private fun interpret(task: InterpretTask): Result = try {
         val interpreted = interpreter.interpret(task.payment, task.answer, categoryService.choices(task.chatId))
         val items = itemService.saveInterpretation(task.questionId, interpreted, ZonedDateTime.now(clock))
-        task.telegramMessageId?.let { showItems(task, it, LedgerFormats.interpreted(task.payment, task.answer, items)) }
+        val text = LedgerFormats.interpreted(task.payment, task.answer, items)
+        // 질문 메시지가 없으면 묻지 않고 채운 결제(주문내역): 새 메시지로 알린다
+        task.telegramMessageId?.let { showItems(task, it, text) } ?: announce(task, text)
         log.info { "ledger question#${task.questionId} → items ${items.size}" }
         configErrorNotified = false
         Result.DONE
@@ -98,6 +102,17 @@ class LedgerInterpretJob(
             sender.send(chatId, "⚠️ 가계부 답을 품목으로 바꾸지 못하고 있다옹: $message\n답은 그대로 남아 있고, 고치면 이어서 정리한다옹")
         } catch (e: SendException) {
             if (!e.ignorable) log.warn { "ledger config error notice failed: ${e.message}" }
+        }
+    }
+
+    /** 주문내역으로 채운 결제를 알린다. 이 메시지에 답장하면 말로 고칠 수 있게 질문에 메시지 id 를 단다 */
+    private fun announce(task: InterpretTask, text: String) {
+        if (!sender.enabled) return
+        try {
+            val messageId = sender.send(task.chatId, "$text\n\n📦 주문내역에서 채웠다옹. 틀렸으면 이 메시지에 답장해서 고쳐줘라옹", LedgerFormats.itemButtons(task.transactionId))
+            questionService.attachMessage(task.questionId, messageId)
+        } catch (e: SendException) {
+            log.warn { "ledger question#${task.questionId} announce failed: ${e.message}" }
         }
     }
 

@@ -17,6 +17,7 @@ import com.anthropic.models.messages.StopReason
 import com.anthropic.models.messages.StructuredMessageCreateParams
 import com.anthropic.models.messages.StructuredOutputConfig
 import com.nokchax.toy.common.domain.ledger.Category
+import com.nokchax.toy.common.ledger.ItemView
 import com.nokchax.toy.common.ledger.NewItem
 import com.nokchax.toy.common.ledger.PaymentInfo
 import io.github.oshai.kotlinlogging.KotlinLogging
@@ -80,6 +81,19 @@ class ClaudeAnswerInterpreter(
     override fun interpretImage(payment: PaymentInfo, jpeg: ByteArray, caption: String?, categories: List<Category>): List<NewItem> = call(imageParams(payment, jpeg, caption, categories)).items.map { it.toNewItem() }
 
     override fun interpretManualImage(jpeg: ByteArray, caption: String?, categories: List<Category>): ManualExpense? = call(manualImageParams(jpeg, caption, categories)).toExpense()
+
+    override fun revise(payment: PaymentInfo, current: List<ItemView>, request: String, categories: List<Category>): List<NewItem> = call(reviseParams(payment, current, request, categories)).items.map { it.toNewItem() }
+
+    /** 지금 품목: "- 마른오징어 ×1 | 81580원 | 식비 > 식재료 | " (이름 | 금액 | 분류 | 메모) */
+    private fun itemsBlock(items: List<ItemView>) = items.joinToString("\n", "<items>\n", "\n</items>\n") {
+        "- ${it.name} ×${it.quantity} | ${it.amount?.toPlainString()?.let { a -> "${a}원" } ?: "금액 모름"} | ${it.category.label} | ${it.memo ?: ""}"
+    }
+
+    internal fun reviseParams(payment: PaymentInfo, current: List<ItemView>, request: String, categories: List<Category>) = params(
+        REVISE_SYSTEM,
+        listOf(ContentBlockParam.ofText(categoryBlock(categories) + paymentBlock(payment) + itemsBlock(current) + "<request>\n$request\n</request>")),
+        ItemsOutput::class.java,
+    )
 
     private fun ManualOutput.toExpense(): ManualExpense? {
         if (!expense || amount <= 0) return null
@@ -199,6 +213,17 @@ class ClaudeAnswerInterpreter(
             $RULES
 
             $IMAGE_RULES
+        """.trimIndent()
+
+        private val REVISE_SYSTEM = """
+            카드 결제 하나에 이미 품목이 정리돼 있다 (<items>, 한 줄에 이름 ×수량 | 금액 | 분류 | 메모).
+            사람이 텔레그램으로 고쳐 달라고 했다 (<request>). 요청대로 고친 **전체** 품목 목록을 낸다.
+            - 요청이 말하지 않은 품목은 이름 · 수량 · 금액 · 분류 · 메모를 그대로 둔다.
+            - "빼줘" 는 그 품목을 목록에서 뺀다. "추가" 는 새 품목을 넣는다.
+            - 분류를 바꾸라는 말이면 <categories> 목록의 한 줄로 바꾼다 (예: 마른오징어는 간식 → "식비 > 간식/카페").
+            - 금액을 모르면 0.
+
+            $RULES
         """.trimIndent()
 
         private val MANUAL_IMAGE_SYSTEM = """
