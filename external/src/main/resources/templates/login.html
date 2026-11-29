@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>toy · 로그인</title>
+  <link rel="stylesheet" th:href="@{/style.css}">
+</head>
+<body>
+<header>
+  <h1>toy</h1>
+</header>
+
+<p th:if="${loggedOut}" class="muted">로그아웃했습니다.</p>
+<p th:if="${error != null}" class="warn" th:text="${error}">로그인하지 못했습니다.</p>
+
+<p><a class="naver-login" th:href="@{/oauth2/authorization/naver}">네이버로 로그인</a></p>
+</body>
+</html>

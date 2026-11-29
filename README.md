@@ -49,7 +49,7 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 | `bot` | 앱 | 텔레그램 수신 (`TelegramBot`), 명령어 (`@BotCommand` / `@SubCommand`), 발송 (`TelegramSender`, `NotificationDispatcher`), 가계부 질문 (`LedgerQuestionDispatcher`, `LedgerHandler`, `LedgerAnswerHandler`), 답 해석 (`LedgerInterpretJob`, `ClaudeAnswerInterpreter`) |
 | `crawler` | 앱 | `CrawlScheduler` |
 | `internal` | 앱 | `CrawlApiController` · `LedgerApiController` (REST), `CrawlTools` · `LedgerTools` (MCP 도구), `ApiKeyFilter` |
-| `external` | 앱 | `PageController` · `LedgerPageController` + Thymeleaf 템플릿, `ValueChart` (값 추이 SVG) · `MonthlyChart` (월별 합계 SVG), `SecurityConfig` (폼 로그인), `HookController` · `HookKeyFilter` (결제 알림 수신) |
+| `external` | 앱 | `PageController` · `LedgerPageController` + Thymeleaf 템플릿, `ValueChart` (값 추이 SVG) · `MonthlyChart` (월별 합계 SVG), `SecurityConfig` (네이버 로그인, 허용한 회원 id 만) · `LoginController`, `HookController` · `HookKeyFilter` (결제 알림 수신) |
 
 크롤 엔진 · 서비스는 `crawl-core` 를 bot · crawler · internal 이 함께 쓴다 (봇의 `/cr test` · `/cr run` 은 봇이 직접 가져온다).
 

@@ -10,22 +10,29 @@ import org.springframework.context.annotation.Configuration
 import org.springframework.core.annotation.Order
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.http.SessionCreationPolicy
-import org.springframework.security.core.userdetails.User
-import org.springframework.security.core.userdetails.UserDetailsService
-import org.springframework.security.crypto.factory.PasswordEncoderFactories
-import org.springframework.security.crypto.password.PasswordEncoder
-import org.springframework.security.provisioning.InMemoryUserDetailsManager
+import org.springframework.security.core.authority.SimpleGrantedAuthority
+import org.springframework.security.oauth2.client.userinfo.DefaultOAuth2UserService
+import org.springframework.security.oauth2.client.userinfo.OAuth2UserRequest
+import org.springframework.security.oauth2.client.userinfo.OAuth2UserService
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException
+import org.springframework.security.oauth2.core.OAuth2Error
+import org.springframework.security.oauth2.core.user.DefaultOAuth2User
+import org.springframework.security.oauth2.core.user.OAuth2User
 import org.springframework.security.web.SecurityFilterChain
 import org.springframework.security.web.access.intercept.AuthorizationFilter
+import org.springframework.security.web.authentication.SimpleUrlAuthenticationFailureHandler
+import org.springframework.stereotype.Component
 import java.time.Clock
 
 private val log = KotlinLogging.logger {}
 
 @ConfigurationProperties("toy.external")
 data class ExternalProperties(
-    val username: String = "",
-    /** 로그인 비밀번호. 비어 있으면 앱이 뜨지 않는다 (공개 페이지라 로그인 없이 띄우지 않는다) */
-    val password: String = "",
+    /**
+     * 로그인을 허용할 네이버 회원 고유 id (네이버 로그인 API 가 주는 id, 앱마다 다르다).
+     * 비어 있으면 아무도 들어오지 못하고, 로그인을 시도하면 로그인 화면에 그 계정의 id 를 보여 준다.
+     */
+    val naverAllowedIds: Set<String> = emptySet(),
 )
 
 @Configuration
@@ -49,28 +56,47 @@ class SecurityConfig {
             .build()
     }
 
+    /**
+     * 웹 페이지는 네이버 로그인으로만 들어온다 (아이디 · 비밀번호 로그인 없음).
+     * 네이버 계정이면 누구나 네이버 인증은 통과하므로, 허용한 회원 id 인지 NaverUserService 가 본다.
+     * 네이버 client id 가 비어 있으면 Spring 이 앱을 띄우지 않는다 (공개 페이지라 로그인 없이 띄우지 않는다).
+     */
     @Bean
-    fun securityFilterChain(http: HttpSecurity): SecurityFilterChain = http
+    fun securityFilterChain(http: HttpSecurity, naverUserService: NaverUserService): SecurityFilterChain = http
         .authorizeHttpRequests {
-            it.requestMatchers("/health").permitAll()
+            it.requestMatchers("/health", "/login", "/style.css").permitAll()
             it.anyRequest().authenticated()
         }
-        .formLogin { it.defaultSuccessUrl("/", true) }
+        .oauth2Login {
+            it.loginPage("/login")
+            it.userInfoEndpoint { endpoint -> endpoint.userService(naverUserService) }
+            it.defaultSuccessUrl("/", true)
+            // 실패 이유(허용되지 않은 계정의 id 등)를 세션에 남겨 로그인 화면에서 보여 준다
+            it.failureHandler(SimpleUrlAuthenticationFailureHandler("/login?error"))
+        }
         .logout { it.logoutSuccessUrl("/login?logout") }
         .build()
+}
 
-    @Bean
-    fun passwordEncoder(): PasswordEncoder = PasswordEncoderFactories.createDelegatingPasswordEncoder()
+/** 네이버 회원 정보(`/v1/nid/me` 의 response)에서 고유 id 를 꺼내 허용한 계정만 들여보낸다 */
+@Component
+class NaverUserService(
+    private val properties: ExternalProperties,
+) : OAuth2UserService<OAuth2UserRequest, OAuth2User> {
+    private val delegate = DefaultOAuth2UserService()
 
-    @Bean
-    fun userDetailsService(properties: ExternalProperties, encoder: PasswordEncoder): UserDetailsService {
-        check(properties.username.isNotBlank() && properties.password.isNotBlank()) {
-            "TOY_EXTERNAL_USERNAME / TOY_EXTERNAL_PASSWORD 가 비어 있다. 공개 페이지라 로그인 계정 없이 띄우지 않는다"
+    override fun loadUser(request: OAuth2UserRequest): OAuth2User = toOwner(delegate.loadUser(request).attributes)
+
+    fun toOwner(attributes: Map<String, Any?>): OAuth2User {
+        val response = attributes["response"] as? Map<*, *> ?: throw denied("네이버 응답에 회원 정보가 없다옹")
+        val id = response["id"]?.toString().orEmpty()
+        val allowed = properties.naverAllowedIds.map { it.trim() }.filter { it.isNotEmpty() }
+        if (id.isEmpty() || id !in allowed) {
+            log.warn { "external login denied: naver account not allowed" }
+            throw denied("허용되지 않은 네이버 계정이다옹 (id: $id). 본인 계정이면 .env 의 TOY_EXTERNAL_NAVER_ALLOWED_IDS 에 이 id 를 넣고 external 을 다시 띄워줘라옹")
         }
-        val user = User.withUsername(properties.username)
-            .password(encoder.encode(properties.password))
-            .roles("OWNER")
-            .build()
-        return InMemoryUserDetailsManager(user)
+        return DefaultOAuth2User(listOf(SimpleGrantedAuthority("ROLE_OWNER")), mapOf("id" to id), "id")
     }
+
+    private fun denied(message: String) = OAuth2AuthenticationException(OAuth2Error("access_denied"), message)
 }
