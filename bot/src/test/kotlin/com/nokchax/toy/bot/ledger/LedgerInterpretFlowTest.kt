@@ -25,9 +25,12 @@ import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.ArgumentMatchers.anyList
 import org.mockito.ArgumentMatchers.anyLong
 import org.mockito.ArgumentMatchers.anyString
+import org.mockito.ArgumentMatchers.contains
 import org.mockito.ArgumentMatchers.eq
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.reset
+import org.mockito.Mockito.times
+import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -80,6 +83,7 @@ class LedgerInterpretFlowTest(
         rawMessageRepository.deleteAll()
         categoryRepository.deleteAll()
         reset(sender, interpreter)
+        interpretJob.resume()
         edits.clear()
         `when`(sender.enabled).thenReturn(true)
         `when`(interpreter.enabled).thenReturn(true)
@@ -166,6 +170,50 @@ class LedgerInterpretFlowTest(
         // 포기한 답은 더 시도하지 않는다
         assertThat(interpretJob.interpretPending()).isZero()
         assertThat(itemRepository.count()).isZero()
+    }
+
+    @Test
+    fun `키 · 권한 오류는 답을 포기하지 않고 쉬었다가, 고치면 이어서 한다`() {
+        `when`(anyInterpret())
+            .thenThrow(InterpretException("API 키 오류 (401)", retryable = true, configError = true))
+            .thenReturn(listOf(chicken))
+        answered("치킨")
+
+        assertThat(interpretJob.interpretPending()).isZero()
+        val question = questionRepository.findAll().single()
+        assertThat(question.interpretAttempts).isZero()
+        verify(sender).send(eq(chatId), contains("API 키 오류") ?: "", anyList(), anyBoolean())
+
+        // 쉬는 동안은 부르지 않는다
+        assertThat(interpretJob.interpretPending()).isZero()
+        verify(interpreter, times(1)).interpret(any(PaymentInfo::class.java) ?: payment(), anyString(), anyList())
+
+        interpretJob.resume()
+        assertThat(interpretJob.interpretPending()).isEqualTo(1)
+        assertThat(itemRepository.findAll().single().name).isEqualTo("치킨")
+    }
+
+    @Test
+    fun `분류 바꾸기 버튼으로 결제와 품목의 분류를 고친다`() {
+        `when`(anyInterpret()).thenReturn(listOf(coke, chicken))
+        answered("치킨이랑 콜라")
+        interpretJob.interpretPending()
+        val transaction = transactionRepository.findAll().single()
+
+        val picker = command("/lg recat ${transaction.id}")
+        assertThat(picker.text).contains("어떤 분류로 바꿀까옹")
+        assertThat(picker.buttons.flatten().map { it.text }).contains("✔ 식비 > 배달", "식비 > 데이트", "교통", "↩️ 그대로")
+
+        val date = categoryService.choices(chatId).indexOf(Category("식비", "데이트")) + 1
+        val changed = command("/lg setcat ${transaction.id} $date")
+
+        assertThat(changed.text).contains("분류를 바꿨다옹", "→ 치킨 18,000원 (식비 > 데이트)")
+        assertThat(changed.buttons.flatten().single().callback).isEqualTo("/lg recat ${transaction.id}")
+        assertThat(itemRepository.findAll().map { it.category }).containsOnly(Category("식비", "데이트"))
+        assertThat(transactionRepository.findAll().single().category).isEqualTo(Category("식비", "데이트"))
+
+        assertThat(command("/lg setcat ${transaction.id} 999").text).contains("분류 목록이 바뀌었다옹")
+        assertThat(command("/lg recat 99999").text).contains("없는 결제다옹")
     }
 
     @Test

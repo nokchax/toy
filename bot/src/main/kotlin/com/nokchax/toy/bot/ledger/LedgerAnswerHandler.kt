@@ -1,5 +1,6 @@
 package com.nokchax.toy.bot.ledger
 
+import com.nokchax.toy.bot.command.Button
 import com.nokchax.toy.common.exception.BotException
 import com.nokchax.toy.common.ledger.LedgerCategoryService
 import com.nokchax.toy.common.ledger.LedgerItemService
@@ -49,7 +50,7 @@ class LedgerAnswerHandler(
         } ?: return AnswerOutcome(NO_QUESTION)
 
         val result = itemService.createManual(chatId, expense.merchant, expense.amount, expense.items, ZonedDateTime.now(clock))
-        return AnswerOutcome("📝 직접 기록했다옹\n${LedgerFormats.manual(result)}")
+        return AnswerOutcome("📝 직접 기록했다옹\n${LedgerFormats.manual(result)}", buttons = LedgerFormats.itemButtons(result.transactionId))
     }
 
     companion object {
@@ -61,4 +62,5 @@ class LedgerAnswerHandler(
 data class AnswerOutcome(
     val reply: String,
     val answered: QuestionView? = null,
+    val buttons: List<List<Button>> = emptyList(),
 )

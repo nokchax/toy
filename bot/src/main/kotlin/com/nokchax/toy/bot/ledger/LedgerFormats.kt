@@ -8,6 +8,7 @@ import com.nokchax.toy.common.function.ellipsis
 import com.nokchax.toy.common.ledger.ItemView
 import com.nokchax.toy.common.ledger.ManualResult
 import com.nokchax.toy.common.ledger.PaymentInfo
+import com.nokchax.toy.common.ledger.PaymentItems
 import com.nokchax.toy.common.ledger.QuestionView
 import com.nokchax.toy.common.ledger.TransactionView
 import java.math.BigDecimal
@@ -61,6 +62,25 @@ object LedgerFormats {
         append("✅ ${payment.merchant} ${payment.amount.money(payment.currency)}")
         if (items.isEmpty()) append("\n→ $answer") else items.forEach { append("\n${item(it)}") }
     }
+
+    /** 결제 하나와 그 품목 (분류 바꾼 뒤). 품목이 없으면 답과 대표 분류 */
+    fun paymentItems(p: PaymentItems): String = buildString {
+        append(interpreted(p.payment, p.answer, p.items))
+        if (p.items.isEmpty()) p.category?.let { append(" (${it.label})") }
+    }
+
+    /** 품목을 보여 준 메시지 아래 버튼 */
+    fun itemButtons(transactionId: Long): List<List<Button>> = buttons(listOf(Button("🏷 분류 바꾸기", "/lg recat $transactionId")))
+
+    fun categoryPicker(p: PaymentItems): String = "${paymentItems(p)}\n\n🏷 어떤 분류로 바꿀까옹? 품목이 여럿이면 모두 바꾼다옹"
+
+    /** 분류 고르기: 한 줄에 두 개, 마지막 줄은 그대로 두기. 콜백 64바이트 제한이라 이름 대신 순번을 보낸다 */
+    fun categoryButtons(transactionId: Long, choices: List<Category>, current: Category?): List<List<Button>> = buttons(
+        *choices.mapIndexed { i, category ->
+            Button(if (category == current) "✔ ${category.label}" else category.label, "/lg setcat $transactionId ${i + 1}")
+        }.chunked(2).toTypedArray(),
+        listOf(Button("↩️ 그대로", "/lg items $transactionId")),
+    )
 
     fun manual(result: ManualResult): String = buildString {
         append("${result.merchant} ${result.amount.money("KRW")}")
