@@ -121,7 +121,13 @@ a.item:hover { text-decoration: none; background: var(--soft); }
 .item.dim .avatar { background: var(--line); }
 .item .body { flex: 1; min-width: 0; }
 .item .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.item .desc { font-size: 14px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item .head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.item .head .name { min-width: 0; }
+.item .tag { flex: none; font-size: 12px; font-weight: 600; line-height: 20px; padding: 0 8px; border-radius: 999px; background: var(--accent-bg); color: var(--accent); }
+.item .desc { font-size: 14px; color: var(--muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item .desc .time { color: var(--faint); margin-right: 8px; }
+.item.canceled .tag { background: var(--line); color: var(--faint); }
+.item.canceled .desc { color: var(--faint); }
 .item .end { text-align: right; flex: none; }
 .item .amount { font-weight: 700; }
 .item .note { font-size: 13px; color: var(--muted); }

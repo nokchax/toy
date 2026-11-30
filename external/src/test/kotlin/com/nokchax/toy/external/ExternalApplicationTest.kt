@@ -138,7 +138,7 @@ class ExternalApplicationTest(
 
         assertThat(response.status).isEqualTo(200)
         val body = response.body()
-        assertThat(body).contains("<div class=\"hero\">21,000원</div>", "쿠팡이츠", "배달", "<span class=\"amount\">21,000원</span>", "<span class=\"pct\">100%</span>", "item canceled")
+        assertThat(body).contains("<div class=\"hero\">21,000원</div>", "쿠팡이츠", "<span class=\"tag\">배달</span>", "<span class=\"amount\">21,000원</span>", "<span class=\"pct\">100%</span>", "item canceled")
         assertThat(Regex("""class="bar-row""").findAll(body).count()).isEqualTo(6)
         // 다음 달 · 잘못된 달은 이번 달로
         assertThat(owner("/ledger?month=2999-01").body()).contains("<div class=\"hero\">21,000원</div>")
