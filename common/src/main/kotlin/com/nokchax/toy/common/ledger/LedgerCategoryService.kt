@@ -100,15 +100,22 @@ class LedgerCategoryService(
     companion object {
         private const val ETC_MINOR = "기타"
 
-        /** 처음 채우는 분류 */
+        /** 처음 채우는 분류. 바꾸면 이미 쓰는 채팅을 옮길 마이그레이션도 함께 (V13__ledger_categories_v2.sql) */
         val DEFAULTS: List<Pair<String, List<String>>> = listOf(
             "식비" to listOf("외식", "배달", "데이트", "식재료", "간식/카페", "술/회식", "기타"),
-            "교통" to emptyList(),
-            "쇼핑" to emptyList(),
+            "주거/통신" to listOf("월세", "관리비", "공과금", "통신비", "전세대출 이자"),
+            "보험" to emptyList(),
+            "생활용품" to listOf("가구/가전", "주방/욕실", "잡화소모", "필기구"),
+            "패션/미용" to listOf("의류", "패션잡화", "헤어/뷰티", "세탁비"),
+            "건강" to listOf("병원", "약국", "운동", "운동기구", "다이어트"),
+            "교육" to listOf("학비", "학원비", "교재비"),
+            "육아" to emptyList(),
+            "교통/차량" to listOf("대중교통", "택시", "주유", "정비", "렌트", "주차비"),
+            "문화생활" to listOf("영화/공연", "도서", "취미", "게임", "어플"),
+            "여행" to emptyList(),
+            "경조사/모임" to listOf("경조사", "선물", "회비"),
+            "용돈" to emptyList(),
             "구독" to emptyList(),
-            "주거/통신" to emptyList(),
-            "의료" to emptyList(),
-            "문화/여가" to emptyList(),
             "기타" to emptyList(),
         )
     }
