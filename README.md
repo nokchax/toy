@@ -170,7 +170,8 @@ Content-Type: text/plain
 - 도구는 toy MCP(internal)만 (`--tools ToolSearch`, `--strict-mcp-config`). 가계부 · 크롤 · 로그를 쓴다. 주문내역 브라우저 · `reprocess_ledger` 같은 운영 도구는 뺀다 (`HIDDEN_TOOLS`).
 - 도구 설명은 처음에 넘기지 않고 쓸 때 ToolSearch 로 불러온다 (`ENABLE_TOOL_SEARCH`). 새 세션의 기본 입력이 약 11.7k → 3.7k 토큰으로 준다. 처음 쓰는 도구는 모델 호출이 한 번 늘어난다.
 - 조회와 되돌릴 수 있는 가계부 기록(답 달기 · 직접 기록 · 품목 고치기 등)은 바로 한다. 그 밖의 도구(지우기 · 취소 · 크롤 등록 · 끄기 등)는 권한 게이트(`gate.mjs`, `--permission-prompt-tool`)를 거쳐 bot 이 "🔐 이렇게 할까옹?" ▶ 실행 / ✋ 그만 버튼으로 묻는다 (`/lg agentok · agentno`, 10분 지나면 하지 않음).
-- 할 수 없으면 요청 · 살펴본 것 · 판단 · 결과 · 해 볼 것을 정리해 답한다 (`system-prompt.md`).
+- 봇 기능(가계부 · 크롤 · 봇 동작)과 상관없는 글(인사 · 잡담 · 일반 질문 · 글쓰기 등)은 도구 없이 대화하듯 답한다. 웹 검색은 못 하니 최신 정보는 모른다고 답한다.
+- 봇 기능인데 할 수 없으면 요청 · 살펴본 것 · 판단 · 결과 · 해 볼 것을 정리해 답한다 (`system-prompt.md`). API 라우터(②)는 지금처럼 가계부만 다룬다.
 - 인증은 구독 장기 토큰 `TOY_CLAUDE_CODE_OAUTH_TOKEN` (`claude setup-token`). 비어 있으면 꺼진 채 뜬다. 모델 기본 haiku (`TOY_CLAUDE_AGENT_MODEL`).
 - 로그: `logs` 볼륨의 `toy-claude-agent.log` (턴마다 도구 · 시간 · 토큰(새 입력 · 캐시 쓰기 · 캐시 읽기 · 컨텍스트), 글 원문은 bot 로그에).
 
