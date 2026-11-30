@@ -9,12 +9,12 @@ import org.springframework.web.util.ContentCachingRequestWrapper
 import org.springframework.web.util.ContentCachingResponseWrapper
 
 /**
- * 웹 요청 로그 (internal · external). 요청마다 requestId 를 붙이고 두 줄을 남긴다.
- * - 받음: 메서드 · 경로 · 쿼리 · 헤더
- * - 끝남: 상태 · 걸린 시간 · 요청 본문 · 응답 본문 · 응답 헤더
- * 값은 JSON 필드(http.request.headers 등)로 넣어서 Kibana 에서 거른다. 콘솔에는 메시지만 보인다.
+ * 웹 요청 로그 (internal · external). 요청마다 requestId 를 붙이고, 끝날 때 한 줄을 남긴다.
+ * 메시지는 [MESSAGE] 로 고정하고 값은 모두 JSON 필드(camelCase)로 넣는다:
+ * requestMethod · requestUri · requestParam · requestIp · requestHeader · requestBody · responseStatus · responseHeader · responseBody · elapsedTime(ms).
+ * 헤더는 필드 하나에 JSON 문자열로 넣는다 (헤더마다 OpenSearch 필드가 생기지 않게).
  * 키 · 쿠키 헤더와 로그인 쿼리 값은 가리고, 본문은 [MAX_LOG_BODY_BYTES] 까지만 남긴다.
- * 웹 앱이 가장 앞 필터로 등록한다 (키 검사에서 막힌 요청도 남긴다).
+ * 웹 앱이 가장 앞 필터로 등록한다 (키 검사에서 막힌 요청도 남긴다). 체인에서 예외가 나도 finally 에서 남긴다.
  */
 class RequestLogFilter(
     private val skip: (path: String) -> Boolean,
@@ -30,29 +30,24 @@ class RequestLogFilter(
         withLogFields(LogFields.REQUEST_ID to shortId()) {
             val cachedRequest = ContentCachingRequestWrapper(request, MAX_LOG_BODY_BYTES)
             val cachedResponse = if (streaming(request)) null else ContentCachingResponseWrapper(response)
-            val line = "${request.method} ${request.requestURI}"
-            log.atInfo {
-                message = "요청 받음 $line"
-                payload = fields(
-                    "http.request.method" to request.method,
-                    "url.path" to request.requestURI,
-                    "url.query" to maskQuery(request.queryString),
-                    "http.request.headers" to headers(request.headerNames.toList()) { request.getHeaders(it).toList() },
-                )
-            }
             try {
                 chain.doFilter(cachedRequest, cachedResponse ?: response)
             } finally {
                 val current = cachedResponse ?: response
                 try {
                     log.atInfo {
-                        message = "$line → ${current.status} (${(System.nanoTime() - started) / 1_000_000}ms)"
+                        message = MESSAGE
                         payload = fields(
-                            "http.response.status_code" to current.status,
-                            "event.duration_ms" to (System.nanoTime() - started) / 1_000_000,
-                            "http.request.body.content" to body(cachedRequest.contentAsByteArray, request.contentType, request.contentLengthLong),
-                            "http.response.body.content" to cachedResponse?.let { body(it.contentAsByteArray, it.contentType) },
-                            "http.response.headers" to headers(current.headerNames.distinct()) { current.getHeaders(it).toList() },
+                            "requestMethod" to request.method,
+                            "requestUri" to request.requestURI,
+                            "requestParam" to maskQuery(request.queryString),
+                            "requestIp" to clientIp(request.getHeader("X-Forwarded-For"), request.remoteAddr),
+                            "requestHeader" to jsonObject(headers(request.headerNames.toList()) { request.getHeaders(it).toList() }),
+                            "requestBody" to body(cachedRequest.contentAsByteArray, request.contentType, request.contentLengthLong),
+                            "responseStatus" to current.status,
+                            "responseHeader" to jsonObject(headers(current.headerNames.distinct()) { current.getHeaders(it).toList() }),
+                            "responseBody" to cachedResponse?.let { body(it.contentAsByteArray, it.contentType) },
+                            "elapsedTime" to (System.nanoTime() - started) / 1_000_000,
                         )
                     }
                 } finally {
@@ -63,6 +58,7 @@ class RequestLogFilter(
     }
 
     companion object {
+        const val MESSAGE = "http request"
         private val SECRET_HEADERS = setOf("authorization", "x-api-key", "cookie", "set-cookie", "proxy-authorization")
         private val SECRET_QUERY = setOf("code", "state", "token", "access_token", "key", "api_key", "password", "secret")
         private val TEXT_TYPES = listOf("json", "text/plain", "xml", "x-www-form-urlencoded", "javascript")
@@ -74,6 +70,29 @@ class RequestLogFilter(
         internal fun headers(names: List<String>, values: (String) -> List<String>): Map<String, String> = names.associate { name ->
             name.lowercase() to if (name.lowercase() in SECRET_HEADERS) MASK else values(name).joinToString(", ")
         }
+
+        /** {"content-type":"application/json", …}. 비어 있으면 null */
+        internal fun jsonObject(map: Map<String, String>): String? = map.takeIf { it.isNotEmpty() }
+            ?.entries?.joinToString(",", "{", "}") { (key, value) -> "${jsonString(key)}:${jsonString(value)}" }
+
+        private fun jsonString(text: String): String = buildString {
+            append('"')
+            text.forEach { c ->
+                when {
+                    c == '"' -> append("\\\"")
+                    c == '\\' -> append("\\\\")
+                    c == '\n' -> append("\\n")
+                    c == '\r' -> append("\\r")
+                    c == '\t' -> append("\\t")
+                    c < ' ' -> append("\\u%04x".format(c.code))
+                    else -> append(c)
+                }
+            }
+            append('"')
+        }
+
+        /** 리버스 프록시(external) 뒤에서는 X-Forwarded-For 의 첫 주소가 실제 요청한 곳이다 */
+        internal fun clientIp(forwardedFor: String?, remoteAddr: String?): String? = forwardedFor?.substringBefore(',')?.trim()?.ifEmpty { null } ?: remoteAddr
 
         internal fun maskQuery(query: String?): String? = query?.split("&")?.joinToString("&") { pair ->
             val key = pair.substringBefore("=")

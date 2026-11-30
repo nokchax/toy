@@ -57,11 +57,11 @@ class TelegramSender(
     /** 보낸 · 고친 메시지를 그대로 남긴다 (글 · 버튼). 실패는 부른 쪽이 남긴다 */
     private fun logSent(action: String, chatId: Long, messageId: Int, text: String, buttons: List<List<Button>>) = withLogFields(LogFields.CHAT_ID to chatId) {
         log.atInfo {
-            message = "텔레그램 $action (message=$messageId)"
+            message = "텔레그램 $action"
             payload = mapOf(
-                "telegram.message_id" to messageId,
-                "telegram.text" to clipForLog(text.toByteArray()),
-                "telegram.buttons" to buttons.flatten().joinToString(" | ") { "${it.text} → ${it.callback}" },
+                "telegramMessageId" to messageId,
+                "telegramText" to clipForLog(text.toByteArray()),
+                "telegramButtons" to buttons.flatten().joinToString(" | ") { "${it.text} → ${it.callback}" },
             )
         }
         // 최근 대화. 관련 결제는 지금 처리 중인 결제(MDC) 또는 버튼(/lg del 7 등)에서

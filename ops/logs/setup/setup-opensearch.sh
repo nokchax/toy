@@ -46,7 +46,8 @@ added=$(curl -sS -X POST "$OS/_plugins/_ism/add/.ds-toy-logs-*" -H "Content-Type
 echo "ISM 정책을 기존 인덱스에 붙임: ${added:-"updated_indices":0}"
 
 # 앱 로그(ECS JSON) 데이터 스트림. 노드가 하나라 복제본 0.
-# 글자 필드는 기본 keyword (정확히 거르기), 본문 · 메시지처럼 긴 글은 text (단어로 찾기)
+# 글자 필드는 기본 keyword (정확히 거르기), 본문 · 헤더(JSON 글) · 메시지처럼 긴 글은 text (단어로 찾기)
+# 앱 필드는 camelCase 한 단계 이름 (requestBody 등). 템플릿은 새 인덱스(하루마다)부터 적용된다
 call PUT /_index_template/toy-logs '{
   "index_patterns": ["toy-logs*"],
   "data_stream": {},
@@ -61,12 +62,13 @@ call PUT /_index_template/toy-logs '{
         "@timestamp": { "type": "date" },
         "message": { "type": "text" },
         "error": { "properties": { "message": { "type": "text" }, "stack_trace": { "type": "text" } } },
-        "http": { "properties": {
-          "request": { "properties": { "body": { "properties": { "content": { "type": "text" } } } } },
-          "response": { "properties": { "body": { "properties": { "content": { "type": "text" } } } } }
-        } },
-        "mcp": { "properties": { "result": { "type": "text" } } },
-        "telegram": { "properties": { "text": { "type": "text" } } }
+        "requestHeader": { "type": "text" },
+        "requestBody": { "type": "text" },
+        "responseHeader": { "type": "text" },
+        "responseBody": { "type": "text" },
+        "mcpResult": { "type": "text" },
+        "telegramText": { "type": "text" },
+        "routeReason": { "type": "text" }
       }
     }
   }

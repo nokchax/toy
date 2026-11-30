@@ -180,7 +180,7 @@ Content-Type: text/plain
   질문의 답(`ANSWER`) · 품목 고치기(`REVISE`) · 지우기(`DELETE`) · 지울 결제 찾기(`FIND_DELETE`) · 직접 기록(`MANUAL`) · 합계 보기(`SUMMARY`) · 알 수 없음(`UNCLEAR`).
   - 판단에 넘기는 것: 답장한 봇 메시지, 답을 기다리는 질문, 최근 30일 결제 15개, 최근 대화 20개(`ledger_chat_messages`, 14일 보관). 그래서 "방금 것", "아까 그거" 를 알 수 있다.
   - 실행은 봇 코드가 한다. Claude 가 고른 결제 · 질문 id 는 넘긴 목록에 있는 것만 쓴다. 지우기는 확인 버튼을 한 번 더 거친다.
-  - 처리하지 못하면 요청 · 살펴본 것 · 판단(이유) · 결과 · 해 볼 것을 정리해 답하고, WARN 로그(`route.action` · `route.reason` · `route.failure`)로 남긴다.
+  - 처리하지 못하면 요청 · 살펴본 것 · 판단(이유) · 결과 · 해 볼 것을 정리해 답하고, WARN 로그(`routeAction` · `routeReason` · `routeFailure`)로 남긴다.
   - 키가 없거나 Claude 호출이 실패하면 규칙으로 처리한다 (지워 달라는 말 → 답장한 메시지에 달린 결제 · 가게 이름으로 고르기, 품목이 있는 결제 메시지에 답장 → 고치기, 기다리는 질문 → 답, 그 밖 → 직접 기록).
 - 대화 기록: 받은 글 · 버튼 · 사진 설명과 봇이 보내거나 고친 메시지. 관련 결제는 처리 중인 결제(MDC) · 버튼(`/lg del 7` 등)에서 붙인다.
 
@@ -251,10 +251,13 @@ Content-Type: text/plain
 - 진입점에서 MDC 필드를 붙여 앱이 달라도 한 결제의 로그를 이어 본다 (`common/logging/LogContext.kt` 의 `LogFields`).
   - 스케줄 작업: `job`, `runId` · 결제 · 질문 · 원문 · 크롤 · 알림: `transactionId`, `questionId`, `rawMessageId`, `crawlId`, `notificationId`
   - 텔레그램: `chatId`, `updateId`, `command` · 웹 요청(internal · external): `requestId` · MCP 도구: `tool` · Claude 호출: `apiCallLogId`
-- 웹 요청(internal · external, `RequestLogFilter`): "요청 받음" (메서드 · 경로 · 쿼리 · 헤더) 과 끝남 (상태 · 시간 · 요청 · 응답 본문 · 응답 헤더) 두 줄. 값은 JSON 필드(`http.request.headers`, `http.request.body.content`, `url.query` …)라 콘솔에는 메시지만 보인다.
-  - `/mcp` 는 응답이 SSE 라 요청 본문(JSON-RPC)만, 도구가 돌려준 값은 `McpToolLogAspect` 가 `mcp.result` 로 남긴다.
+- 로그 필드: 메시지는 무슨 일인지만 짧게(고정 문구), 값은 모두 JSON 필드로 넣는다. 필드 이름은 MDC 와 같이 camelCase 한 단계 (`requestUri`, `telegramText` …). 콘솔에는 메시지만 보인다.
+- 웹 요청(internal · external, `RequestLogFilter`): 끝날 때 한 줄, 메시지 `http request`.
+  - 필드: `requestMethod` · `requestUri` · `requestParam`(쿼리) · `requestIp` · `requestHeader` · `requestBody` · `responseStatus` · `responseHeader` · `responseBody` · `elapsedTime`(ms)
+  - 헤더는 JSON 글 하나로 (`{"content-type":"application/json", …}`), 헤더마다 OpenSearch 필드가 생기지 않게. 키 · 쿠키 헤더와 로그인 쿼리 값은 `***`.
+  - `/mcp` 는 응답이 SSE 라 요청 본문(JSON-RPC)만, 도구가 돌려준 값은 `McpToolLogAspect` 가 `mcpResult` 로 남긴다 (메시지 "MCP 도구 성공 · 거절 · 실패", 도구 이름은 MDC `tool`, `elapsedTime`, 거절 이유 `mcpError`).
   - 본문은 각각 10KB(한글 약 3,400자)까지. HTML · 사진은 종류와 크기만.
-- 텔레그램(bot): 받은 글 · 버튼 데이터 · 사진 설명과 보낸 · 고친 메시지(글 · 버튼)를 그대로 남긴다 (`telegram.text` 등).
+- 텔레그램(bot): 받은 글 · 버튼 데이터 · 사진 설명과 보낸 · 고친 메시지(글 · 버튼)를 그대로 남긴다 (`telegramType` · `telegramText` · `telegramMessageId` · `telegramReplyTo` · `telegramButtons`).
 - 모으기 · 보기 (`compose.yaml` 아래쪽 · `ops/logs`): Fluent Bit 가 `logs` 볼륨을 읽어 OpenSearch 의 `toy-logs` 데이터 스트림에 넣고(14일 보관), OpenSearch Dashboards 로 본다.
   - Elasticsearch 가 아닌 이유: 8.15+ 는 seccomp 를 반드시 쓰는데 Synology DSM 커널에 seccomp 가 없다. OpenSearch 는 끌 수 있다 (`bootstrap.system_call_filter: false`).
   - 화면: `http://<TOY_INTERNAL_BIND_IP>:5601`, 로그인 `toy` / `TOY_LOGS_PASSWORD` (Caddy basic auth, `logs-web`). Discover 에서 `transactionId:6`, `service.name:toy-bot` 처럼 거른다.

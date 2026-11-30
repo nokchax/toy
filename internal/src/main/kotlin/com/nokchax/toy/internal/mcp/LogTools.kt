@@ -16,8 +16,10 @@ class LogTools(
         name = "app_logs",
         description = "toy 앱(bot · crawler · internal · external) 로그 검색 (OpenSearch, 14일 보관). 오래된 것부터 돌려준다. " +
             "한 결제의 흐름은 transactionId, 웹 요청 하나는 requestId 로 거른다. " +
-            "fields 에 MDC(job · runId · chatId · questionId · crawlId · tool …), 웹 요청/응답(http.request.body.content 등), " +
-            "텔레그램 주고받은 글(telegram.text), MCP 결과(mcp.result), Claude 호출 요약(apiCallLogId)이 있다",
+            "fields 는 camelCase 이름이다: MDC(job · runId · chatId · questionId · crawlId · tool …), " +
+            "웹 요청(message \"http request\": requestMethod · requestUri · requestParam · requestHeader · requestBody · responseStatus · responseBody · elapsedTime), " +
+            "텔레그램(telegramText · telegramType), MCP 결과(mcpResult · elapsedTime), 일반 글 처리(routeAction · routeReason), Claude 호출 요약(apiCallLogId). " +
+            "2026-12-01 배포 전 로그는 점 이름(http.request.body.content · telegram.text · mcp.result)이다",
     )
     fun appLogs(
         @McpToolParam(description = "앱: bot / crawler / internal / external. 없으면 전체", required = false) app: String?,
@@ -25,7 +27,7 @@ class LogTools(
         @McpToolParam(description = "결제 id (앱이 달라도 그 결제의 로그를 모두)", required = false) transactionId: Long?,
         @McpToolParam(description = "웹 요청 id (internal · external 요청 하나의 로그)", required = false) requestId: String?,
         @McpToolParam(
-            description = "검색어 (Lucene query_string, 여러 개는 AND). 예: 네이버페이, message:텔레그램, tool:ledger_reask, http.response.status_code:[400 TO 599]",
+            description = "검색어 (Lucene query_string, 여러 개는 AND). 예: 네이버페이, message:텔레그램, tool:ledger_reask, responseStatus:[400 TO 599], requestUri:\"/mcp\"",
             required = false,
         ) query: String?,
         @McpToolParam(description = "최근 몇 분. 기본 60, 최대 14일(20160)", required = false) minutes: Long?,

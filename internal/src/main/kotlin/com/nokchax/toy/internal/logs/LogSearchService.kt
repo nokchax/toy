@@ -11,7 +11,8 @@ import java.time.format.DateTimeFormatter
 
 /**
  * 앱 로그 검색 (OpenSearch 의 toy-logs). 앱 · 레벨 · 결제 id · 요청 id · 검색어 · 기간으로 거르고, 시간 순으로 돌려준다.
- * 필드는 "http.request.body.content" 처럼 점으로 펼친다. 긴 글(본문 · 결과)은 full 이 아니면 앞부분만.
+ * 앱 필드는 camelCase 한 단계 이름(requestBody 등)이고, ECS 가 겹쳐 넣은 필드는 "log.level" 처럼 점으로 펼친다.
+ * 긴 글(본문 · 결과)은 full 이 아니면 앞부분만.
  */
 @Service
 class LogSearchService(

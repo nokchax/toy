@@ -27,12 +27,14 @@ class EcsLogFormatTest {
 
         val json = withLogFields(LogFields.TRANSACTION_ID to 6L, LogFields.JOB to "ledger-interpret") {
             val event = LoggingEvent("test", context.getLogger("com.nokchax.toy.Test"), Level.INFO, "답을 품목 2개로 바꿈", null, null)
-            event.addKeyValuePair(KeyValuePair("http.request.body.content", "{\"a\":1}"))
+            event.addKeyValuePair(KeyValuePair("requestBody", "{\"a\":1}"))
+            event.addKeyValuePair(KeyValuePair("elapsedTime", 5L))
             String(encoder.encode(event), Charsets.UTF_8)
         }
         MDC.clear()
 
         assertThat(json).contains("\"transactionId\":\"6\"", "\"job\":\"ledger-interpret\"", "\"service\":{\"name\":\"toy-bot\"}", "\"level\":\"INFO\"", "답을 품목 2개로 바꿈")
-        assertThat(json).contains("\"http\":{\"request\":{\"body\":{\"content\":\"{\\\"a\\\":1}\"}}}")
+        // payload 필드는 camelCase 한 단계 이름 그대로, 숫자는 숫자로
+        assertThat(json).contains("\"requestBody\":\"{\\\"a\\\":1}\"", "\"elapsedTime\":5")
     }
 }

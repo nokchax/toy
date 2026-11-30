@@ -14,7 +14,8 @@ import org.springframework.stereotype.Component
 import tools.jackson.databind.json.JsonMapper
 
 /**
- * MCP 도구 호출마다 한 줄: 도구 이름 · 결과 · 걸린 시간 · 돌려준 값(JSON, 앞부분만).
+ * MCP 도구 호출마다 한 줄: 결과(성공 · 거절 · 실패)는 메시지, 도구 이름은 MDC tool,
+ * 걸린 시간은 elapsedTime(ms), 돌려준 값(JSON, 앞부분만)은 mcpResult, 거절 이유는 mcpError 필드.
  * 인자는 요청 로그(RequestLogFilter 의 /mcp 요청 본문)에 있고, id 인자(transactionId 등)는 MDC 필드로도 붙인다.
  * MCP 응답은 SSE 라서 요청 로그에 응답 본문이 없어 여기서 남긴다.
  */
@@ -35,16 +36,26 @@ class McpToolLogAspect(
             try {
                 call.proceed().also { result ->
                     log.atInfo {
-                        message = "MCP 도구 $name 성공 (${elapsedMs(started)}ms)"
-                        payload = if (name in QUIET_TOOLS) emptyMap() else mapOf("mcp.result" to resultText(result))
+                        message = "MCP 도구 성공"
+                        payload = listOfNotNull(
+                            "elapsedTime" to elapsedMs(started),
+                            if (name in QUIET_TOOLS) null else "mcpResult" to resultText(result),
+                        ).toMap()
                     }
                 }
             } catch (e: BotException) {
                 // 잘못된 인자 등 예상한 실패: 이유는 호출한 쪽이 받는다
-                log.warn { "MCP 도구 $name 거절 (${elapsedMs(started)}ms): ${e.message}" }
+                log.atWarn {
+                    message = "MCP 도구 거절"
+                    payload = mapOf("elapsedTime" to elapsedMs(started), "mcpError" to e.message)
+                }
                 throw e
             } catch (e: Exception) {
-                log.error(e) { "MCP 도구 $name 실패 (${elapsedMs(started)}ms)" }
+                log.atError {
+                    message = "MCP 도구 실패"
+                    cause = e
+                    payload = mapOf("elapsedTime" to elapsedMs(started))
+                }
                 throw e
             }
         }
