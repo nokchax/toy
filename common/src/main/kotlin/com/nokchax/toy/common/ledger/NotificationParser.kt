@@ -21,6 +21,21 @@ object NotificationParser {
         Regex("""결제\s*예정|결제일|청구\s*(금액|예정|서|내역)|명세서|납부""") to "청구 · 결제 예정 안내",
         Regex("""거절|실패|오류|불가|비밀번호""") to "승인 거절 · 오류 안내",
     )
+
+    /**
+     * 결제 알림을 보내지 않는 메신저 · 협업 앱 (폰이 보낸 앱 이름). 대화 · 공지에 "법인카드", "승인" 같은 말이 섞여 결제로 읽히는 것을 막는다.
+     * 카카오톡은 넣지 않는다 (카드사 알림톡이 카카오톡으로 온다)
+     */
+    private val CHAT_APPS = setOf(
+        "com.Slack",
+        "org.telegram.messenger",
+        "com.discord",
+        "jp.naver.line.android",
+        "com.microsoft.teams",
+        "com.whatsapp",
+        "com.facebook.orca",
+        "com.google.android.apps.dynamite",
+    )
     private val PAYMENT_WORD = Regex("""승인|결제|사용""")
     private val CANCEL_WORD = Regex("""취소""")
 
@@ -33,7 +48,7 @@ object NotificationParser {
     private val FOREIGN = Regex("""(USD|JPY|EUR|CNY|GBP|HKD|SGD|AUD|CAD)\s?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)|(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s?(USD|JPY|EUR|CNY|GBP|HKD|SGD|AUD|CAD|달러)""")
 
     /** 원이 없는 금액: 쉼표 금액, 또는 날짜 · 시각 · 카드번호에 붙지 않은 세 자리 이상 숫자 */
-    private val BARE = Regex("""(?<![\d/:(*.,])(\d{1,3}(?:,\d{3})+|\d{3,})(?![\d/:)*.,]|\s?개월)""")
+    private val BARE = Regex("""(?<![\d/:(*.,])(\d{1,3}(?:,\d{3})+|\d{3,})(?![\d/:)*.,]|\s?개월|\s?년)""")
 
     private val DATE_TIME = Regex("""(\d{1,2})[/.-](\d{1,2})\s*(\d{1,2}):(\d{2})""")
     private val KOREAN_DATE_TIME = Regex("""(\d{1,2})월\s*(\d{1,2})일\s*(\d{1,2}):(\d{2})""")
@@ -64,7 +79,9 @@ object NotificationParser {
     private val EDGE = Regex("""^[\s()\[\]<>·:/,.|~\-]+|[\s()\[\]<>·:/,.|~\-]+$""")
     private val LETTER = Regex("""[가-힣A-Za-z]""")
 
-    fun parse(raw: String, receivedAt: ZonedDateTime): ParseResult {
+    /** sender: 알림을 보낸 앱 (폰이 X-Source-App 으로 보낸다). 메신저 앱이면 결제가 아니다 */
+    fun parse(raw: String, receivedAt: ZonedDateTime, sender: String? = null): ParseResult {
+        if (sender != null && CHAT_APPS.any { it.equals(sender, ignoreCase = true) }) return ParseResult.NotPayment("메신저 앱 알림 ($sender)")
         val body = INVISIBLE.replace(raw, "")
         NOT_PAYMENT.firstOrNull { (regex, _) -> regex.containsMatchIn(body) }?.let { return ParseResult.NotPayment(it.second) }
         if (!PAYMENT_WORD.containsMatchIn(body)) return ParseResult.NotPayment("승인 · 결제 문구가 없음")

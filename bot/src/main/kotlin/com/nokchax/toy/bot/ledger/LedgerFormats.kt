@@ -38,7 +38,14 @@ object LedgerFormats {
     fun questionButtons(q: QuestionView): List<List<Button>> = buttons(
         *q.choices.mapIndexed { i, choice -> listOf(Button("↩️ ${choice.ellipsis(CHOICE_LENGTH)}", "/lg pick ${q.id} ${i + 1}")) }.toTypedArray(),
         listOf(Button("⏭ 건너뛰기", "/lg skip ${q.id}"), Button("🔕 이 가게는 안 묻기", "/lg never ${q.id}")),
+        listOf(Button("🗑 결제 아님 (삭제)", "/lg del ${q.transactionId}")),
     )
+
+    /** 닫힌 질문 메시지 아래 버튼: 답했거나 건너뛴 결제도 나중에 지울 수 있게 */
+    fun closedButtons(q: QuestionView): List<List<Button>> = when (q.status) {
+        LedgerQuestionStatus.ANSWERED, LedgerQuestionStatus.SKIPPED -> itemButtons(q.transactionId)
+        else -> emptyList()
+    }
 
     /** 답한 뒤 질문 메시지를 이렇게 바꾼다 */
     fun closed(q: QuestionView): String = when (q.status) {
@@ -70,7 +77,18 @@ object LedgerFormats {
     }
 
     /** 품목을 보여 준 메시지 아래 버튼 */
-    fun itemButtons(transactionId: Long): List<List<Button>> = buttons(listOf(Button("🏷 분류 바꾸기", "/lg recat $transactionId")))
+    fun itemButtons(transactionId: Long): List<List<Button>> = buttons(listOf(Button("🏷 분류 바꾸기", "/lg recat $transactionId"), Button("🗑 삭제", "/lg del $transactionId")))
+
+    /** 지우기 전에 한 번 묻는다 (버튼을 잘못 누르는 경우) */
+    fun deleteConfirm(p: PaymentItems): String = "${paymentItems(p)}\n\n🗑 이 결제를 지울까옹? 합계 · 통계에서 빠진다옹 (나중에 되돌릴 수 있다옹)"
+
+    fun deleteConfirmButtons(transactionId: Long): List<List<Button>> = buttons(
+        listOf(Button("🗑 지우기", "/lg delok $transactionId"), Button("↩️ 그대로", "/lg items $transactionId")),
+    )
+
+    fun deleted(p: PaymentItems): String = "🗑 지웠다옹 (합계에서 뺐다옹)\n${paymentItems(p)}"
+
+    fun deletedButtons(transactionId: Long): List<List<Button>> = buttons(listOf(Button("↩️ 되돌리기", "/lg undel $transactionId")))
 
     fun categoryPicker(p: PaymentItems): String = "${paymentItems(p)}\n\n🏷 어떤 분류로 바꿀까옹? 품목이 여럿이면 모두 바꾼다옹"
 

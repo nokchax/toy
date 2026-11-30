@@ -21,6 +21,15 @@ class NotificationParserTest {
     private fun at(month: Int, day: Int, hour: Int, minute: Int, year: Int = 2026) = ZonedDateTime.of(year, month, day, hour, minute, 0, 0, seoul)
 
     @Test
+    fun `메신저 앱 알림은 결제가 아니고, 연도는 금액이 아니다`() {
+        val notice = "공지 채널: 자금팀\n11월 법인카드 및 회계 마감 안내. 미승인 건은 지급이월 될 수 있습니다. 1. 마감완료기한 : 2026년 12월 3일(목) 2. 마감대상 (1) 법인카드 정산서"
+
+        assertThat(NotificationParser.parse(notice, receivedAt, "com.Slack")).isEqualTo(ParseResult.NotPayment("메신저 앱 알림 (com.Slack)"))
+        assertThat(NotificationParser.parse(notice, receivedAt, "com.samsung.android.messaging")).isEqualTo(ParseResult.Failure("금액을 찾지 못함"))
+        assertThat(payment("신한카드(1234)승인 홍*동 12,500원 11/29 12:34 스타벅스강남점", receivedAt).amount).isEqualByComparingTo("12500")
+    }
+
+    @Test
     fun `한 줄 문자 (신한 형식)`() {
         val p = payment("[Web발신]\n신한카드(1234)승인 홍*동 12,500원(일시불)11/29 12:34 스타벅스강남점 누적1,234,567원")
 

@@ -128,7 +128,26 @@ class LedgerHandler(
         return TextResponse(LedgerFormats.paymentItems(payment), LedgerFormats.itemButtons(payment.transactionId))
     }
 
-    private fun closed(question: QuestionView) = TextResponse(LedgerFormats.closed(question))
+    @SubCommand("del", aliases = ["delete", "rm"], usage = "/ledger del <결제 id>", description = "결제 지우기 (결제가 아닌 알림 등). 한 번 더 묻는다")
+    fun delete(request: BotRequest): TextResponse {
+        val payment = itemService.paymentItems(request.chatId, request.longArg(0, "/ledger del <결제 id>"))
+        if (payment.canceledAt != null) return TextResponse(LedgerFormats.deleted(payment), LedgerFormats.deletedButtons(payment.transactionId))
+        return TextResponse(LedgerFormats.deleteConfirm(payment), LedgerFormats.deleteConfirmButtons(payment.transactionId))
+    }
+
+    @SubCommand("delok", usage = "/ledger delok <결제 id>", description = "결제 지우기 확인 (버튼)")
+    fun deleteConfirmed(request: BotRequest): TextResponse {
+        val payment = itemService.cancel(request.chatId, request.longArg(0, "/ledger delok <결제 id>"), ZonedDateTime.now(clock))
+        return TextResponse(LedgerFormats.deleted(payment), LedgerFormats.deletedButtons(payment.transactionId))
+    }
+
+    @SubCommand("undel", usage = "/ledger undel <결제 id>", description = "지운 결제 되돌리기 (버튼)")
+    fun undelete(request: BotRequest): TextResponse {
+        val payment = itemService.restore(request.chatId, request.longArg(0, "/ledger undel <결제 id>"))
+        return TextResponse("${LedgerFormats.paymentItems(payment)}\n↩️ 되돌렸다옹", LedgerFormats.itemButtons(payment.transactionId))
+    }
+
+    private fun closed(question: QuestionView) = TextResponse(LedgerFormats.closed(question), LedgerFormats.closedButtons(question))
 
     companion object {
         /** null → 이번 달, last · 지난달 → 지난달, 2026-11, 11 (이번 달보다 뒤면 작년) */

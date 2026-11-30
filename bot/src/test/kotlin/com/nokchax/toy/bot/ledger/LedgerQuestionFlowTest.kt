@@ -6,6 +6,7 @@ import com.nokchax.toy.bot.command.TextResponse
 import com.nokchax.toy.bot.telegram.SendException
 import com.nokchax.toy.bot.telegram.TelegramSender
 import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
+import com.nokchax.toy.common.domain.ledger.LedgerParseStatus
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
 import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
@@ -96,6 +97,39 @@ class LedgerQuestionFlowTest(
 
         // 답할 질문이 없으면 안내만 한다
         assertThat(answerHandler.handle(chatId, null, "안녕").answered).isNull()
+    }
+
+    @Test
+    fun `결제가 아닌 알림은 버튼이나 삭제해줘 답장으로 지우고, 되돌릴 수 있다`() {
+        pay("2,026")
+        questionDispatcher.sendDue()
+        val question = questions().single()
+        val transactionId = question.transactionId
+
+        // 건너뛴 뒤에도 지울 수 있다: 닫힌 메시지에 삭제 버튼, 그 메시지에 "삭제해줘" 로 답장하면 지울지 묻는다
+        val skipped = command("/lg skip ${question.id}")
+        assertThat(skipped.buttons.flatten().map { it.callback }).contains("/lg del $transactionId")
+        val asked = answerHandler.handle(chatId, question.telegramMessageId, "이거는 필요 없는건데 삭제해줘")
+        assertThat(asked.reply).contains("지울까옹")
+        assertThat(asked.buttons.flatten().map { it.callback }).containsExactly("/lg delok $transactionId", "/lg items $transactionId")
+        assertThat(transactionRepository.findById(transactionId).orElseThrow().canceledAt).isNull()
+
+        val deleted = command("/lg delok $transactionId")
+        assertThat(deleted.text).contains("지웠다옹")
+        assertThat(transactionRepository.findById(transactionId).orElseThrow().canceledAt).isNotNull()
+        assertThat(answerHandler.handle(chatId, question.telegramMessageId, "삭제").reply).contains("이미 지운 결제")
+        assertThat(command("/lg del $transactionId").text).contains("지웠다옹")
+
+        assertThat(command("/lg undel $transactionId").text).contains("되돌렸다옹")
+        assertThat(transactionRepository.findById(transactionId).orElseThrow().canceledAt).isNull()
+    }
+
+    @Test
+    fun `메신저 앱 알림은 결제로 만들지 않는다`() {
+        ingestService.ingestNotification(chatId, "com.Slack", "공지: 법인카드 마감 안내. 미승인 건 지급이월. 마감기한 2026년 12월 3일")
+
+        assertThat(transactionRepository.findAll()).isEmpty()
+        assertThat(rawMessageRepository.findAll().single().parseStatus).isEqualTo(LedgerParseStatus.IGNORED)
     }
 
     @Test

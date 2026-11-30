@@ -31,6 +31,8 @@ class LedgerAnswerHandler(
     private val log = KotlinLogging.logger {}
 
     fun handle(chatId: Long, replyToMessageId: Int?, text: String): AnswerOutcome = try {
+        // 결제 메시지에 "삭제해줘" 처럼 답장하면 (질문 상태와 상관없이) 지울지 묻는다
+        if (DELETE_REQUEST.containsMatchIn(text)) replyToMessageId?.let { questionService.byMessage(chatId, it) }?.let { return deleteRequest(it) }
         // 이미 답한(품목이 있는) 결제 메시지에 답장하면 품목 고치기
         replyToMessageId?.let { questionService.answeredByMessage(chatId, it) }?.let { return revise(it, text) }
 
@@ -43,6 +45,13 @@ class LedgerAnswerHandler(
         }
     } catch (e: BotException) {
         AnswerOutcome(e.message ?: "기록하지 못했다옹")
+    }
+
+    /** 지울지 묻는 메시지. 지우는 건 버튼(/lg delok)으로 한다 */
+    private fun deleteRequest(question: QuestionView): AnswerOutcome {
+        val payment = itemService.paymentItems(question.chatId, question.transactionId)
+        if (payment.canceledAt != null) return AnswerOutcome("이미 지운 결제다옹", buttons = LedgerFormats.deletedButtons(payment.transactionId))
+        return AnswerOutcome(LedgerFormats.deleteConfirm(payment), buttons = LedgerFormats.deleteConfirmButtons(payment.transactionId))
     }
 
     /** 자연어로 품목 고치기 ("마른오징어는 간식이야", "콜라는 빼줘"). 고친 뒤 결제 메시지를 바꾼다 */
@@ -126,6 +135,9 @@ class LedgerAnswerHandler(
     }
 
     companion object {
+        /** 결제 메시지에 답장한 글이 지워 달라는 말인지 ("삭제해줘", "지워줘", "필요 없어") */
+        private val DELETE_REQUEST = Regex("""삭제|지워|지우기|필요\s*없""")
+
         private const val NO_QUESTION = "답을 기다리는 결제가 없다옹.\n" +
             "직접 적으려면 \"점심 김치찌개 9000원\" 처럼 보내고, 이미 기록한 결제를 고치려면 그 결제 메시지에 답장해줘라옹 (예: 마른오징어는 간식이야).\n" +
             "명령어는 /help 를 봐줘라옹"

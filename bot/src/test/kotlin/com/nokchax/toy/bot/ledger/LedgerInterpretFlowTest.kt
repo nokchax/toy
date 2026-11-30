@@ -218,7 +218,7 @@ class LedgerInterpretFlowTest(
         val changed = command("/lg setcat ${transaction.id} $date")
 
         assertThat(changed.text).contains("분류를 바꿨다옹", "→ 치킨 18,000원 (식비 > 데이트)")
-        assertThat(changed.buttons.flatten().single().callback).isEqualTo("/lg recat ${transaction.id}")
+        assertThat(changed.buttons.flatten().map { it.callback }).containsExactly("/lg recat ${transaction.id}", "/lg del ${transaction.id}")
         assertThat(itemRepository.findAll().map { it.category }).containsOnly(Category("식비", "데이트"))
         assertThat(transactionRepository.findAll().single().category).isEqualTo(Category("식비", "데이트"))
 
@@ -242,7 +242,7 @@ class LedgerInterpretFlowTest(
 
         assertThat(outcome.reply).contains("품목 2개를 읽었다옹")
         assertThat(outcome.answeredText).contains("✅ 쿠팡이츠 21,000원", "→ 치킨 18,000원 (식비 > 배달)")
-        assertThat(outcome.answeredButtons.flatten().single().text).isEqualTo("🏷 분류 바꾸기")
+        assertThat(outcome.answeredButtons.flatten().map { it.text }).containsExactly("🏷 분류 바꾸기", "🗑 삭제")
         val question = questionRepository.findAll().single()
         assertThat(question.answerText).isEqualTo("콜라는 동료꺼 · 📷 치킨, 콜라")
         assertThat(question.interpretedAt).isNotNull()
