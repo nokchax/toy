@@ -3,7 +3,8 @@
 // - 도구는 toy MCP(internal)만. Claude Code 기본 도구(Bash · 파일 등)는 모두 끈다 (--tools "").
 // - AUTO_TOOLS 밖의 도구(지우기 · 크롤 바꾸기 등)는 권한 게이트(gate.mjs)를 거친다: /chat 응답이 status=confirm 으로 끝나고,
 //   bot 이 ▶ 실행 / ✋ 그만 버튼을 보여 준 뒤 POST /confirm 으로 결과를 넘기면 이어서 처리한다.
-// - 세션은 대화를 기억한다 ("방금 것"). 40턴 · 12시간이 지나거나 프로세스가 죽으면 새로 띄운다.
+// - 세션은 대화를 기억한다 ("방금 것"). 40턴 · 12시간이 지나거나, 턴이 실패하거나, 프로세스가 죽으면 새로 띄운다.
+//   도구 목록은 세션을 띄울 때 받는다. internal 을 배포하면 워크플로가 이 컨테이너를 재시작해 새 목록을 받게 한다.
 // - 토큰(CLAUDE_CODE_OAUTH_TOKEN)이 없으면 /chat 이 503 disabled 를 돌려주고 bot 은 API 라우터로 처리한다.
 import http from 'node:http'
 import fs from 'node:fs'
@@ -98,7 +99,13 @@ class Session {
       this.waiter = null
       const usage = ev.usage ?? {}
       log('INFO', `턴 끝 (${ev.subtype})`, { chatId: String(this.chatId), tools, durationMs: Date.now() - started, inputTokens: usage.input_tokens, cacheReadTokens: usage.cache_read_input_tokens, outputTokens: usage.output_tokens })
-      resolve(ev.is_error ? { status: 'error', message: ev.result || ev.subtype } : { status: 'ok', text: ev.result ?? '' })
+      if (ev.is_error) {
+        // 실패한 세션은 다시 쓰지 않는다: 다음 글은 새 세션(도구 목록 · 연결을 새로 받음)으로. 이번 글은 bot 이 API 라우터로 처리한다
+        resolve({ status: 'error', message: ev.result || ev.subtype })
+        this.close(`턴 실패 (${ev.subtype})`)
+      } else {
+        resolve({ status: 'ok', text: ev.result ?? '' })
+      }
     }
   }
 

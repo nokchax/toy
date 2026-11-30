@@ -165,7 +165,8 @@ Content-Type: text/plain
 `/` 명령어와 버튼은 그대로 명령으로 처리한다. 일반 글은 ① 상주 Claude Code 세션 → (못 쓰면) ② API 라우터 → (못 쓰면) ③ 규칙 순서로 처리한다.
 
 **① 상주 Claude Code 세션** (`claude-agent` 컨테이너, `ops/claude-agent`)
-- 채팅마다 `claude -p --input-format stream-json` 프로세스 하나를 띄워 두고 글을 넘긴다. 대화를 기억해서 "방금 것" 을 안다. 40턴 · 12시간마다 새 세션.
+- 채팅마다 `claude -p --input-format stream-json` 프로세스 하나를 띄워 두고 글을 넘긴다. 대화를 기억해서 "방금 것" 을 안다. 40턴 · 12시간마다, 턴이 실패하면 새 세션.
+- 도구 목록은 세션을 띄울 때 받는다. internal 을 배포하면 워크플로가 `claude-agent` 를 재시작해 새 도구가 바로 보인다 (대화 기억은 초기화). 새 도구는 `AUTO_TOOLS` 에 넣기 전까지 🔐 확인을 거친다.
 - 도구는 toy MCP(internal)만 (`--tools ""`, `--strict-mcp-config`). MCP 에 있는 기능(가계부 · 크롤 · 주문내역 브라우저 · 로그)을 모두 쓴다.
 - 조회와 되돌릴 수 있는 가계부 기록(답 달기 · 직접 기록 · 품목 고치기 등)은 바로 한다. 그 밖의 도구(지우기 · 취소 · 크롤 등록 · 끄기 등)는 권한 게이트(`gate.mjs`, `--permission-prompt-tool`)를 거쳐 bot 이 "🔐 이렇게 할까옹?" ▶ 실행 / ✋ 그만 버튼으로 묻는다 (`/lg agentok · agentno`, 10분 지나면 하지 않음).
 - 할 수 없으면 요청 · 살펴본 것 · 판단 · 결과 · 해 볼 것을 정리해 답한다 (`system-prompt.md`).
