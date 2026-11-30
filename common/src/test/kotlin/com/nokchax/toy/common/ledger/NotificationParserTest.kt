@@ -21,6 +21,21 @@ class NotificationParserTest {
     private fun at(month: Int, day: Int, hour: Int, minute: Int, year: Int = 2026) = ZonedDateTime.of(year, month, day, hour, minute, 0, 0, seoul)
 
     @Test
+    fun `토스 앱 알림 (카드 ・ 가맹점(일시불) 줄, 아래 안내 문구는 가맹점이 아님)`() {
+        val p = payment("66,400원 결제 완료\nMr.Life ・ 무신사(일시불)\n보너스 포인트 적립 가능")
+
+        assertThat(p.merchant).isEqualTo("무신사")
+        assertThat(p.paymentMethod).isEqualTo("Mr.Life")
+        assertThat(p.amount).isEqualByComparingTo("66400")
+        assertThat(p.installmentMonths).isZero()
+        assertThat(p.paidAt).isEqualTo(receivedAt)
+
+        val installment = payment("120,000원 결제 완료\n삼성카드 ・ 오늘의집(3개월)\n이벤트 혜택 확인하기")
+        assertThat(installment.merchant).isEqualTo("오늘의집")
+        assertThat(installment.installmentMonths).isEqualTo(3)
+    }
+
+    @Test
     fun `메신저 앱 알림은 결제가 아니고, 연도는 금액이 아니다`() {
         val notice = "공지 채널: 자금팀\n11월 법인카드 및 회계 마감 안내. 미승인 건은 지급이월 될 수 있습니다. 1. 마감완료기한 : 2026년 12월 3일(목) 2. 마감대상 (1) 법인카드 정산서"
 

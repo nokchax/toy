@@ -44,6 +44,9 @@ object NotificationParser {
 
     /** 카드사 앱 알림처럼 항목 이름이 붙은 줄 ("- 가맹점명: 네이버페이"). 있으면 이 값을 가맹점으로 쓴다 */
     private val LABELED_MERCHANT = Regex("""가맹점(?:명)?\s*[:：]\s*([^\n]+)""")
+
+    /** 토스 앱 알림처럼 "카드 ・ 가맹점(일시불)" 로 오는 줄 (Mr.Life ・ 무신사(일시불)). 아래 줄의 안내 문구(포인트 적립 가능)를 가맹점으로 읽지 않게 이 줄을 먼저 본다 */
+    private val DOT_MERCHANT = Regex("""^\s*([^\n・·]+?)\s*[・·]\s*([^\n・·(]+?)\s*\((?:일시불|\d{1,2}\s?개월)\)""", RegexOption.MULTILINE)
     private val KRW = Regex("""(?<![\d,.])(\d{1,3}(?:,\d{3})+|\d+)\s?원""")
     private val FOREIGN = Regex("""(USD|JPY|EUR|CNY|GBP|HKD|SGD|AUD|CAD)\s?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)|(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s?(USD|JPY|EUR|CNY|GBP|HKD|SGD|AUD|CAD|달러)""")
 
@@ -128,6 +131,7 @@ object NotificationParser {
             return "${m.groupValues[1]}카드(${m.groupValues[2]})" to m.value
         }
         CARD.find(body)?.let { return it.groupValues[1] to it.value }
+        dotLine(body)?.let { return it.groupValues[1].trim() to it.groupValues[1] }
         return PAY_APP.find(body)?.let { it.value to it.value }
     }
 
@@ -144,11 +148,16 @@ object NotificationParser {
         }
     }
 
+    /** "카드 ・ 가맹점(일시불)" 줄. 가맹점 자리가 금액이면 (다른 형식의 "· 12,500원(일시불)") 쓰지 않는다 */
+    private fun dotLine(body: String): MatchResult? = DOT_MERCHANT.find(body)
+        ?.takeIf { m -> m.groupValues.drop(1).all { LETTER.containsMatchIn(it) && !KRW.containsMatchIn(it) } }
+
     /** 아는 요소를 모두 지우고 남은 덩어리 중 마지막. 글자가 하나도 없으면 null */
     private fun findMerchant(body: String, found: List<String>): String? {
         LABELED_MERCHANT.find(body)?.let { match ->
             EDGE.replace(match.groupValues[1], "").replace(Regex("""\s+"""), " ").takeIf { it.isNotEmpty() }?.let { return it }
         }
+        dotLine(body)?.let { return it.groupValues[2].trim() }
         var text = body.replace("\r", "")
         found.forEach { text = text.replace(it, SEPARATOR.toString()) }
         NOISE.forEach { text = it.replace(text, SEPARATOR.toString()) }
