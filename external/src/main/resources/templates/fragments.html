@@ -24,10 +24,10 @@
   <span class="avatar" aria-hidden="true" th:text="${r.initial}">남</span>
   <div class="body">
     <div class="head">
-      <span class="name" th:text="${r.merchant}">가맹점</span>
+      <span class="name" th:text="${r.title}">마른오징어</span>
       <span class="tag" th:if="${r.category != null}" th:text="${r.category}">간식/카페</span>
     </div>
-    <div class="desc"><span class="time" th:text="${r.time}">20:27</span><span th:text="${r.what}">마른오징어</span></div>
+    <div class="desc"><span class="time" th:text="${r.time}">20:27</span><span th:text="${r.sub}">남부 건어물</span></div>
   </div>
   <div class="end">
     <div class="amount" th:text="${r.amount}">0원</div>

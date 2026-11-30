@@ -146,6 +146,10 @@ data class LedgerRow(
     val initial: String,
     /** 무엇을 샀는지: "펜텔 에너겔 볼펜 0.7 ×2, 고시펜 외 1개" · 답 · "답 기다리는 중" · 결제수단 */
     val what: String,
+    /** 큰 줄: 산 것(품목 · 답)이 있으면 그것, 없으면 가게 */
+    val title: String,
+    /** 작은 줄 (시각 뒤): title 이 산 것이면 가게, 아니면 what ("답 기다리는 중" · 결제수단) */
+    val sub: String,
     /** 대표 분류 꼬리표 ("간식/카페"). 분류 전이면 null */
     val category: String?,
     val amount: String,
@@ -165,12 +169,16 @@ data class LedgerRow(
                 waiting -> "답 기다리는 중"
                 else -> t.answer
             }
+            val bought = if (t.items.isNotEmpty()) items(t.items) else t.answer?.takeIf { !waiting && it.isNotBlank() }
+            val shownWhat = what?.takeIf { it.isNotBlank() } ?: t.paymentMethod ?: ""
             return LedgerRow(
                 paidAt = t.paidAt,
                 time = t.paidAt.format(TIME),
                 merchant = merchant,
                 initial = merchant.trim().take(1).ifEmpty { "?" },
-                what = what?.takeIf { it.isNotBlank() } ?: t.paymentMethod ?: "",
+                what = shownWhat,
+                title = bought ?: merchant,
+                sub = if (bought != null) merchant else shownWhat,
                 category = t.category?.let { it.minor ?: it.major },
                 amount = if (t.currency == "KRW") "${t.amount.number()}원" else "${t.amount.number()} ${t.currency}",
                 krw = t.amountKrw?.takeIf { t.currency != "KRW" }?.let { "≈${it.number()}원" },
