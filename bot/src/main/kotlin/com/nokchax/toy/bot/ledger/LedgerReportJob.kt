@@ -3,6 +3,9 @@ package com.nokchax.toy.bot.ledger
 import com.nokchax.toy.bot.telegram.SendException
 import com.nokchax.toy.bot.telegram.TelegramSender
 import com.nokchax.toy.common.ledger.LedgerSummaryService
+import com.nokchax.toy.common.logging.LogFields
+import com.nokchax.toy.common.logging.inJob
+import com.nokchax.toy.common.logging.withLogFields
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
@@ -20,20 +23,22 @@ class LedgerReportJob(
 
     @Scheduled(cron = "\${toy.ledger.report-cron:0 0 9 1 * *}", zone = "Asia/Seoul")
     fun monthly() {
-        sendReports(YearMonth.now(clock).minusMonths(1))
+        inJob("ledger-report") { sendReports(YearMonth.now(clock).minusMonths(1)) }
     }
 
     /** 보낸 채팅 수 */
     fun sendReports(month: YearMonth): Int {
         if (!sender.enabled) return 0
         return summaryService.chatsWithPayments(month).count { chatId ->
-            try {
-                sender.send(chatId, LedgerSummaryFormats.monthReport(summaryService.monthReport(chatId, month)))
-                log.info { "ledger month report $month → chat=$chatId" }
-                true
-            } catch (e: SendException) {
-                log.warn { "ledger month report $month chat=$chatId failed: ${e.message}" }
-                false
+            withLogFields(LogFields.CHAT_ID to chatId) {
+                try {
+                    sender.send(chatId, LedgerSummaryFormats.monthReport(summaryService.monthReport(chatId, month)))
+                    log.info { "$month 결산 보냄" }
+                    true
+                } catch (e: SendException) {
+                    log.warn { "$month 결산 발송 실패: ${e.message}" }
+                    false
+                }
             }
         }
     }

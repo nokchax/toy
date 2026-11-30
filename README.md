@@ -216,6 +216,15 @@ Content-Type: text/plain
 - 네이버 로그인이 풀리면 텔레그램으로 알리고(12시간에 한 번), 30분씩 쉬며 다시 해 본다. 위 "주문내역 수집 준비" 대로 다시 로그인하면 이어서 찾는다.
 - 배송지 · 연락처 같은 개인정보는 받지도 저장하지도 않는다 (브라우저 안에서 필요한 필드만 골라 받는다).
 
+## 로그
+
+- 운영(dev · prod 프로필): 콘솔(`docker logs`)은 사람이 읽는 형식, 파일은 ECS JSON (`/app/logs/<앱>.log`, compose 의 `logs` 볼륨, 하루 단위로 나눠 7일 보관). 로컬 · 테스트는 콘솔만.
+- 레벨: `com.nokchax.toy` 는 INFO, 라이브러리는 WARN.
+- 진입점에서 MDC 필드를 붙여 앱이 달라도 한 결제의 로그를 이어 본다 (`common/logging/LogContext.kt` 의 `LogFields`).
+  - 스케줄 작업: `job`, `runId` · 결제 · 질문 · 원문 · 크롤 · 알림: `transactionId`, `questionId`, `rawMessageId`, `crawlId`, `notificationId`
+  - 텔레그램: `chatId`, `updateId`, `command` · 웹 요청(internal · external): `requestId` · MCP 도구: `tool` · Claude 호출: `apiCallLogId`
+- 남기지 않는 것: 토큰 · 키 · 쿠키, 알림 · 답 원문, 사진, Claude 요청 · 응답 본문 (원문은 DB 에 있으니 로그에는 id 만), 명령 인자 (길이만).
+
 ## 로컬 실행
 
 ```sh

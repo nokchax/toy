@@ -7,6 +7,8 @@ import com.nokchax.toy.bot.command.TextResponse
 import com.nokchax.toy.bot.config.TelegramProperties
 import com.nokchax.toy.bot.ledger.LedgerAnswerHandler
 import com.nokchax.toy.bot.ledger.LedgerFormats
+import com.nokchax.toy.common.logging.LogFields
+import com.nokchax.toy.common.logging.withLogFields
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.context.SmartLifecycle
 import org.springframework.stereotype.Component
@@ -55,13 +57,18 @@ class TelegramBot(
 
     /** 처리 시간이 긴 명령(크롤 미리보기 등)이 다른 메시지를 막지 않도록 메시지마다 가상 스레드에서 처리한다. */
     override fun consume(updates: List<Update>) {
-        updates.forEach { update -> executor.submit { handle(update) } }
+        updates.forEach { update -> executor.submit { withLogFields(LogFields.UPDATE_ID to update.updateId) { handle(update) } } }
     }
 
     private fun handle(update: Update) {
-        if (update.isPlainText() || update.isPhoto()) return handleAnswer(update)
+        if (update.isPlainText() || update.isPhoto()) return withLogFields(LogFields.CHAT_ID to update.message.chatId) { handleAnswer(update) }
         val request = update.toRequest() ?: return
-        log.info { "chat=${request.chatId} /${request.command} ${request.args} ${request.options}${if (request.isCallback) " (button)" else ""}" }
+        withLogFields(LogFields.CHAT_ID to request.chatId, LogFields.COMMAND to request.command) { handleCommand(request) }
+    }
+
+    private fun handleCommand(request: BotRequest) {
+        // 인자는 가계부 답 같은 개인 내용일 수 있어서 길이만 남긴다
+        log.info { "명령 /${request.command} (인자 ${request.args.sumOf { it.length }}자${if (request.isCallback) ", 버튼" else ""})" }
 
         request.callbackQueryId?.let { sender.answerCallback(it) }
 
@@ -73,7 +80,7 @@ class TelegramBot(
                 sender.send(request.chatId, response.text, response.buttons)
             }
         } catch (e: SendException) {
-            if (!e.ignorable) log.warn { "reply failed chat=${request.chatId}: ${e.message}" }
+            if (!e.ignorable) log.warn { "응답 발송 실패: ${e.message}" }
         }
     }
 
@@ -98,12 +105,14 @@ class TelegramBot(
         } else {
             answerHandler.handle(chatId, replyTo, message.text)
         }
-        log.info { "chat=$chatId ledger ${if (message.hasPhoto()) "photo" else "answer"} → ${outcome.answered?.let { "question#${it.id}" } ?: "no question"}" }
-        try {
-            outcome.answered?.telegramMessageId?.let { sender.edit(chatId, it, outcome.answeredText ?: LedgerFormats.closed(outcome.answered), outcome.answeredButtons) }
-            sender.send(chatId, outcome.reply, outcome.buttons)
-        } catch (e: SendException) {
-            if (!e.ignorable) log.warn { "reply failed chat=$chatId: ${e.message}" }
+        withLogFields(LogFields.QUESTION_ID to outcome.answered?.id, LogFields.TRANSACTION_ID to outcome.answered?.transactionId) {
+            log.info { "가계부 ${if (message.hasPhoto()) "사진" else "글"} 받음 → ${if (outcome.answered != null) "질문의 답" else "질문 없음"}" }
+            try {
+                outcome.answered?.telegramMessageId?.let { sender.edit(chatId, it, outcome.answeredText ?: LedgerFormats.closed(outcome.answered), outcome.answeredButtons) }
+                sender.send(chatId, outcome.reply, outcome.buttons)
+            } catch (e: SendException) {
+                if (!e.ignorable) log.warn { "응답 발송 실패: ${e.message}" }
+            }
         }
     }
 

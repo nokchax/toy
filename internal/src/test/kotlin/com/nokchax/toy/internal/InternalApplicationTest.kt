@@ -2,7 +2,10 @@ package com.nokchax.toy.internal
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.test.system.CapturedOutput
+import org.springframework.boot.test.system.OutputCaptureExtension
 import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.test.context.ActiveProfiles
 import java.net.URI
@@ -13,6 +16,7 @@ import java.net.http.HttpResponse
 /** 실제 서버를 띄워 API 키 검사, REST API, MCP 도구 목록을 HTTP 로 확인한다. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
+@ExtendWith(OutputCaptureExtension::class)
 class InternalApplicationTest {
 
     @LocalServerPort
@@ -90,6 +94,22 @@ class InternalApplicationTest {
 
         assertThat(tools.statusCode()).isEqualTo(200)
         assertThat(tools.body()).contains("list_crawls", "register_crawl", "run_crawl", "preview_crawl", "set_crawl_track_value", "crawl_values", "ledger_raw_messages", "ledger_transactions", "ledger_questions", "ledger_categories", "ledger_recategorize", "ledger_update_items", "ledger_cancel_transaction", "ledger_restore_transaction", "ledger_reask", "reprocess_ledger")
+    }
+
+    @Test
+    fun `MCP 도구를 부르면 도구 이름 · 결과를 로그로 남긴다`(output: CapturedOutput) {
+        val init = mcp(
+            """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}""",
+        )
+        val sessionId = init.headers().firstValue("Mcp-Session-Id").orElseThrow()
+        mcp("""{"jsonrpc":"2.0","method":"notifications/initialized"}""", sessionId)
+
+        val ok = mcp("""{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"ledger_categories","arguments":{}}}""", sessionId)
+        val rejected = mcp("""{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"ledger_reask","arguments":{"transactionId":999}}}""", sessionId)
+
+        assertThat(ok.body()).contains("식비")
+        assertThat(rejected.body()).contains("없는 결제")
+        assertThat(output.out).contains("MCP 도구 ledger_categories 성공", "MCP 도구 ledger_reask 거절", "POST /mcp → 200")
     }
 
     @Test

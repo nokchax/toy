@@ -22,7 +22,7 @@ class CommandDispatcher(
             return TextResponse("아직 허용된 채팅이 없다옹.\n이 채팅의 id: ${request.chatId}\nTOY_TELEGRAM_ALLOWED_CHAT_IDS 에 추가해줘라옹")
         }
         if (!isAllowed(request.chatId)) {
-            log.warn { "ignored chat=${request.chatId} command=${request.command}" }
+            log.warn { "허용되지 않은 채팅의 명령 무시" }
             return null
         }
 
@@ -39,7 +39,7 @@ class CommandDispatcher(
         } catch (e: BotException) {
             TextResponse(e.message ?: "잘못된 요청이다옹")
         } catch (e: Exception) {
-            log.error(e) { "command failed: /${request.command} ${request.args}" }
+            log.error(e) { "명령 실패: /${request.command} (인자 ${request.args.size}개)" }
             TextResponse("망가졌다옹… (${e.javaClass.simpleName}) 로그를 확인해줘라옹")
         }
     }

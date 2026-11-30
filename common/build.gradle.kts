@@ -1,3 +1,5 @@
+import org.springframework.boot.gradle.plugin.SpringBootPlugin
+
 plugins {
     kotlin("plugin.jpa")
 }
@@ -8,6 +10,11 @@ dependencies {
 
     runtimeOnly("org.flywaydb:flyway-mysql")
     runtimeOnly("com.mysql:mysql-connector-j")
+
+    // 웹 앱(internal · external)만 쓰는 RequestLogFilter 용. bot · crawler 에는 들어가지 않는다
+    compileOnly(platform(SpringBootPlugin.BOM_COORDINATES))
+    compileOnly("org.springframework:spring-web")
+    compileOnly("jakarta.servlet:jakarta.servlet-api")
 }
 
 allOpen {

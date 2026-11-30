@@ -14,6 +14,9 @@ import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
 import com.nokchax.toy.common.exception.botError
 import com.nokchax.toy.common.function.ellipsis
+import com.nokchax.toy.common.logging.LogFields
+import com.nokchax.toy.common.logging.withLogFields
+import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
@@ -33,6 +36,7 @@ class LedgerItemService(
     private val categoryService: LedgerCategoryService,
     private val questionService: LedgerQuestionService,
 ) {
+    private val log = KotlinLogging.logger {}
 
     /** 답을 품목으로 바꿀 차례인 질문 */
     @Transactional(readOnly = true)
@@ -91,7 +95,9 @@ class LedgerItemService(
                 installmentMonths = 0,
             ),
         )
-        return ManualResult(transaction.id, merchant.displayName, amount, replaceItems(transaction, items, LedgerItemSource.MANUAL))
+        val saved = replaceItems(transaction, items, LedgerItemSource.MANUAL)
+        withLogFields(LogFields.TRANSACTION_ID to transaction.id) { log.info { "수동 결제 만듦 (품목 ${saved.size}개)" } }
+        return ManualResult(transaction.id, merchant.displayName, amount, saved)
     }
 
     /** 결제와 그 품목 (분류 바꾸기 화면) */
@@ -102,7 +108,8 @@ class LedgerItemService(
     @Transactional
     fun revise(chatId: Long, transactionId: Long, items: List<NewItem>): PaymentItems {
         val transaction = transaction(chatId, transactionId)
-        replaceItems(transaction, items, LedgerItemSource.ANSWER)
+        val saved = replaceItems(transaction, items, LedgerItemSource.ANSWER)
+        changed(transaction) { "품목을 ${saved.size}개로 고침" }
         return view(transaction)
     }
 
@@ -113,6 +120,7 @@ class LedgerItemService(
         val resolved = categoryService.resolve(chatId, category.label)
         itemRepository.findAllByTransactionIdInOrderById(listOf(transaction.id)).forEach { it.categorize(resolved) }
         transaction.categorize(resolved)
+        changed(transaction) { "분류를 ${resolved.label} 로 바꿈" }
         return view(transaction)
     }
 
@@ -123,6 +131,7 @@ class LedgerItemService(
         if (transaction.canceledAt != null) botError("이미 취소된 결제다옹: #$transactionId")
         transaction.cancel(now)
         questionService.cancelFor(transaction.id)
+        changed(transaction) { "취소로 표시" }
         return view(transaction)
     }
 
@@ -132,8 +141,11 @@ class LedgerItemService(
         val transaction = transaction(chatId, transactionId)
         if (transaction.canceledAt == null) botError("취소되지 않은 결제다옹: #$transactionId")
         transaction.restore()
+        changed(transaction) { "취소를 되돌림" }
         return view(transaction)
     }
+
+    private fun changed(transaction: LedgerTransaction, message: () -> String) = withLogFields(LogFields.TRANSACTION_ID to transaction.id) { log.info(message) }
 
     private fun transaction(chatId: Long, transactionId: Long): LedgerTransaction = transactionRepository.findById(transactionId)
         .filter { it.chatId == chatId }
