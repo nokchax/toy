@@ -101,11 +101,15 @@ class LedgerHandler(
         return TextResponse("${LedgerFormats.closed(question)}\n🔕 ${question.merchant} 은(는) 앞으로 묻지 않는다옹")
     }
 
-    @SubCommand("recat", usage = "/ledger recat <결제 id>", description = "분류 바꾸기 (버튼)")
+    /** 대분류를 고르고, 소분류가 있으면 대분류 번호를 붙여 다시 불러 소분류를 고른다 */
+    @SubCommand("recat", usage = "/ledger recat <결제 id> [대분류 번호]", description = "분류 바꾸기 (버튼)")
     fun recategorize(request: BotRequest): TextResponse {
-        val payment = itemService.paymentItems(request.chatId, request.longArg(0, "/ledger recat <결제 id>"))
+        val payment = itemService.paymentItems(request.chatId, request.longArg(0, "/ledger recat <결제 id> [대분류 번호]"))
         val choices = categoryService.choices(request.chatId)
-        return TextResponse(LedgerFormats.categoryPicker(payment), LedgerFormats.categoryButtons(payment.transactionId, choices, payment.category))
+        val majorNo = request.arg(1)?.let { it.toIntOrNull() ?: botError("/ledger recat <결제 id> [대분류 번호]") }
+            ?: return TextResponse(LedgerFormats.categoryPicker(payment), LedgerFormats.majorButtons(payment.transactionId, choices, payment.category))
+        val major = LedgerFormats.majors(choices).getOrNull(majorNo - 1) ?: botError("분류 목록이 바뀌었다옹. 다시 골라줘라옹")
+        return TextResponse("${LedgerFormats.categoryPicker(payment)}\n\n$major 의 어느 분류일까옹?", LedgerFormats.minorButtons(payment.transactionId, major, choices, payment.category))
     }
 
     @SubCommand("setcat", usage = "/ledger setcat <결제 id> <번호>", description = "분류 고르기 (버튼)")

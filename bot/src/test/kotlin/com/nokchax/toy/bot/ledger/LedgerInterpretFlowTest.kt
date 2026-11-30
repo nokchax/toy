@@ -135,7 +135,7 @@ class LedgerInterpretFlowTest(
 
     @Test
     fun `분류를 추가하면 LLM 목록에 들어가고, 지우면 그 분류 품목을 옮긴다`() {
-        assertThat(command("/lg cat").text).contains("식비 > 외식 · 배달 · 데이트 · 식재료 · 간식/카페 · 술/회식 · 기타", "교통")
+        assertThat(command("/lg cat").text).contains("식비 > 외식 · 배달 · 데이트 · 식재료 · 간식/카페 · 술/회식 · 기타", "교통/차량 > 대중교통", "보험")
 
         assertThat(command("/lg cat add 식비 야식").text).contains("식비 > 야식 추가했다옹")
         assertThat(categoryService.choices(chatId)).contains(Category("식비", "야식")).doesNotContain(Category("식비"))
@@ -200,9 +200,19 @@ class LedgerInterpretFlowTest(
         interpretJob.interpretPending()
         val transaction = transactionRepository.findAll().single()
 
+        // 1단계 대분류: 소분류가 있으면 소분류 단계로, 없으면 (보험) 바로 고른다
         val picker = command("/lg recat ${transaction.id}")
         assertThat(picker.text).contains("어떤 분류로 바꿀까옹")
-        assertThat(picker.buttons.flatten().map { it.text }).contains("✔ 식비 > 배달", "식비 > 데이트", "교통", "↩️ 그대로")
+        val majors = picker.buttons.flatten().associate { it.text to it.callback }
+        assertThat(majors).containsEntry("✔ 식비", "/lg recat ${transaction.id} 1")
+            .containsEntry("보험", "/lg setcat ${transaction.id} ${categoryService.choices(chatId).indexOf(Category("보험")) + 1}")
+            .containsKey("↩️ 그대로")
+
+        // 2단계 소분류
+        val minors = command("/lg recat ${transaction.id} 1")
+        assertThat(minors.text).contains("식비 의 어느 분류일까옹")
+        assertThat(minors.buttons.flatten().map { it.text }).contains("✔ 배달", "데이트", "← 대분류", "↩️ 그대로").doesNotContain("보험")
+        assertThat(command("/lg recat ${transaction.id} 99").text).contains("분류 목록이 바뀌었다옹")
 
         val date = categoryService.choices(chatId).indexOf(Category("식비", "데이트")) + 1
         val changed = command("/lg setcat ${transaction.id} $date")
