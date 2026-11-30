@@ -12,6 +12,7 @@ import com.nokchax.toy.common.ledger.LedgerQueryService
 import com.nokchax.toy.common.ledger.LedgerQuestionService
 import com.nokchax.toy.common.ledger.LedgerSummaryService
 import com.nokchax.toy.common.ledger.MonthReport
+import com.nokchax.toy.common.ledger.NewItem
 import com.nokchax.toy.common.ledger.Overview
 import com.nokchax.toy.common.ledger.PaymentItems
 import com.nokchax.toy.common.ledger.QuestionView
@@ -21,6 +22,7 @@ import com.nokchax.toy.common.ledger.TransactionView
 import org.springframework.ai.mcp.annotation.McpTool
 import org.springframework.ai.mcp.annotation.McpToolParam
 import org.springframework.stereotype.Component
+import java.math.BigDecimal
 import java.time.Clock
 import java.time.YearMonth
 import java.time.ZonedDateTime
@@ -88,6 +90,55 @@ class LedgerTools(
         return itemService.recategorize(chatId, transactionId, wanted)
     }
 
+    @McpTool(
+        name = "ledger_update_items",
+        description = "결제 하나의 품목을 통째로 바꾼다 (이름 · 수량 · 금액 · 분류 · 메모). 이름 · 개당 금액 · 분류 · 메모가 같은 품목은 한 줄로 합쳐진다. " +
+            "대표 분류는 금액이 가장 큰 품목의 분류. 사람이 고쳐 달라고 했을 때만 부른다. 바꾼 뒤 결제 · 품목을 돌려준다",
+    )
+    fun updateItems(
+        @McpToolParam(description = "결제 id (ledger_transactions 의 id)") transactionId: Long,
+        @McpToolParam(description = "새 품목 목록 (하나 이상). 지금 품목은 모두 지워지고 이 목록으로 바뀐다") items: List<ItemInput>,
+    ): PaymentItems {
+        if (items.isEmpty()) botError("품목이 하나는 있어야 한다옹")
+        val choices = categoryService.choices(chatId)
+        val newItems = items.map {
+            val category = Category.parse(it.category)
+            if (category !in choices) botError("없는 분류다옹: ${it.category} (ledger_categories 에서 골라줘라옹)")
+            NewItem(it.name, it.quantity ?: 1, it.amount, category, it.memo)
+        }
+        return itemService.revise(chatId, transactionId, newItems)
+    }
+
+    @McpTool(
+        name = "ledger_cancel_transaction",
+        description = "잘못 들어온 결제를 취소로 표시한다 (지우지 않음. 합계에서 빠지고 답하지 않은 질문은 닫힌다). 사람이 지워 달라고 했을 때만 부른다. ledger_restore_transaction 으로 되돌린다",
+    )
+    fun cancelTransaction(
+        @McpToolParam(description = "결제 id (ledger_transactions 의 id)") transactionId: Long,
+    ): PaymentItems = itemService.cancel(chatId, transactionId, ZonedDateTime.now(clock))
+
+    @McpTool(name = "ledger_restore_transaction", description = "ledger_cancel_transaction 으로 잘못 취소한 결제를 되살린다. 닫힌 질문은 그대로라 필요하면 ledger_reask 를 부른다")
+    fun restoreTransaction(
+        @McpToolParam(description = "결제 id (ledger_transactions 의 id)") transactionId: Long,
+    ): PaymentItems = itemService.restore(chatId, transactionId)
+
+    @McpTool(
+        name = "ledger_reask",
+        description = "결제에 대해 봇이 텔레그램으로 '무엇을 샀는지' 다시 묻게 한다 (답했거나 건너뛴 질문도, 질문이 없던 결제도). 새 답이 오면 품목을 다시 만든다. 사람이 부탁했을 때만 부른다",
+    )
+    fun reask(
+        @McpToolParam(description = "결제 id (ledger_transactions 의 id)") transactionId: Long,
+    ): QuestionView = questionService.reask(chatId, transactionId, ZonedDateTime.now(clock))
+
     @McpTool(name = "reprocess_ledger", description = "결제로 만들지 못한 원문(PENDING · FAILED · IGNORED)을 지금 파서로 다시 처리한다. 파서를 고쳐 배포한 뒤 부른다")
     fun reprocess(): ReprocessResult = ingestService.reprocess(chatId)
+
+    /** ledger_update_items 의 품목 하나 */
+    data class ItemInput(
+        @field:McpToolParam(description = "품목 이름") val name: String,
+        @field:McpToolParam(description = "수량. 없으면 1", required = false) val quantity: Int?,
+        @field:McpToolParam(description = "이 품목에 쓴 금액 (수량만큼 합친 금액). 모르면 비운다", required = false) val amount: BigDecimal?,
+        @field:McpToolParam(description = "ledger_categories 의 이름 하나 (예: \"생활용품 > 필기구\")") val category: String,
+        @field:McpToolParam(description = "메모", required = false) val memo: String?,
+    )
 }
