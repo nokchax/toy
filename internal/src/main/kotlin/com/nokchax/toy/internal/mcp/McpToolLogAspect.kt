@@ -2,6 +2,7 @@ package com.nokchax.toy.internal.mcp
 
 import com.nokchax.toy.common.exception.BotException
 import com.nokchax.toy.common.logging.LogFields
+import com.nokchax.toy.common.logging.clipForLog
 import com.nokchax.toy.common.logging.withLogFields
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.aspectj.lang.ProceedingJoinPoint
@@ -10,14 +11,18 @@ import org.aspectj.lang.annotation.Aspect
 import org.aspectj.lang.reflect.MethodSignature
 import org.springframework.ai.mcp.annotation.McpTool
 import org.springframework.stereotype.Component
+import tools.jackson.databind.json.JsonMapper
 
 /**
- * MCP 도구 호출마다 한 줄: 도구 이름 · 결과 · 걸린 시간. 인자 중 id(transactionId 등)는 MDC 필드로 붙인다.
- * 다른 인자 값은 남기지 않는다 (품목 이름 같은 개인 내용).
+ * MCP 도구 호출마다 한 줄: 도구 이름 · 결과 · 걸린 시간 · 돌려준 값(JSON, 앞부분만).
+ * 인자는 요청 로그(RequestLogFilter 의 /mcp 요청 본문)에 있고, id 인자(transactionId 등)는 MDC 필드로도 붙인다.
+ * MCP 응답은 SSE 라서 요청 로그에 응답 본문이 없어 여기서 남긴다.
  */
 @Aspect
 @Component
-class McpToolLogAspect {
+class McpToolLogAspect(
+    private val jsonMapper: JsonMapper,
+) {
     private val log = KotlinLogging.logger {}
 
     @Around("@annotation(org.springframework.ai.mcp.annotation.McpTool)")
@@ -28,7 +33,12 @@ class McpToolLogAspect {
         val started = System.nanoTime()
         return withLogFields(LogFields.TOOL to name, *ids.toTypedArray()) {
             try {
-                call.proceed().also { log.info { "MCP 도구 $name 성공 (${elapsedMs(started)}ms)" } }
+                call.proceed().also { result ->
+                    log.atInfo {
+                        message = "MCP 도구 $name 성공 (${elapsedMs(started)}ms)"
+                        payload = mapOf("mcp.result" to resultText(result))
+                    }
+                }
             } catch (e: BotException) {
                 // 잘못된 인자 등 예상한 실패: 이유는 호출한 쪽이 받는다
                 log.warn { "MCP 도구 $name 거절 (${elapsedMs(started)}ms): ${e.message}" }
@@ -39,6 +49,8 @@ class McpToolLogAspect {
             }
         }
     }
+
+    private fun resultText(result: Any?): String = runCatching { clipForLog(jsonMapper.writeValueAsBytes(result)) }.getOrElse { "(JSON 으로 못 바꿈: ${it.javaClass.simpleName})" }
 
     /** MDC 에 붙일 인자: 이름이 id 필드와 같은 것, 크롤 도구의 id (크롤 id) */
     private fun idField(signature: MethodSignature, param: String): String? = when {

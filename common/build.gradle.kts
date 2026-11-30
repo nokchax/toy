@@ -15,6 +15,8 @@ dependencies {
     compileOnly(platform(SpringBootPlugin.BOM_COORDINATES))
     compileOnly("org.springframework:spring-web")
     compileOnly("jakarta.servlet:jakarta.servlet-api")
+    testImplementation("org.springframework:spring-web")
+    testImplementation("jakarta.servlet:jakarta.servlet-api")
 }
 
 allOpen {

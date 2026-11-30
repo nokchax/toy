@@ -6,6 +6,7 @@ import ch.qos.logback.classic.spi.LoggingEvent
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.slf4j.MDC
+import org.slf4j.event.KeyValuePair
 import org.springframework.boot.logging.logback.StructuredLogEncoder
 import org.springframework.core.env.Environment
 import org.springframework.mock.env.MockEnvironment
@@ -26,10 +27,12 @@ class EcsLogFormatTest {
 
         val json = withLogFields(LogFields.TRANSACTION_ID to 6L, LogFields.JOB to "ledger-interpret") {
             val event = LoggingEvent("test", context.getLogger("com.nokchax.toy.Test"), Level.INFO, "답을 품목 2개로 바꿈", null, null)
+            event.addKeyValuePair(KeyValuePair("http.request.body.content", "{\"a\":1}"))
             String(encoder.encode(event), Charsets.UTF_8)
         }
         MDC.clear()
 
         assertThat(json).contains("\"transactionId\":\"6\"", "\"job\":\"ledger-interpret\"", "\"service\":{\"name\":\"toy-bot\"}", "\"level\":\"INFO\"", "답을 품목 2개로 바꿈")
+        assertThat(json).contains("\"http\":{\"request\":{\"body\":{\"content\":\"{\\\"a\\\":1}\"}}}")
     }
 }

@@ -42,3 +42,13 @@ inline fun <T> inJob(name: String, block: () -> T): T = withLogFields(LogFields.
 
 /** 로그를 묶는 짧은 id (runId · requestId) */
 fun shortId(): String = UUID.randomUUID().toString().take(8)
+
+/** 로그에 남기는 본문의 최대 크기 (요청 · 응답 · 도구 결과 각각). 한글 약 3,400자 */
+const val MAX_LOG_BODY_BYTES = 10 * 1024
+
+/** 본문을 [MAX_LOG_BODY_BYTES] 까지 자른다. 잘랐으면 원래 크기를 덧붙인다 */
+fun clipForLog(bytes: ByteArray, total: Long = bytes.size.toLong()): String {
+    val text = String(bytes, 0, minOf(bytes.size, MAX_LOG_BODY_BYTES), Charsets.UTF_8)
+    val size = maxOf(total, bytes.size.toLong())
+    return if (size > MAX_LOG_BODY_BYTES) "$text …(총 $size bytes 중 앞부분)" else text
+}

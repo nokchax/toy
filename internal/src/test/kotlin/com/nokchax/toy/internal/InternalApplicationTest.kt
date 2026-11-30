@@ -109,7 +109,7 @@ class InternalApplicationTest {
 
         assertThat(ok.body()).contains("식비")
         assertThat(rejected.body()).contains("없는 결제")
-        assertThat(output.out).contains("MCP 도구 ledger_categories 성공", "MCP 도구 ledger_reask 거절", "POST /mcp → 200")
+        assertThat(output.out).contains("MCP 도구 ledger_categories 성공", "MCP 도구 ledger_reask 거절", "요청 받음 POST /mcp", "POST /mcp → 200")
     }
 
     @Test

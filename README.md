@@ -223,7 +223,11 @@ Content-Type: text/plain
 - 진입점에서 MDC 필드를 붙여 앱이 달라도 한 결제의 로그를 이어 본다 (`common/logging/LogContext.kt` 의 `LogFields`).
   - 스케줄 작업: `job`, `runId` · 결제 · 질문 · 원문 · 크롤 · 알림: `transactionId`, `questionId`, `rawMessageId`, `crawlId`, `notificationId`
   - 텔레그램: `chatId`, `updateId`, `command` · 웹 요청(internal · external): `requestId` · MCP 도구: `tool` · Claude 호출: `apiCallLogId`
-- 남기지 않는 것: 토큰 · 키 · 쿠키, 알림 · 답 원문, 사진, Claude 요청 · 응답 본문 (원문은 DB 에 있으니 로그에는 id 만), 명령 인자 (길이만).
+- 웹 요청(internal · external, `RequestLogFilter`): "요청 받음" (메서드 · 경로 · 쿼리 · 헤더) 과 끝남 (상태 · 시간 · 요청 · 응답 본문 · 응답 헤더) 두 줄. 값은 JSON 필드(`http.request.headers`, `http.request.body.content`, `url.query` …)라 콘솔에는 메시지만 보인다.
+  - `/mcp` 는 응답이 SSE 라 요청 본문(JSON-RPC)만, 도구가 돌려준 값은 `McpToolLogAspect` 가 `mcp.result` 로 남긴다.
+  - 본문은 각각 10KB(한글 약 3,400자)까지. HTML · 사진은 종류와 크기만.
+- 텔레그램(bot): 받은 글 · 버튼 데이터 · 사진 설명과 보낸 · 고친 메시지(글 · 버튼)를 그대로 남긴다 (`telegram.text` 등).
+- 가리는 것: `Authorization` · `X-Api-Key` · `Cookie` · `Set-Cookie` 헤더, 쿼리의 `code` · `state` · `token` · `key` 등 값 (`***`). Claude 요청 · 응답 본문은 로그 대신 `api_call_logs` 에.
 
 ## 로컬 실행
 

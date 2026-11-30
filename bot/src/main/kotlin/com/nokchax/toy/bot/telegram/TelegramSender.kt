@@ -3,6 +3,9 @@ package com.nokchax.toy.bot.telegram
 import com.nokchax.toy.bot.command.Button
 import com.nokchax.toy.bot.command.CommandRegistry
 import com.nokchax.toy.bot.config.TelegramProperties
+import com.nokchax.toy.common.logging.LogFields
+import com.nokchax.toy.common.logging.clipForLog
+import com.nokchax.toy.common.logging.withLogFields
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Component
 import org.telegram.telegrambots.client.okhttp.OkHttpTelegramClient
@@ -44,7 +47,19 @@ class TelegramSender(
                 .disableWebPagePreview(!preview)
                 .apply { if (buttons.isNotEmpty()) replyMarkup(buttons.toMarkup()) }
                 .build(),
-        ).messageId
+        ).messageId.also { logSent("보냄", chatId, it, text, buttons) }
+    }
+
+    /** 보낸 · 고친 메시지를 그대로 남긴다 (글 · 버튼). 실패는 부른 쪽이 남긴다 */
+    private fun logSent(action: String, chatId: Long, messageId: Int, text: String, buttons: List<List<Button>>) = withLogFields(LogFields.CHAT_ID to chatId) {
+        log.atInfo {
+            message = "텔레그램 $action (message=$messageId)"
+            payload = mapOf(
+                "telegram.message_id" to messageId,
+                "telegram.text" to clipForLog(text.toByteArray()),
+                "telegram.buttons" to buttons.flatten().joinToString(" | ") { "${it.text} → ${it.callback}" },
+            )
+        }
     }
 
     /** 받은 사진 파일 (가계부 사진 답). 저장하지 않고 메모리에서만 쓴다 */
@@ -57,6 +72,7 @@ class TelegramSender(
 
     fun edit(chatId: Long, messageId: Int, text: String, buttons: List<List<Button>> = emptyList()) {
         throttled(chatId) { editMessage(chatId, messageId, text, buttons) }
+        logSent("고침", chatId, messageId, text, buttons)
     }
 
     private fun editMessage(chatId: Long, messageId: Int, text: String, buttons: List<List<Button>>) {

@@ -57,7 +57,38 @@ class TelegramBot(
 
     /** 처리 시간이 긴 명령(크롤 미리보기 등)이 다른 메시지를 막지 않도록 메시지마다 가상 스레드에서 처리한다. */
     override fun consume(updates: List<Update>) {
-        updates.forEach { update -> executor.submit { withLogFields(LogFields.UPDATE_ID to update.updateId) { handle(update) } } }
+        updates.forEach { update ->
+            executor.submit {
+                withLogFields(LogFields.UPDATE_ID to update.updateId) {
+                    logReceived(update)
+                    handle(update)
+                }
+            }
+        }
+    }
+
+    /** 받은 메시지 · 버튼을 그대로 남긴다 (글 · 버튼 데이터 · 사진 설명). 사진 파일은 크기만 */
+    private fun logReceived(update: Update) {
+        val message = update.message
+        val query = update.callbackQuery
+        val chatId = message?.chatId ?: query?.message?.chatId
+        withLogFields(LogFields.CHAT_ID to chatId) {
+            log.atInfo {
+                this.message = "텔레그램 받음 (${if (query != null) {
+                    "버튼"
+                } else if (message?.hasPhoto() == true) {
+                    "사진"
+                } else {
+                    "글"
+                }})"
+                payload = listOfNotNull(
+                    (message?.text ?: message?.caption ?: query?.data)?.let { "telegram.text" to it },
+                    (message?.messageId ?: query?.message?.messageId)?.let { "telegram.message_id" to it },
+                    message?.replyToMessage?.messageId?.let { "telegram.reply_to" to it },
+                    message?.photo?.maxByOrNull { it.fileSize ?: 0 }?.let { "telegram.photo_bytes" to it.fileSize },
+                ).toMap()
+            }
+        }
     }
 
     private fun handle(update: Update) {
@@ -67,8 +98,7 @@ class TelegramBot(
     }
 
     private fun handleCommand(request: BotRequest) {
-        // 인자는 가계부 답 같은 개인 내용일 수 있어서 길이만 남긴다
-        log.info { "명령 /${request.command} (인자 ${request.args.sumOf { it.length }}자${if (request.isCallback) ", 버튼" else ""})" }
+        log.info { "명령 /${request.command}${if (request.isCallback) " (버튼)" else ""}" }
 
         request.callbackQueryId?.let { sender.answerCallback(it) }
 
