@@ -1,9 +1,12 @@
 // 상주 Claude Code 세션 중계 서버.
 // bot 이 일반 글을 POST /chat 으로 보내면 채팅마다 띄워 둔 `claude -p --input-format stream-json` 세션에 넘기고 답을 돌려준다.
-// - 도구는 toy MCP(internal)만. Claude Code 기본 도구(Bash · 파일 등)는 모두 끈다 (--tools "").
+// - 도구는 toy MCP(internal)만. Claude Code 기본 도구(Bash · 파일 등)는 끄고 ToolSearch 만 둔다.
+//   toy 도구 설명은 처음에 넘기지 않고(ENABLE_TOOL_SEARCH) 쓸 때 ToolSearch 로 불러온다. 기본 입력 약 11.7k → 3.7k 토큰.
+//   이 채팅에서 쓸 일이 없는 운영 도구(HIDDEN_TOOLS)는 아예 빼 둔다.
 // - AUTO_TOOLS 밖의 도구(지우기 · 크롤 바꾸기 등)는 권한 게이트(gate.mjs)를 거친다: /chat 응답이 status=confirm 으로 끝나고,
 //   bot 이 ▶ 실행 / ✋ 그만 버튼을 보여 준 뒤 POST /confirm 으로 결과를 넘기면 이어서 처리한다.
-// - 세션은 대화를 기억한다 ("방금 것"). 40턴 · 12시간이 지나거나, 턴이 실패하거나, 프로세스가 죽으면 새로 띄운다.
+// - 세션은 대화를 기억한다 ("방금 것"). 20턴 · 12시간 · 컨텍스트 60k 토큰을 넘거나, 턴이 실패하거나, 프로세스가 죽으면
+//   다음 글에서 새로 띄운다 (도구 결과가 쌓이면 느려지고 오래된 결제를 "방금 것" 으로 헷갈린다).
 //   도구 목록은 세션을 띄울 때 받는다. internal 을 배포하면 워크플로가 이 컨테이너를 재시작해 새 목록을 받게 한다.
 // - 토큰(CLAUDE_CODE_OAUTH_TOKEN)이 없으면 /chat 이 503 disabled 를 돌려주고 bot 은 API 라우터로 처리한다.
 import http from 'node:http'
@@ -25,8 +28,10 @@ const SYSTEM_PROMPT = fs.readFileSync(`${APP_DIR}/system-prompt.md`, 'utf8')
 
 const TURN_TIMEOUT_MS = 120_000
 const CONFIRM_TIMEOUT_MS = 10 * 60_000
-const MAX_TURNS = 40
+const MAX_TURNS = 20
 const MAX_AGE_MS = 12 * 60 * 60_000
+/** 마지막 모델 호출의 입력(새 입력 + 캐시 쓰기 + 캐시 읽기)이 이만큼 넘으면 다음 글에서 세션을 바꾼다 */
+const MAX_CONTEXT_TOKENS = 60_000
 const LOG_MAX_BYTES = 20 * 1024 * 1024
 
 /** 묻지 않고 쓰는 도구: 조회 + 되돌릴 수 있는 가계부 기록 · 고치기. 나머지는 사람 확인 */
@@ -37,6 +42,15 @@ const AUTO_TOOLS = [
   'list_crawls', 'get_crawl', 'crawl_history', 'crawl_values', 'preview_crawl',
   'app_logs',
 ].map((t) => `mcp__toy__${t}`)
+
+/** 모델에게 보이지 않게 빼는 도구: 주문내역 브라우저 준비 · 원문 다시 처리는 사람이 Claude Code 에서 직접 쓰는 운영 도구다 */
+const HIDDEN_TOOLS = [
+  'order_browser_login', 'order_browser_close', 'order_browser_open', 'order_browser_get',
+  'reprocess_ledger',
+].map((t) => `mcp__toy__${t}`)
+
+/** 모델 호출 한 번의 입력 토큰 전체 */
+const inputOf = (u) => (u?.input_tokens ?? 0) + (u?.cache_creation_input_tokens ?? 0) + (u?.cache_read_input_tokens ?? 0)
 
 // ── 로그: ECS JSON 한 줄씩 (logs 볼륨 → Fluent Bit → OpenSearch). 글 원문은 bot 로그에 있으니 여기는 길이 · 도구 · 시간만 ──
 function log(level, message, fields = {}) {
@@ -56,6 +70,7 @@ class Session {
     this.chatId = chatId
     this.startedAt = Date.now()
     this.turns = 0
+    this.contextTokens = 0 // 마지막 모델 호출의 입력 토큰
     this.waiter = null // 지금 턴의 결과를 기다리는 쪽 { resolve, reject, timer, tools }
     this.pending = null // 사람 확인을 기다리는 도구 { id, tool, input, resolve, timer }
     this.lock = Promise.resolve()
@@ -72,11 +87,12 @@ class Session {
 
     const args = [
       '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
-      '--model', MODEL, '--tools', '', '--strict-mcp-config', '--mcp-config', mcpConfig,
-      '--allowedTools', AUTO_TOOLS.join(','), '--permission-prompt-tool', 'mcp__gate__approve',
+      '--model', MODEL, '--tools', 'ToolSearch', '--strict-mcp-config', '--mcp-config', mcpConfig,
+      '--allowedTools', ['ToolSearch', ...AUTO_TOOLS].join(','), '--disallowedTools', HIDDEN_TOOLS.join(','),
+      '--permission-prompt-tool', 'mcp__gate__approve',
       '--system-prompt', SYSTEM_PROMPT, '--no-session-persistence', '--setting-sources', '',
     ]
-    const env = { ...process.env }
+    const env = { ...process.env, ENABLE_TOOL_SEARCH: 'true' }
     if (!LOCAL_AUTH) env.CLAUDE_CODE_OAUTH_TOKEN = TOKEN
     this.proc = spawn('claude', args, { env, stdio: ['pipe', 'pipe', 'pipe'] })
     this.proc.stderr.on('data', (d) => log('WARN', 'claude stderr', { chatId: String(chatId), stderr: String(d).slice(0, 500) }))
@@ -85,20 +101,29 @@ class Session {
     log('INFO', '세션 시작', { chatId: String(chatId), model: MODEL })
   }
 
-  get expired() { return this.dead || this.turns >= MAX_TURNS || Date.now() - this.startedAt > MAX_AGE_MS }
+  get expired() {
+    return this.dead || this.turns >= MAX_TURNS || Date.now() - this.startedAt > MAX_AGE_MS || this.contextTokens > MAX_CONTEXT_TOKENS
+  }
 
   onEvent(line) {
     let ev
     try { ev = JSON.parse(line) } catch { return }
-    if (ev.type === 'assistant' && this.waiter) {
-      for (const b of ev.message?.content ?? []) if (b.type === 'tool_use') this.waiter.tools.push(b.name.replace('mcp__toy__', ''))
+    if (ev.type === 'assistant') {
+      // 모델 호출마다 오는 usage: 마지막 호출의 입력이 지금 컨텍스트 크기다
+      if (ev.message?.usage) this.contextTokens = inputOf(ev.message.usage)
+      if (this.waiter) for (const b of ev.message?.content ?? []) if (b.type === 'tool_use') this.waiter.tools.push(b.name.replace('mcp__toy__', ''))
     }
     if (ev.type === 'result' && this.waiter) {
       const { resolve, timer, tools, started } = this.waiter
       clearTimeout(timer)
       this.waiter = null
       const usage = ev.usage ?? {}
-      log('INFO', `턴 끝 (${ev.subtype})`, { chatId: String(this.chatId), tools, durationMs: Date.now() - started, inputTokens: usage.input_tokens, cacheReadTokens: usage.cache_read_input_tokens, outputTokens: usage.output_tokens })
+      // usage 는 이 턴의 모델 호출을 모두 더한 값. contextTokens 는 마지막 호출의 입력 (세션 교체 기준)
+      log('INFO', `턴 끝 (${ev.subtype})`, {
+        chatId: String(this.chatId), tools, durationMs: Date.now() - started, turn: this.turns,
+        inputTokens: usage.input_tokens, cacheCreationTokens: usage.cache_creation_input_tokens, cacheReadTokens: usage.cache_read_input_tokens,
+        outputTokens: usage.output_tokens, contextTokens: this.contextTokens,
+      })
       if (ev.is_error) {
         // 실패한 세션은 다시 쓰지 않는다: 다음 글은 새 세션(도구 목록 · 연결을 새로 받음)으로. 이번 글은 bot 이 API 라우터로 처리한다
         resolve({ status: 'error', message: ev.result || ev.subtype })
@@ -160,7 +185,7 @@ class Session {
   close(reason) {
     if (this.dead) return
     this.dead = true
-    log('INFO', '세션 끝', { chatId: String(this.chatId), reason, turns: this.turns })
+    log('INFO', '세션 끝', { chatId: String(this.chatId), reason, turns: this.turns, contextTokens: this.contextTokens })
     if (this.pending) { clearTimeout(this.pending.timer); this.pending.resolve({ behavior: 'deny', message: '세션이 끝났다' }); this.pending = null }
     if (this.waiter) { clearTimeout(this.waiter.timer); this.waiter.resolve({ status: 'error', message: reason }); this.waiter = null }
     try { this.proc.kill() } catch { /* 이미 끝남 */ }
