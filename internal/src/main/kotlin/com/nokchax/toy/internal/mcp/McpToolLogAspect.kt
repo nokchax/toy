@@ -29,14 +29,14 @@ class McpToolLogAspect(
     fun around(call: ProceedingJoinPoint): Any? {
         val signature = call.signature as MethodSignature
         val name = signature.method.getAnnotation(McpTool::class.java).name
-        val ids = signature.parameterNames.zip(call.args).mapNotNull { (param, value) -> idField(signature, param)?.let { it to value } }
+        val ids = if (name in QUIET_TOOLS) emptyList() else signature.parameterNames.zip(call.args).mapNotNull { (param, value) -> idField(signature, param)?.let { it to value } }
         val started = System.nanoTime()
         return withLogFields(LogFields.TOOL to name, *ids.toTypedArray()) {
             try {
                 call.proceed().also { result ->
                     log.atInfo {
                         message = "MCP 도구 $name 성공 (${elapsedMs(started)}ms)"
-                        payload = mapOf("mcp.result" to resultText(result))
+                        payload = if (name in QUIET_TOOLS) emptyMap() else mapOf("mcp.result" to resultText(result))
                     }
                 }
             } catch (e: BotException) {
@@ -63,5 +63,8 @@ class McpToolLogAspect(
 
     companion object {
         private val ID_FIELDS = setOf(LogFields.TRANSACTION_ID, LogFields.QUESTION_ID, LogFields.RAW_MESSAGE_ID, LogFields.CRAWL_ID)
+
+        /** 로그 검색 도구: 결과가 로그라 다시 남기지 않고, 인자의 id 도 붙이지 않는다 (그 결제의 로그에 검색 기록이 섞이지 않게) */
+        private val QUIET_TOOLS = setOf("app_logs")
     }
 }

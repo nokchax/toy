@@ -56,6 +56,10 @@ services:
       TOY_CRAWL_BROWSER_URL: http://browser:4444
       # 주문내역 브라우저 (MCP order_browser_* 로 로그인 · 확인)
       TOY_CRAWL_ORDER_BROWSER_URL: http://order-browser:4444
+      # 앱 로그 검색 (MCP app_logs). 로그 스택이 안 떠 있어도 internal 은 뜬다 (검색만 실패)
+      TOY_LOGS_OPENSEARCH_URL: http://opensearch:9200
+    # default: 브라우저 · DB, logs: OpenSearch
+    networks: [default, logs]
     depends_on: [browser, order-browser]
 
   # 계속 떠 있는 원격 브라우저. 앱은 요청마다 세션만 열고 닫는다 (crawl-core BrowserFetcher)
