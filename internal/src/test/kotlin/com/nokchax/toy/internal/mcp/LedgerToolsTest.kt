@@ -6,6 +6,9 @@ import com.nokchax.toy.common.domain.ledger.LedgerItemRepository
 import com.nokchax.toy.common.domain.ledger.LedgerItemSource
 import com.nokchax.toy.common.domain.ledger.LedgerMerchant
 import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
+import com.nokchax.toy.common.domain.ledger.LedgerQuestion
+import com.nokchax.toy.common.domain.ledger.LedgerQuestionRepository
+import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
 import com.nokchax.toy.common.domain.ledger.LedgerTransaction
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
@@ -26,6 +29,7 @@ class LedgerToolsTest(
     @Autowired private val merchantRepository: LedgerMerchantRepository,
     @Autowired private val transactionRepository: LedgerTransactionRepository,
     @Autowired private val itemRepository: LedgerItemRepository,
+    @Autowired private val questionRepository: LedgerQuestionRepository,
 ) {
     @Test
     fun `분류 목록에서 고른 이름으로 결제와 품목의 분류를 바꾸고, 없는 분류는 거절한다`() {
@@ -46,6 +50,73 @@ class LedgerToolsTest(
         assertThat(itemRepository.findAll().single().category).isEqualTo(Category("생활용품", "필기구"))
         assertThatThrownBy { tools.recategorize(saved.id, "없는 분류") }.isInstanceOf(BotException::class.java).hasMessageContaining("없는 분류")
 
+        itemRepository.deleteAll()
+        transactionRepository.deleteAll()
+        merchantRepository.deleteAll()
+    }
+
+    @Test
+    fun `품목을 통째로 바꾸고, 이름 · 개당 금액이 같은 품목은 한 줄로 합친다`() {
+        val saved = payment()
+        val pen = LedgerTools.ItemInput("볼펜 0.7", null, BigDecimal("2100"), "생활용품 > 필기구", null)
+        val discounted = LedgerTools.ItemInput("유니볼 원", 1, BigDecimal("750"), "생활용품 > 필기구", null)
+
+        val changed = tools.updateItems(
+            saved.id,
+            listOf(
+                pen,
+                LedgerTools.ItemInput("유니볼 원", 1, BigDecimal("1800"), "생활용품 > 필기구", null),
+                pen,
+                LedgerTools.ItemInput("유니볼 원", 2, BigDecimal("3600"), "생활용품 > 필기구", null),
+                discounted,
+                discounted,
+            ),
+        )
+
+        assertThat(changed.items.map { Triple(it.name, it.quantity, it.amount?.toInt()) }).containsExactly(
+            Triple("볼펜 0.7", 2, 4200),
+            Triple("유니볼 원", 3, 5400),
+            Triple("유니볼 원", 2, 1500),
+        )
+        assertThat(changed.category).isEqualTo(Category("생활용품", "필기구"))
+        assertThatThrownBy { tools.updateItems(saved.id, listOf(pen.copy(category = "없는 분류"))) }.hasMessageContaining("없는 분류")
+        assertThatThrownBy { tools.updateItems(saved.id, emptyList()) }.isInstanceOf(BotException::class.java)
+        cleanUp()
+    }
+
+    @Test
+    fun `결제를 취소로 표시하면 질문이 닫히고, 되살린 뒤 다시 물으면 보낼 차례가 된다`() {
+        val saved = payment()
+        val question = questionRepository.save(LedgerQuestion(100L, saved.id, ZonedDateTime.now()))
+
+        assertThat(tools.cancelTransaction(saved.id).canceledAt).isNotNull()
+        assertThat(questionRepository.findById(question.id).orElseThrow().status).isEqualTo(LedgerQuestionStatus.CANCELED)
+        assertThatThrownBy { tools.cancelTransaction(saved.id) }.hasMessageContaining("이미 취소된")
+        assertThatThrownBy { tools.reask(saved.id) }.hasMessageContaining("취소된 결제")
+
+        assertThat(tools.restoreTransaction(saved.id).canceledAt).isNull()
+        assertThat(tools.reask(saved.id).status).isEqualTo(LedgerQuestionStatus.WAITING)
+        assertThatThrownBy { tools.reask(saved.id) }.hasMessageContaining("답을 기다리는")
+        cleanUp()
+    }
+
+    @Test
+    fun `질문이 없던 결제도 다시 물을 수 있다`() {
+        val saved = payment()
+
+        assertThat(tools.reask(saved.id).status).isEqualTo(LedgerQuestionStatus.WAITING)
+        assertThat(questionRepository.findByTransactionId(saved.id)).isNotNull()
+        cleanUp()
+    }
+
+    private fun payment(): LedgerTransaction {
+        cleanUp()
+        val merchant = merchantRepository.save(LedgerMerchant(100L, "맥스 스토어", "맥스 스토어"))
+        return transactionRepository.save(LedgerTransaction(100L, null, merchant.id, LedgerTransactionSource.MANUAL, ZonedDateTime.now(), BigDecimal("18100"), "KRW", null, 0))
+    }
+
+    private fun cleanUp() {
+        questionRepository.deleteAll()
         itemRepository.deleteAll()
         transactionRepository.deleteAll()
         merchantRepository.deleteAll()

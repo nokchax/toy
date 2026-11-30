@@ -17,6 +17,7 @@ import com.nokchax.toy.common.function.ellipsis
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.ZonedDateTime
 
 /**
@@ -30,6 +31,7 @@ class LedgerItemService(
     private val merchantRepository: LedgerMerchantRepository,
     private val itemRepository: LedgerItemRepository,
     private val categoryService: LedgerCategoryService,
+    private val questionService: LedgerQuestionService,
 ) {
 
     /** 답을 품목으로 바꿀 차례인 질문 */
@@ -114,6 +116,25 @@ class LedgerItemService(
         return view(transaction)
     }
 
+    /** 잘못 들어온 결제를 취소로 표시한다 (지우지 않는다. 합계에서 빠지고, 답하지 않은 질문은 닫는다) */
+    @Transactional
+    fun cancel(chatId: Long, transactionId: Long, now: ZonedDateTime): PaymentItems {
+        val transaction = transaction(chatId, transactionId)
+        if (transaction.canceledAt != null) botError("이미 취소된 결제다옹: #$transactionId")
+        transaction.cancel(now)
+        questionService.cancelFor(transaction.id)
+        return view(transaction)
+    }
+
+    /** 취소를 되돌린다. 닫힌 질문은 그대로라 필요하면 다시 묻는다 */
+    @Transactional
+    fun restore(chatId: Long, transactionId: Long): PaymentItems {
+        val transaction = transaction(chatId, transactionId)
+        if (transaction.canceledAt == null) botError("취소되지 않은 결제다옹: #$transactionId")
+        transaction.restore()
+        return view(transaction)
+    }
+
     private fun transaction(chatId: Long, transactionId: Long): LedgerTransaction = transactionRepository.findById(transactionId)
         .filter { it.chatId == chatId }
         .orElse(null) ?: botError("없는 결제다옹: #$transactionId")
@@ -130,22 +151,31 @@ class LedgerItemService(
         answer = questionRepository.findByTransactionId(transaction.id)?.answerText ?: "",
         category = transaction.category,
         items = itemRepository.findAllByTransactionIdInOrderById(listOf(transaction.id)).map { ItemView.of(it) },
+        canceledAt = transaction.canceledAt,
     )
 
     private fun replaceItems(transaction: LedgerTransaction, items: List<NewItem>, source: LedgerItemSource): List<ItemView> {
         itemRepository.deleteAllByTransactionId(transaction.id)
-        val saved = itemRepository.saveAll(
-            items.map {
+        val normalized = items.map {
+            NewItem(
+                name = it.name.trim().ifEmpty { "(이름 없음)" }.ellipsis(LedgerItem.NAME_LENGTH),
+                quantity = it.quantity.coerceAtLeast(1),
+                amount = it.amount?.takeIf { amount -> amount.signum() > 0 },
                 // LLM 이 목록에 없는 이름을 내면 가장 가까운 분류로 맞춘다 (소분류 → 대분류 → 기타)
-                val category = categoryService.resolve(transaction.chatId, it.category.label)
+                category = categoryService.resolve(transaction.chatId, it.category.label),
+                memo = it.memo?.trim()?.ifEmpty { null }?.ellipsis(LedgerItem.MEMO_LENGTH),
+            )
+        }
+        val saved = itemRepository.saveAll(
+            mergeSame(normalized).map {
                 LedgerItem(
                     transactionId = transaction.id,
-                    name = it.name.trim().ifEmpty { "(이름 없음)" }.ellipsis(LedgerItem.NAME_LENGTH),
-                    quantity = it.quantity.coerceAtLeast(1),
-                    amount = it.amount?.takeIf { amount -> amount.signum() > 0 },
-                    categoryMajor = category.major,
-                    categoryMinor = category.minor,
-                    memo = it.memo?.trim()?.ifEmpty { null }?.ellipsis(LedgerItem.MEMO_LENGTH),
+                    name = it.name,
+                    quantity = it.quantity,
+                    amount = it.amount,
+                    categoryMajor = it.category.major,
+                    categoryMinor = it.category.minor,
+                    memo = it.memo,
                     source = source,
                 )
             },
@@ -153,6 +183,23 @@ class LedgerItemService(
         // 대표 분류: 금액이 가장 큰 품목. 금액을 모르면 첫 품목
         transaction.categorize((saved.maxByOrNull { it.amount ?: BigDecimal.ZERO } ?: saved.firstOrNull())?.category)
         return saved.map { ItemView.of(it) }
+    }
+
+    companion object {
+        /**
+         * 이름 · 개당 금액 · 분류 · 메모가 같은 품목은 수량과 금액을 더해 한 줄로 합친다 (주문내역은 같은 상품을 한 개씩 따로 적는다).
+         * 개당 금액이 다르면 (할인 등) 따로 둔다. 처음 나온 순서를 지킨다.
+         */
+        internal fun mergeSame(items: List<NewItem>): List<NewItem> = items
+            .groupBy { MergeKey(it.name, it.amount?.divide(it.quantity.toBigDecimal(), 2, RoundingMode.HALF_UP)?.stripTrailingZeros(), it.category, it.memo) }
+            .values
+            .map { same ->
+                same.reduce { merged, next ->
+                    merged.copy(quantity = merged.quantity + next.quantity, amount = merged.amount?.let { amount -> next.amount?.let { amount + it } })
+                }
+            }
+
+        private data class MergeKey(val name: String, val unitPrice: BigDecimal?, val category: Category, val memo: String?)
     }
 }
 
@@ -203,6 +250,8 @@ data class PaymentItems(
     val answer: String,
     val category: Category?,
     val items: List<ItemView>,
+    /** 취소된 결제면 취소 시각 */
+    val canceledAt: ZonedDateTime?,
 )
 
 data class ManualResult(

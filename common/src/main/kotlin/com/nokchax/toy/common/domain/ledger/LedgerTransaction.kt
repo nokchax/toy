@@ -110,6 +110,11 @@ class LedgerTransaction(
         canceledAt = at
     }
 
+    /** 잘못 취소한 결제를 되살린다 */
+    fun restore() {
+        canceledAt = null
+    }
+
     fun categorize(category: Category?) {
         categoryMajor = category?.major
         categoryMinor = category?.minor

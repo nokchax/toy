@@ -95,6 +95,13 @@ class LedgerQuestion(
         interpretError = null
     }
 
+    /** 다시 묻는다: 보낼 차례로 되돌린다. 전에 받은 답은 새 답이 올 때까지 남는다 */
+    fun reopen(at: ZonedDateTime) {
+        status = LedgerQuestionStatus.WAITING
+        askAt = at
+        askedAt = null
+    }
+
     fun skip() {
         status = LedgerQuestionStatus.SKIPPED
     }

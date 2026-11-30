@@ -102,6 +102,18 @@ class LedgerQuestionService(
         return question
     }
 
+    /** 결제에 대해 다시 묻는다 (질문이 없던 결제면 새로 만든다). 봇이 곧 질문을 보낸다 */
+    @Transactional
+    fun reask(chatId: Long, transactionId: Long, now: ZonedDateTime): QuestionView {
+        val transaction = transactionRepository.findById(transactionId).orElse(null)?.takeIf { it.chatId == chatId } ?: botError("없는 결제다옹: #$transactionId")
+        if (transaction.canceledAt != null) botError("취소된 결제는 다시 묻지 않는다옹: #$transactionId")
+        val question = questionRepository.findByTransactionId(transactionId)
+        if (question == null) return view(questionRepository.save(LedgerQuestion(chatId, transactionId, now)))
+        if (question.open) botError("이미 ${question.status.label} 질문이다옹")
+        question.reopen(now)
+        return view(question)
+    }
+
     /** 버튼: 같은 가맹점에 했던 답(index 는 1부터, 질문에 보여준 순서)을 그대로 쓴다 */
     @Transactional
     fun pick(chatId: Long, questionId: Long, index: Int, now: ZonedDateTime): QuestionView {
