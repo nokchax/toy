@@ -1,0 +1,32 @@
+# 앱이 쓰는 ECS JSON 한 줄 = 문서 하나. 앱이 이미 ECS 필드(@timestamp, log.level, service.name …)를 넣으므로 그대로 올린다
+filebeat.inputs:
+  - type: filestream
+    id: toy-apps
+    paths:
+      - /logs/*.log
+    parsers:
+      - ndjson:
+          target: ""
+          overwrite_keys: true
+          expand_keys: true
+          add_error_key: true
+
+# Filebeat 가 붙이는 필드 중 쓰지 않는 것 (앱 이름은 service.name 에 있다)
+processors:
+  - drop_fields:
+      fields: ["agent", "input", "ecs", "host"]
+      ignore_missing: true
+
+output.elasticsearch:
+  hosts: ["http://elasticsearch:9200"]
+  username: "elastic"
+  password: "${ELASTIC_PASSWORD}"
+  # es-setup 이 만든 데이터 스트림 템플릿(toy-logs*)으로 들어간다
+  index: "toy-logs"
+
+# 템플릿 · 보관 정책 · Kibana 대시보드는 es-setup · kibana-setup 이 만든다
+setup.template.enabled: false
+setup.ilm.enabled: false
+
+logging.level: warning
+logging.metrics.enabled: false
