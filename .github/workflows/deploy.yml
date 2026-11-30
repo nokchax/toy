@@ -108,12 +108,12 @@ jobs:
             done
             [ -n "$ok" ] || { echo "$container 가 120초 안에 시작되지 않음. NAS 에서 확인: sudo docker logs --tail 100 $container"; exit 1; }
           done
-      # 로그 스택(ELK)은 배포 태그의 앱과 상관없이 매번 올린다. 바뀐 게 없으면 그대로 둔다
+      # 로그 스택(OpenSearch)은 배포 태그의 앱과 상관없이 매번 올린다. 바뀐 게 없으면 그대로 둔다
       # 앱을 먼저 올린 뒤라, 여기서 실패해도 앱은 새 버전으로 떠 있다. 준비 스크립트 출력에는 비밀번호가 없다
       - name: Start log stack
         run: |
-          docker compose -p "$APP" --env-file "$APP_HOME/.env" up -d --build elasticsearch es-setup kibana kibana-setup filebeat
-          for setup in toy-es-setup toy-kibana-setup; do
+          docker compose -p "$APP" --env-file "$APP_HOME/.env" up -d --build opensearch logs-setup opensearch-dashboards dashboards-setup logs-web fluent-bit
+          for setup in toy-logs-setup toy-dashboards-setup; do
             code=$(docker wait "$setup")
             docker logs "$setup" 2>&1 | tail -20
             [ "$code" = 0 ] || { echo "$setup 실패 (exit $code)"; exit 1; }
