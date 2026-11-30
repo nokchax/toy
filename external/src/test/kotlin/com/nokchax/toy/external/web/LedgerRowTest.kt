@@ -1,0 +1,52 @@
+package com.nokchax.toy.external.web
+
+import com.nokchax.toy.common.domain.ledger.Category
+import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
+import com.nokchax.toy.common.ledger.ItemView
+import com.nokchax.toy.common.ledger.TransactionView
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+import java.math.BigDecimal
+import java.time.ZonedDateTime
+
+class LedgerRowTest {
+    private val stationery = Category("생활", "문구")
+
+    private fun item(name: String, quantity: Int = 1) = ItemView(name, quantity, null, stationery, null)
+
+    private fun view(items: List<ItemView>, category: Category? = stationery) = TransactionView(
+        id = 1,
+        paidAt = ZonedDateTime.parse("2026-11-29T22:54:00+09:00[Asia/Seoul]"),
+        amount = BigDecimal("18100"),
+        currency = "KRW",
+        amountKrw = BigDecimal("18100"),
+        fxRate = null,
+        merchant = "맥스 스토어",
+        paymentMethod = "신한카드(1234)",
+        installmentMonths = 0,
+        canceledAt = null,
+        rawMessageId = null,
+        questionStatus = null,
+        answer = null,
+        source = LedgerTransactionSource.NOTIFICATION,
+        category = category,
+        items = items,
+    )
+
+    @Test
+    fun `같은 품목은 수량을 합치고, 두 가지 넘으면 외 N개로 줄인다`() {
+        val row = LedgerRow.of(view(listOf(item("볼펜 0.7"), item("볼펜 0.7"), item("고시펜", 2), item("지우개"), item("자"))))
+
+        assertThat(row.what).isEqualTo("볼펜 0.7 ×2, 고시펜 ×2 외 2개")
+        assertThat(row.time).isEqualTo("22:54")
+        assertThat(row.category).isEqualTo("문구")
+    }
+
+    @Test
+    fun `품목도 분류도 없으면 결제수단을 보이고 꼬리표는 없다`() {
+        val row = LedgerRow.of(view(emptyList(), category = null))
+
+        assertThat(row.what).isEqualTo("신한카드(1234)")
+        assertThat(row.category).isNull()
+    }
+}

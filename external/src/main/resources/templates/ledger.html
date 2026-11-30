@@ -37,35 +37,13 @@
   <p th:if="${#lists.isEmpty(days)}" class="empty">이 달 결제가 없어요.</p>
   <th:block th:each="d : ${days}">
     <div class="day" th:text="${d.label}">11월 29일 토요일</div>
-    <div class="item" th:each="r : ${d.rows}" th:classappend="${r.canceled} ? 'canceled'">
-      <span class="avatar" aria-hidden="true" th:text="${r.initial}">남</span>
-      <div class="body">
-        <div class="name" th:text="${r.merchant}">가맹점</div>
-        <div class="desc" th:text="${r.time + ' · ' + r.desc}">품목 · 분류</div>
-      </div>
-      <div class="end">
-        <div class="amount" th:text="${r.amount}">0원</div>
-        <div class="note" th:if="${r.krw != null}" th:text="${r.krw}">≈0원</div>
-        <div class="note" th:if="${r.canceled}">취소</div>
-      </div>
-    </div>
+    <th:block th:each="r : ${d.rows}"><div th:replace="~{fragments :: ledgerRow(${r})}"></div></th:block>
   </th:block>
   <details class="more" th:if="${moreCount > 0}">
     <summary th:text="${moreCount} + '건 더 보기'">더 보기</summary>
     <th:block th:each="d : ${moreDays}">
       <div class="day" th:text="${d.label}">날짜</div>
-      <div class="item" th:each="r : ${d.rows}" th:classappend="${r.canceled} ? 'canceled'">
-        <span class="avatar" aria-hidden="true" th:text="${r.initial}">가</span>
-        <div class="body">
-          <div class="name" th:text="${r.merchant}">가맹점</div>
-          <div class="desc" th:text="${r.time + ' · ' + r.desc}">품목</div>
-        </div>
-        <div class="end">
-          <div class="amount" th:text="${r.amount}">0원</div>
-          <div class="note" th:if="${r.krw != null}" th:text="${r.krw}">≈0원</div>
-          <div class="note" th:if="${r.canceled}">취소</div>
-        </div>
-      </div>
+      <th:block th:each="r : ${d.rows}"><div th:replace="~{fragments :: ledgerRow(${r})}"></div></th:block>
     </th:block>
   </details>
 

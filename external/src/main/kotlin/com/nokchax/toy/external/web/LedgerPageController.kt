@@ -3,6 +3,7 @@ package com.nokchax.toy.external.web
 import com.nokchax.toy.common.config.ToyProperties
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
 import com.nokchax.toy.common.ledger.CategoryShare
+import com.nokchax.toy.common.ledger.ItemView
 import com.nokchax.toy.common.ledger.LedgerQueryService
 import com.nokchax.toy.common.ledger.LedgerSummaryService
 import com.nokchax.toy.common.ledger.MonthReport
@@ -143,8 +144,10 @@ data class LedgerRow(
     val time: String,
     val merchant: String,
     val initial: String,
-    /** "마른오징어 · 간식/카페" */
-    val desc: String,
+    /** 무엇을 샀는지: "펜텔 에너겔 볼펜 0.7 ×2, 고시펜 외 1개" · 답 · "답 기다리는 중" · 결제수단 */
+    val what: String,
+    /** 대표 분류 꼬리표 ("간식/카페"). 분류 전이면 null */
+    val category: String?,
     val amount: String,
     /** 외화면 "≈7,342원" */
     val krw: String?,
@@ -158,23 +161,33 @@ data class LedgerRow(
             val merchant = t.merchant ?: "(가맹점 모름)"
             val waiting = t.questionStatus == LedgerQuestionStatus.WAITING || t.questionStatus == LedgerQuestionStatus.ASKED
             val what = when {
-                t.items.isNotEmpty() -> t.items.joinToString(", ") { if (it.quantity > 1) "${it.name} ×${it.quantity}" else it.name }
+                t.items.isNotEmpty() -> items(t.items)
                 waiting -> "답 기다리는 중"
                 else -> t.answer
             }
-            val category = t.category?.minor ?: t.category?.major
             return LedgerRow(
                 paidAt = t.paidAt,
                 time = t.paidAt.format(TIME),
                 merchant = merchant,
                 initial = merchant.trim().take(1).ifEmpty { "?" },
-                desc = listOfNotNull(what?.takeIf { it.isNotBlank() }, category).joinToString(" · ").ifEmpty { t.paymentMethod ?: "" },
+                what = what?.takeIf { it.isNotBlank() } ?: t.paymentMethod ?: "",
+                category = t.category?.let { it.minor ?: it.major },
                 amount = if (t.currency == "KRW") "${t.amount.number()}원" else "${t.amount.number()} ${t.currency}",
                 krw = t.amountKrw?.takeIf { t.currency != "KRW" }?.let { "≈${it.number()}원" },
                 paymentMethod = t.paymentMethod ?: "",
                 canceled = t.canceledAt != null,
             )
         }
+
+        /** 같은 이름은 수량을 합쳐 하나로, 앞의 SHOWN_ITEMS 개만 이름을 쓰고 나머지는 "외 N개" */
+        private fun items(items: List<ItemView>): String {
+            val merged = items.groupBy { it.name }.map { (name, same) -> name to same.sumOf { it.quantity } }
+            val shown = merged.take(SHOWN_ITEMS).joinToString(", ") { (name, quantity) -> if (quantity > 1) "$name ×$quantity" else name }
+            val rest = merged.size - SHOWN_ITEMS
+            return if (rest > 0) "$shown 외 ${rest}개" else shown
+        }
+
+        private const val SHOWN_ITEMS = 2
     }
 }
 
