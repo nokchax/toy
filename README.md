@@ -227,6 +227,10 @@ Content-Type: text/plain
   - `/mcp` 는 응답이 SSE 라 요청 본문(JSON-RPC)만, 도구가 돌려준 값은 `McpToolLogAspect` 가 `mcp.result` 로 남긴다.
   - 본문은 각각 10KB(한글 약 3,400자)까지. HTML · 사진은 종류와 크기만.
 - 텔레그램(bot): 받은 글 · 버튼 데이터 · 사진 설명과 보낸 · 고친 메시지(글 · 버튼)를 그대로 남긴다 (`telegram.text` 등).
+- 모으기 · 보기 (ELK 9.5.7, `compose.yaml` 아래쪽 · `ops/elk`): Filebeat 가 `logs` 볼륨을 읽어 Elasticsearch 의 `toy-logs` 데이터 스트림에 넣고(14일 보관), Kibana 로 본다.
+  - Kibana: `http://<TOY_INTERNAL_BIND_IP>:5601`, 로그인 `elastic` / `TOY_ELASTIC_PASSWORD`. Discover 에서 데이터 뷰 "toy 앱 로그" → `transactionId : 6`, `service.name : toy-bot` 처럼 거른다.
+  - Elasticsearch 는 NAS 의 127.0.0.1:9200 에만 열린다. 공유기 포트포워딩 · 리버스 프록시에 연결하지 않는다.
+  - 배포 워크플로가 앱을 올린 뒤 매번 로그 스택도 올린다 (바뀐 게 없으면 그대로). `es-setup` · `kibana-setup` 은 보관 정책 · 템플릿 · 데이터 뷰를 만드는 일회용 컨테이너.
 - 가리는 것: `Authorization` · `X-Api-Key` · `Cookie` · `Set-Cookie` 헤더, 쿼리의 `code` · `state` · `token` · `key` 등 값 (`***`). Claude 요청 · 응답 본문은 로그 대신 `api_call_logs` 에.
 
 ## 로컬 실행
