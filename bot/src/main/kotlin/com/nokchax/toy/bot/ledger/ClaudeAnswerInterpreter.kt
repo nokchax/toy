@@ -2,6 +2,7 @@ package com.nokchax.toy.bot.ledger
 
 import com.anthropic.client.AnthropicClient
 import com.anthropic.client.okhttp.AnthropicOkHttpClient
+import com.anthropic.core.jsonMapper
 import com.anthropic.errors.AnthropicIoException
 import com.anthropic.errors.AnthropicServiceException
 import com.anthropic.errors.BadRequestException
@@ -11,11 +12,16 @@ import com.anthropic.errors.RateLimitException
 import com.anthropic.errors.UnauthorizedException
 import com.anthropic.models.messages.Base64ImageSource
 import com.anthropic.models.messages.ContentBlockParam
+import com.anthropic.models.messages.Message
 import com.anthropic.models.messages.MessageCreateParams
 import com.anthropic.models.messages.OutputConfig
 import com.anthropic.models.messages.StopReason
 import com.anthropic.models.messages.StructuredMessageCreateParams
 import com.anthropic.models.messages.StructuredOutputConfig
+import com.nokchax.toy.common.apilog.ApiCallLogService
+import com.nokchax.toy.common.domain.apilog.ApiCallLog
+import com.nokchax.toy.common.domain.apilog.ApiCallStatus
+import com.nokchax.toy.common.domain.apilog.ApiProvider
 import com.nokchax.toy.common.domain.ledger.Category
 import com.nokchax.toy.common.ledger.ItemView
 import com.nokchax.toy.common.ledger.NewItem
@@ -43,6 +49,7 @@ data class LedgerLlmProperties(
 @Component
 class ClaudeAnswerInterpreter(
     private val properties: LedgerLlmProperties,
+    private val apiCallLogService: ApiCallLogService,
 ) : AnswerInterpreter {
     private val log = KotlinLogging.logger {}
 
@@ -50,7 +57,7 @@ class ClaudeAnswerInterpreter(
 
     override val enabled: Boolean get() = properties.apiKey.isNotBlank()
 
-    override fun interpret(payment: PaymentInfo, answer: String, categories: List<Category>): List<NewItem> = call(answerParams(payment, answer, categories)).items.map { it.toNewItem() }
+    override fun interpret(payment: PaymentInfo, answer: String, categories: List<Category>): List<NewItem> = call("ledger.answer", answerParams(payment, answer, categories)).items.map { it.toNewItem() }
 
     /** 분류 목록은 사람마다 바뀌므로 시스템 프롬프트가 아니라 메시지에 넣는다 */
     private fun categoryBlock(categories: List<Category>) = categories.joinToString("\n", "<categories>\n", "\n</categories>\n") { "- ${it.label}" }
@@ -76,13 +83,13 @@ class ClaudeAnswerInterpreter(
 
     private fun captionBlock(caption: String?) = caption?.takeIf { it.isNotBlank() }?.let { "<caption>\n$it\n</caption>" } ?: "<caption></caption>"
 
-    override fun interpretManual(text: String, categories: List<Category>): ManualExpense? = call(manualParams(text, categories)).toExpense()
+    override fun interpretManual(text: String, categories: List<Category>): ManualExpense? = call("ledger.manual", manualParams(text, categories)).toExpense()
 
-    override fun interpretImage(payment: PaymentInfo, jpeg: ByteArray, caption: String?, categories: List<Category>): List<NewItem> = call(imageParams(payment, jpeg, caption, categories)).items.map { it.toNewItem() }
+    override fun interpretImage(payment: PaymentInfo, jpeg: ByteArray, caption: String?, categories: List<Category>): List<NewItem> = call("ledger.image", imageParams(payment, jpeg, caption, categories)).items.map { it.toNewItem() }
 
-    override fun interpretManualImage(jpeg: ByteArray, caption: String?, categories: List<Category>): ManualExpense? = call(manualImageParams(jpeg, caption, categories)).toExpense()
+    override fun interpretManualImage(jpeg: ByteArray, caption: String?, categories: List<Category>): ManualExpense? = call("ledger.manual-image", manualImageParams(jpeg, caption, categories)).toExpense()
 
-    override fun revise(payment: PaymentInfo, current: List<ItemView>, request: String, categories: List<Category>): List<NewItem> = call(reviseParams(payment, current, request, categories)).items.map { it.toNewItem() }
+    override fun revise(payment: PaymentInfo, current: List<ItemView>, request: String, categories: List<Category>): List<NewItem> = call("ledger.revise", reviseParams(payment, current, request, categories)).items.map { it.toNewItem() }
 
     /** 지금 품목: "- 마른오징어 ×1 | 81580원 | 식비 > 식재료 | " (이름 | 금액 | 분류 | 메모) */
     private fun itemsBlock(items: List<ItemView>) = items.joinToString("\n", "<items>\n", "\n</items>\n") {
@@ -130,29 +137,19 @@ class ClaudeAnswerInterpreter(
         ManualOutput::class.java,
     )
 
-    private fun <T : Any> call(params: StructuredMessageCreateParams<T>): T {
+    /** operation: api_call_logs 에 남길 이름 (ledger.answer 등) */
+    private fun <T : Any> call(operation: String, params: StructuredMessageCreateParams<T>): T {
+        val started = System.nanoTime()
         val response = try {
             client.messages().create(params)
-        } catch (e: RateLimitException) {
-            throw InterpretException("요청 한도 초과: ${e.message}", retryable = true, e)
-        } catch (e: InternalServerException) {
-            throw InterpretException("Claude 서버 오류: ${e.message}", retryable = true, e)
-        } catch (e: UnauthorizedException) {
-            throw InterpretException("API 키 오류 (401): 키를 확인해줘라옹", retryable = true, e, configError = true)
-        } catch (e: PermissionDeniedException) {
-            throw InterpretException("API 권한 오류 (403): 키 권한 · 모델 접근을 확인해줘라옹", retryable = true, e, configError = true)
-        } catch (e: BadRequestException) {
-            // 크레딧이 떨어지면 400 으로 온다. 충전하면 다시 된다
-            if (e.message?.contains("credit balance", ignoreCase = true) == true) {
-                throw InterpretException("API 크레딧 부족 (400): 충전해줘라옹", retryable = true, e, configError = true)
-            }
-            throw InterpretException("요청 오류 (400): ${e.message}", retryable = false, e)
         } catch (e: AnthropicServiceException) {
-            // 404 · 422 등: 다시 보내도 같다
-            throw InterpretException("요청 오류 (${e.statusCode()}): ${e.message}", retryable = false, e)
+            apiCallLogService.record(logEntry(operation, params, started, error = e))
+            throw failure(e)
         } catch (e: AnthropicIoException) {
+            apiCallLogService.record(logEntry(operation, params, started, error = e))
             throw InterpretException("연결 오류: ${e.message}", retryable = true, e)
         }
+        apiCallLogService.record(logEntry(operation, params, started, response = response.rawMessage))
 
         when (response.stopReason().orElse(null)) {
             StopReason.REFUSAL -> throw InterpretException("Claude 가 답을 거절함", retryable = false)
@@ -164,8 +161,62 @@ class ClaudeAnswerInterpreter(
             ?: throw InterpretException("응답에 결과가 없음", retryable = true)
     }
 
+    private fun failure(e: AnthropicServiceException): InterpretException = when (e) {
+        is RateLimitException -> InterpretException("요청 한도 초과: ${e.message}", retryable = true, e)
+
+        is InternalServerException -> InterpretException("Claude 서버 오류: ${e.message}", retryable = true, e)
+
+        is UnauthorizedException -> InterpretException("API 키 오류 (401): 키를 확인해줘라옹", retryable = true, e, configError = true)
+
+        is PermissionDeniedException -> InterpretException("API 권한 오류 (403): 키 권한 · 모델 접근을 확인해줘라옹", retryable = true, e, configError = true)
+
+        // 크레딧이 떨어지면 400 으로 온다. 충전하면 다시 된다
+        is BadRequestException -> if (e.message?.contains("credit balance", ignoreCase = true) == true) {
+            InterpretException("API 크레딧 부족 (400): 충전해줘라옹", retryable = true, e, configError = true)
+        } else {
+            InterpretException("요청 오류 (400): ${e.message}", retryable = false, e)
+        }
+
+        // 404 · 422 등: 다시 보내도 같다
+        else -> InterpretException("요청 오류 (${e.statusCode()}): ${e.message}", retryable = false, e)
+    }
+
+    /** 요청 · 응답 기록. 사진 base64 는 길이만 남긴다 */
+    internal fun logEntry(operation: String, params: StructuredMessageCreateParams<*>, started: Long, response: Message? = null, error: Exception? = null): ApiCallLog {
+        val usage = response?.usage()
+        val service = error as? AnthropicServiceException
+        return ApiCallLog(
+            provider = ApiProvider.ANTHROPIC,
+            operation = operation,
+            model = properties.model,
+            status = if (error == null) ApiCallStatus.SUCCESS else ApiCallStatus.FAILED,
+            httpStatus = service?.statusCode(),
+            requestBody = ApiCallLogService.stripBase64(JSON.writeValueAsString(requestBody(params.rawParams))),
+            responseBody = response?.let { JSON.writeValueAsString(it) } ?: service?.body()?.let { JSON.writeValueAsString(it) },
+            error = error?.let { "${it.javaClass.simpleName}: ${it.message}" },
+            inputTokens = usage?.inputTokens(),
+            outputTokens = usage?.outputTokens(),
+            cacheReadInputTokens = usage?.cacheReadInputTokens()?.orElse(null),
+            cacheCreationInputTokens = usage?.cacheCreationInputTokens()?.orElse(null),
+            durationMs = (System.nanoTime() - started) / NANOS_PER_MILLI,
+        )
+    }
+
+    /** 보낸 본문 (SDK 의 Body 는 밖에서 못 꺼내서, 이 클래스가 쓰는 필드로 다시 만든다. 값이 없는 필드는 빠진다) */
+    private fun requestBody(params: MessageCreateParams): Map<String, Any> = mapOf(
+        "model" to params._model(),
+        "max_tokens" to params._maxTokens(),
+        "system" to params._system(),
+        "messages" to params._messages(),
+        "output_config" to params._outputConfig(),
+    ).filterValues { !it.isMissing() } + params._additionalBodyProperties()
+
     companion object {
         private const val MAX_TOKENS = 4096L
+        private const val NANOS_PER_MILLI = 1_000_000L
+
+        /** SDK 의 요청 · 응답 클래스를 SDK 와 같은 설정으로 JSON 으로 쓴다 */
+        private val JSON = jsonMapper()
         private val TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
         private val RULES = """
             품목 규칙:
