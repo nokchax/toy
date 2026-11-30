@@ -97,6 +97,37 @@ object LedgerFormats {
     /** 알림에서 만든 결제만 되돌릴 수 있다 (원문을 다시 처리) */
     fun deletedButtons(d: DeletedPayment): List<List<Button>> = d.rawMessageId?.let { buttons(listOf(Button("↩️ 되돌리기", "/lg undel $it"))) } ?: emptyList()
 
+    /** 상주 Claude 세션이 데이터를 바꾸는 도구를 쓰려 할 때: 무엇을 할지 보여 주고 ▶ 실행 / ✋ 그만 */
+    fun agentConfirm(tool: String, target: String): String = buildString {
+        appendLine("🔐 이렇게 할까옹?")
+        appendLine("- 작업: ${AGENT_TOOL_LABELS[tool] ?: tool}")
+        if (target.isNotBlank()) appendLine("- 대상: $target")
+        append("(10분 안에 고르지 않으면 하지 않는다옹)")
+    }
+
+    fun agentConfirmButtons(confirmId: String): List<List<Button>> = buttons(
+        listOf(Button("▶ 실행", "/lg agentok $confirmId"), Button("✋ 그만", "/lg agentno $confirmId")),
+    )
+
+    /** 확인이 필요한 MCP 도구의 이름 (ops/claude-agent 의 AUTO_TOOLS 밖) */
+    private val AGENT_TOOL_LABELS = mapOf(
+        "ledger_delete_transaction" to "결제 아예 지우기",
+        "ledger_cancel_transaction" to "결제를 취소로 표시",
+        "reprocess_ledger" to "알림 원문 다시 처리",
+        "register_crawl" to "크롤 등록",
+        "run_crawl" to "크롤 지금 실행",
+        "set_crawl_active" to "크롤 켜기 · 끄기",
+        "change_crawl_cron" to "크롤 주기 바꾸기",
+        "change_crawl_fetch_method" to "크롤 가져오는 방법 바꾸기",
+        "set_crawl_track_value" to "크롤 값 추이 저장 켜기 · 끄기",
+        "add_crawl_filter" to "크롤 필터 추가",
+        "remove_crawl_filter" to "크롤 필터 빼기",
+        "order_browser_login" to "주문내역 브라우저 로그인 창 열기",
+        "order_browser_close" to "주문내역 브라우저 로그인 창 닫기",
+        "order_browser_open" to "주문내역 브라우저로 페이지 열기",
+        "order_browser_get" to "주문내역 브라우저로 데이터 읽기",
+    )
+
     /** 일반 글을 처리하지 못했을 때: 요청 · 살펴본 것 · 판단 · 결과 · 해 볼 것 */
     fun unhandled(context: RouteContext, decision: RouteDecision, failure: String?): String = buildString {
         appendLine("🤔 처리하지 못했다옹")

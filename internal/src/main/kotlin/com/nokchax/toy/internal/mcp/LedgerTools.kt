@@ -67,7 +67,7 @@ class LedgerTools(
         name = "ledger_summary",
         description = "소비 요약 (원화, 취소 제외): 오늘 · 이번 주(월요일부터) · 이번 달 합계, 지난달 같은 기간 합계, 이번 달 대분류별 금액 · 비율과 소분류",
     )
-    fun summary(): Overview = summaryService.overview(chatId)
+    fun summary(): Overview = summaryService.overview(chatId, ZonedDateTime.now(clock))
 
     @McpTool(name = "ledger_month_report", description = "한 달 결산: 합계 · 건수 · 하루 평균, 지난달 합계, 분류별 금액 · 비율, 많이 쓴 가맹점 5곳")
     fun monthReport(
@@ -99,15 +99,41 @@ class LedgerTools(
     fun updateItems(
         @McpToolParam(description = "결제 id (ledger_transactions 의 id)") transactionId: Long,
         @McpToolParam(description = "새 품목 목록 (하나 이상). 지금 품목은 모두 지워지고 이 목록으로 바뀐다") items: List<ItemInput>,
+    ): PaymentItems = itemService.revise(chatId, transactionId, newItems(items))
+
+    @McpTool(
+        name = "ledger_answer_question",
+        description = "봇이 보낸 '무엇을 샀는지' 질문에 답을 단다 (답을 기다리는 질문만: ledger_questions 의 ASKED · WAITING). " +
+            "답은 사람이 쓴 말 그대로 넘긴다. 봇이 10초 안에 품목 · 분류로 정리해 질문 메시지를 바꾼다",
+    )
+    fun answerQuestion(
+        @McpToolParam(description = "질문 id (ledger_questions 의 id)") questionId: Long,
+        @McpToolParam(description = "사람이 한 답 (예: \"아아랑 샌드위치\")") answer: String,
+    ): QuestionView = questionService.answerQuestion(chatId, questionId, answer, ZonedDateTime.now(clock))
+
+    @McpTool(
+        name = "ledger_add_manual",
+        description = "카드 알림이 오지 않은 지출(현금 등)을 직접 기록한다: 가게 · 총액 · 품목. 분류는 ledger_categories 의 이름. 시각은 지금. 만든 결제 · 품목을 돌려준다",
+    )
+    fun addManual(
+        @McpToolParam(description = "가게 이름 (모르면 품목을 대표하는 짧은 말)") merchant: String,
+        @McpToolParam(description = "총액 (원)") amount: BigDecimal,
+        @McpToolParam(description = "품목 목록 (하나 이상)") items: List<ItemInput>,
     ): PaymentItems {
+        if (amount.signum() <= 0) botError("금액은 0보다 커야 한다옹")
+        val result = itemService.createManual(chatId, merchant, amount, newItems(items), ZonedDateTime.now(clock))
+        return itemService.paymentItems(chatId, result.transactionId)
+    }
+
+    /** 품목 입력 → 저장할 품목. 분류는 목록에 있는 이름만 */
+    private fun newItems(items: List<ItemInput>): List<NewItem> {
         if (items.isEmpty()) botError("품목이 하나는 있어야 한다옹")
         val choices = categoryService.choices(chatId)
-        val newItems = items.map {
+        return items.map {
             val category = Category.parse(it.category)
             if (category !in choices) botError("없는 분류다옹: ${it.category} (ledger_categories 에서 골라줘라옹)")
             NewItem(it.name, it.quantity ?: 1, it.amount, category, it.memo)
         }
-        return itemService.revise(chatId, transactionId, newItems)
     }
 
     @McpTool(

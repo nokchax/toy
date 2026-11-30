@@ -93,7 +93,7 @@ class InternalApplicationTest {
         val tools = mcp("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""", sessionId)
 
         assertThat(tools.statusCode()).isEqualTo(200)
-        assertThat(tools.body()).contains("list_crawls", "register_crawl", "run_crawl", "preview_crawl", "set_crawl_track_value", "crawl_values", "ledger_raw_messages", "ledger_transactions", "ledger_questions", "ledger_categories", "ledger_recategorize", "ledger_update_items", "ledger_cancel_transaction", "ledger_restore_transaction", "ledger_delete_transaction", "ledger_restore_deleted", "ledger_reask", "reprocess_ledger", "app_logs")
+        assertThat(tools.body()).contains("list_crawls", "register_crawl", "run_crawl", "preview_crawl", "set_crawl_track_value", "crawl_values", "ledger_raw_messages", "ledger_transactions", "ledger_questions", "ledger_categories", "ledger_recategorize", "ledger_update_items", "ledger_cancel_transaction", "ledger_restore_transaction", "ledger_delete_transaction", "ledger_restore_deleted", "ledger_answer_question", "ledger_add_manual", "ledger_reask", "reprocess_ledger", "app_logs")
     }
 
     @Test

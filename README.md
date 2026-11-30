@@ -162,7 +162,18 @@ Content-Type: text/plain
 
 ### 일반 글 처리 (명령어가 아닌 글)
 
-- `/` 명령어와 버튼은 그대로 명령으로 처리한다. 일반 글은 먼저 Claude 가 처리 방법을 고른다 (`ClaudeMessageRouter`, 구조화된 출력, `api_call_logs` 의 `ledger.route`):
+`/` 명령어와 버튼은 그대로 명령으로 처리한다. 일반 글은 ① 상주 Claude Code 세션 → (못 쓰면) ② API 라우터 → (못 쓰면) ③ 규칙 순서로 처리한다.
+
+**① 상주 Claude Code 세션** (`claude-agent` 컨테이너, `ops/claude-agent`)
+- 채팅마다 `claude -p --input-format stream-json` 프로세스 하나를 띄워 두고 글을 넘긴다. 대화를 기억해서 "방금 것" 을 안다. 40턴 · 12시간마다 새 세션.
+- 도구는 toy MCP(internal)만 (`--tools ""`, `--strict-mcp-config`). MCP 에 있는 기능(가계부 · 크롤 · 주문내역 브라우저 · 로그)을 모두 쓴다.
+- 조회와 되돌릴 수 있는 가계부 기록(답 달기 · 직접 기록 · 품목 고치기 등)은 바로 한다. 그 밖의 도구(지우기 · 취소 · 크롤 등록 · 끄기 등)는 권한 게이트(`gate.mjs`, `--permission-prompt-tool`)를 거쳐 bot 이 "🔐 이렇게 할까옹?" ▶ 실행 / ✋ 그만 버튼으로 묻는다 (`/lg agentok · agentno`, 10분 지나면 하지 않음).
+- 할 수 없으면 요청 · 살펴본 것 · 판단 · 결과 · 해 볼 것을 정리해 답한다 (`system-prompt.md`).
+- 인증은 구독 장기 토큰 `TOY_CLAUDE_CODE_OAUTH_TOKEN` (`claude setup-token`). 비어 있으면 꺼진 채 뜬다. 모델 기본 haiku (`TOY_CLAUDE_AGENT_MODEL`).
+- 로그: `logs` 볼륨의 `toy-claude-agent.log` (턴마다 도구 · 시간 · 토큰, 글 원문은 bot 로그에).
+
+**② API 라우터** (세션을 쓸 수 없을 때 — 토큰 없음 · 연결 실패 · 오류)
+- Claude 가 처리 방법을 고른다 (`ClaudeMessageRouter`, 구조화된 출력, `api_call_logs` 의 `ledger.route`):
   질문의 답(`ANSWER`) · 품목 고치기(`REVISE`) · 지우기(`DELETE`) · 지울 결제 찾기(`FIND_DELETE`) · 직접 기록(`MANUAL`) · 합계 보기(`SUMMARY`) · 알 수 없음(`UNCLEAR`).
   - 판단에 넘기는 것: 답장한 봇 메시지, 답을 기다리는 질문, 최근 30일 결제 15개, 최근 대화 20개(`ledger_chat_messages`, 14일 보관). 그래서 "방금 것", "아까 그거" 를 알 수 있다.
   - 실행은 봇 코드가 한다. Claude 가 고른 결제 · 질문 id 는 넘긴 목록에 있는 것만 쓴다. 지우기는 확인 버튼을 한 번 더 거친다.

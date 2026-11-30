@@ -20,6 +20,7 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Component
 import java.time.Clock
 import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 
 /**
  * 명령어가 아닌 글 · 사진.
@@ -42,14 +43,58 @@ class LedgerAnswerHandler(
     private val chatService: LedgerChatService,
     private val interpreter: AnswerInterpreter,
     private val router: MessageRouter,
+    private val agent: ClaudeAgent,
     private val clock: Clock,
 ) {
     private val log = KotlinLogging.logger {}
 
     fun handle(chatId: Long, replyToMessageId: Int?, text: String): AnswerOutcome = try {
-        (if (router.enabled) routed(chatId, replyToMessageId, text) else null) ?: byRules(chatId, replyToMessageId, text)
+        agentOutcome(chatId, replyToMessageId, text)
+            ?: (if (router.enabled) routed(chatId, replyToMessageId, text) else null)
+            ?: byRules(chatId, replyToMessageId, text)
     } catch (e: BotException) {
         AnswerOutcome(e.message ?: "기록하지 못했다옹")
+    }
+
+    /** 상주 Claude Code 세션(claude-agent)에 맡긴다. 쓸 수 없으면 null (API 라우터 → 규칙으로 처리) */
+    private fun agentOutcome(chatId: Long, replyToMessageId: Int?, text: String): AnswerOutcome? {
+        if (!agent.enabled) return null
+        val reply = agent.chat(chatId, agentMessage(chatId, replyToMessageId, text)) ?: return null
+        return fromAgent(chatId, reply)
+    }
+
+    /** 사람이 ▶ 실행 / ✋ 그만 을 누름 (/lg agentok · agentno) */
+    fun confirmAgent(chatId: Long, confirmId: String, approve: Boolean): AnswerOutcome {
+        val reply = agent.confirm(chatId, confirmId, approve) ?: return AnswerOutcome("확인을 넘기지 못했다옹 (claude-agent 에 닿지 않음). 다시 말해줘라옹")
+        return fromAgent(chatId, reply)
+    }
+
+    /** 세션에 넘기는 글: 지금 시각, 답장한 봇 메시지(질문 · 결제 id 포함), 사람이 쓴 글 */
+    internal fun agentMessage(chatId: Long, replyToMessageId: Int?, text: String): String = buildString {
+        appendLine("[지금] ${ZonedDateTime.now(clock).format(AGENT_TIME)}")
+        replyToMessageId?.let { id ->
+            val question = questionService.byMessage(chatId, id)
+            val line = chatService.botMessage(chatId, id)
+            val transactionId = question?.transactionId ?: line?.transactionId
+            val ids = listOfNotNull(question?.let { "질문 #${it.id}" }, transactionId?.let { "결제 #$it" }).joinToString(" · ")
+            val shown = (line?.text ?: question?.let { LedgerFormats.closed(it) } ?: "(기록에 없는 메시지)").replace("\n", " / ").take(AGENT_REPLY_LENGTH)
+            appendLine("[답장한 봇 메시지] ${if (ids.isEmpty()) "" else "($ids) "}$shown")
+        }
+        append("[글] $text")
+    }
+
+    private fun fromAgent(chatId: Long, reply: AgentReply): AnswerOutcome = if (reply.status == "confirm" && reply.confirmId != null) {
+        AnswerOutcome(LedgerFormats.agentConfirm(reply.tool ?: "?", describe(chatId, reply.input.orEmpty())), buttons = LedgerFormats.agentConfirmButtons(reply.confirmId))
+    } else {
+        AnswerOutcome(reply.text.orEmpty().ifBlank { "(답이 비어 있다옹)" })
+    }
+
+    /** 확인 메시지에 보여 줄 대상: 결제면 가게 · 금액, 그 밖에는 인자 그대로 */
+    private fun describe(chatId: Long, input: Map<String, Any?>): String {
+        val transactionId = (input["transactionId"] as? Number)?.toLong()
+        val payment = transactionId?.let { id -> runCatching { LedgerFormats.paymentItems(itemService.paymentItems(chatId, id)) }.getOrNull() }
+        val rest = input.filterKeys { it != "transactionId" || payment == null }.entries.joinToString(", ") { (k, v) -> "$k=$v" }
+        return listOfNotNull(payment?.let { "결제 #$transactionId $it" }, rest.ifEmpty { null }).joinToString("\n")
     }
 
     /** Claude 가 처리 방법을 고르고 여기서 실행한다. Claude 를 부르지 못하면 null (규칙으로 처리) */
@@ -262,6 +307,8 @@ class LedgerAnswerHandler(
         /** Claude 에 넘기는 최근 결제 수 */
         private const val RECENT_PAYMENTS = 15
         private const val MAX_SEARCH_DAYS = 90
+        private val AGENT_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+        private const val AGENT_REPLY_LENGTH = 300
         private val WORD = Regex("""[가-힣A-Za-z0-9]+""")
 
         /** 끝에 붙은 조사 (정산서는 → 정산서) */

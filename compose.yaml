@@ -28,6 +28,11 @@ services:
     build: { context: ., args: { APP: bot } }
     image: toy-bot:latest
     container_name: toy-bot
+    # browser-client 의 environment 를 덮으므로 다시 적는다
+    environment:
+      TOY_CRAWL_BROWSER_URL: http://browser:4444
+      # 일반 글을 먼저 맡기는 상주 Claude Code 세션. 꺼져 있으면 API 라우터 → 규칙으로 처리
+      TOY_CLAUDE_AGENT_URL: http://claude-agent:8091
 
   # 주기 크롤 실행. 알림은 DB 알림 큐에 쌓고 발송은 bot 이 한다
   crawler:
@@ -125,6 +130,29 @@ services:
     container_name: toy-external
     ports:
       - "127.0.0.1:8080:8080"
+
+  # 상주 Claude Code 세션 중계 (ops/claude-agent). bot 이 일반 글을 넘긴다. 포트를 열지 않는다 (도커 네트워크 안에서 bot 만)
+  # - 구독 장기 토큰(claude setup-token)으로 로그인. 비어 있으면 꺼진 채 떠 있고 bot 은 API 라우터로 처리한다
+  # - 도구는 toy MCP(internal)만. 셸 · 파일 같은 Claude Code 기본 도구는 끈다
+  # - 바꾸는 도구(지우기 · 크롤 바꾸기 등)는 bot 이 ▶ 실행 버튼으로 사람에게 묻는다
+  claude-agent:
+    build: ops/claude-agent
+    image: toy-claude-agent:latest
+    container_name: toy-claude-agent
+    restart: unless-stopped
+    mem_limit: 1g
+    environment:
+      CLAUDE_CODE_OAUTH_TOKEN: ${TOY_CLAUDE_CODE_OAUTH_TOKEN:-}
+      CLAUDE_AGENT_MODEL: ${TOY_CLAUDE_AGENT_MODEL:-haiku}
+      TOY_INTERNAL_URL: http://internal:8090
+      TOY_INTERNAL_API_KEY: ${TOY_INTERNAL_API_KEY:-}
+    volumes:
+      - logs:/app/logs
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
 
   # ── 로그: 앱 파일 로그(logs 볼륨) → Fluent Bit → OpenSearch → OpenSearch Dashboards (로그인은 logs-web) ──
   # Elasticsearch 8.15+ 는 seccomp 가 없는 Synology 커널에서 뜨지 않아서 OpenSearch 를 쓴다 (seccomp 필터를 끌 수 있다)

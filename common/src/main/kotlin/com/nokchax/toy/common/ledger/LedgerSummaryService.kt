@@ -25,9 +25,12 @@ class LedgerSummaryService(
     private val clock: Clock,
 ) {
 
-    /** 오늘 · 이번 주(월요일부터) · 이번 달, 지난달 같은 기간, 이번 달 분류별 */
+    /**
+     * 오늘 · 이번 주(월요일부터) · 이번 달, 지난달 같은 기간, 이번 달 분류별.
+     * now 는 부르는 쪽이 넘긴다: 기본값(ZonedDateTime.now(clock))을 두면 트랜잭션 프록시를 거쳐 부를 때 clock 이 null 이라 실패했다
+     */
     @Transactional(readOnly = true)
-    fun overview(chatId: Long, now: ZonedDateTime = ZonedDateTime.now(clock)): Overview {
+    fun overview(chatId: Long, now: ZonedDateTime): Overview {
         val today = now.truncatedTo(ChronoUnit.DAYS)
         val tomorrow = today.plusDays(1)
         val weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))

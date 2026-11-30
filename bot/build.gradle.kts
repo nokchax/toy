@@ -5,4 +5,6 @@ dependencies {
     implementation("org.telegram:telegrambots-client:10.3.0")
     // 가계부 답 해석 (LLM). LLM 호출은 bot 에서만 한다 (docs/ledger-plan.md)
     implementation("com.anthropic:anthropic-java:3.3.0")
+    // 상주 Claude Code 세션(claude-agent) HTTP 클라이언트 (@HttpExchange). 웹 서버는 띄우지 않는다
+    implementation("org.springframework.boot:spring-boot-starter-restclient")
 }

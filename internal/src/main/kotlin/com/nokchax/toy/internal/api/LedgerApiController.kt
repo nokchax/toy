@@ -49,7 +49,7 @@ class LedgerApiController(
 
     /** 오늘 · 이번 주 · 이번 달 합계, 지난달 같은 기간, 이번 달 분류별 */
     @GetMapping("/summary")
-    fun summary(): Overview = summaryService.overview(chatId)
+    fun summary(): Overview = summaryService.overview(chatId, ZonedDateTime.now(clock))
 
     /** 한 달 결산. month: 2026-11 (없으면 이번 달) */
     @GetMapping("/month")
