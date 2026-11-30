@@ -3,23 +3,34 @@ package com.nokchax.toy.bot.ledger
 import com.nokchax.toy.bot.command.Button
 import com.nokchax.toy.bot.telegram.SendException
 import com.nokchax.toy.common.domain.ledger.Category
+import com.nokchax.toy.common.domain.ledger.ChatDirection
 import com.nokchax.toy.common.exception.BotException
+import com.nokchax.toy.common.ledger.ChatLine
 import com.nokchax.toy.common.ledger.LedgerCategoryService
+import com.nokchax.toy.common.ledger.LedgerChatService
 import com.nokchax.toy.common.ledger.LedgerItemService
 import com.nokchax.toy.common.ledger.LedgerQueryService
 import com.nokchax.toy.common.ledger.LedgerQuestionService
+import com.nokchax.toy.common.ledger.LedgerSummaryService
 import com.nokchax.toy.common.ledger.PaymentInfo
 import com.nokchax.toy.common.ledger.QuestionView
+import com.nokchax.toy.common.logging.LogFields
+import com.nokchax.toy.common.logging.withLogFields
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Component
 import java.time.Clock
 import java.time.ZonedDateTime
 
 /**
- * 명령어가 아닌 글.
- * - 답을 기다리는 질문이 있으면 답: 질문 메시지에 답장했으면 그 질문, 아니면 가장 최근에 물어본 질문.
- *   답 원문을 저장하고, 품목으로 바꾸는 건 LedgerInterpretJob 이 한다.
- * - 질문이 없으면 수동 입력 ("점심 김치찌개 9000원"): LLM 이 지출로 읽으면 결제 + 품목을 만든다.
+ * 명령어가 아닌 글 · 사진.
+ *
+ * 글은 먼저 Claude(MessageRouter)가 처리 방법을 고른다: 질문의 답 · 품목 고치기 · 지우기 · 직접 기록 · 합계 보기 · 알 수 없음.
+ * 판단에는 답장한 메시지, 답을 기다리는 질문, 최근 결제, 최근 대화를 넘긴다 ("방금 것" 을 알 수 있게).
+ * 실행은 여기서 하고, Claude 가 고른 id 는 넘긴 목록에 있는 것만 쓴다. 지우기는 확인 버튼을 한 번 더 거친다.
+ * 처리하지 못하면 요청 · 살펴본 것 · 판단 · 결과를 정리해 답한다.
+ *
+ * 키가 없거나 Claude 호출이 실패하면 규칙으로 처리한다 (byRules):
+ * 지워 달라는 말 → 답장한 결제 · 가게 이름으로 고르기, 품목이 있는 결제 메시지에 답장 → 고치기, 기다리는 질문 → 답, 그 밖 → 직접 기록.
  */
 @Component
 class LedgerAnswerHandler(
@@ -27,29 +38,120 @@ class LedgerAnswerHandler(
     private val itemService: LedgerItemService,
     private val categoryService: LedgerCategoryService,
     private val queryService: LedgerQueryService,
+    private val summaryService: LedgerSummaryService,
+    private val chatService: LedgerChatService,
     private val interpreter: AnswerInterpreter,
+    private val router: MessageRouter,
     private val clock: Clock,
 ) {
     private val log = KotlinLogging.logger {}
 
     fun handle(chatId: Long, replyToMessageId: Int?, text: String): AnswerOutcome = try {
+        (if (router.enabled) routed(chatId, replyToMessageId, text) else null) ?: byRules(chatId, replyToMessageId, text)
+    } catch (e: BotException) {
+        AnswerOutcome(e.message ?: "기록하지 못했다옹")
+    }
+
+    /** Claude 가 처리 방법을 고르고 여기서 실행한다. Claude 를 부르지 못하면 null (규칙으로 처리) */
+    private fun routed(chatId: Long, replyToMessageId: Int?, text: String): AnswerOutcome? {
+        val context = routeContext(chatId, replyToMessageId, text)
+        val decision = try {
+            router.route(context)
+        } catch (e: InterpretException) {
+            log.warn { "처리 방법을 고르지 못해 규칙으로 처리: ${e.message}" }
+            return null
+        }
+        log.atInfo {
+            message = "일반 글 처리 방법: ${decision.action}"
+            payload = mapOf("route.action" to decision.action.name, "route.reason" to decision.reason)
+        }
+        return withLogFields(LogFields.TRANSACTION_ID to decision.transactionId, LogFields.QUESTION_ID to decision.questionId) {
+            execute(chatId, text, context, decision)
+        }
+    }
+
+    internal fun routeContext(chatId: Long, replyToMessageId: Int?, text: String): RouteContext {
+        val now = ZonedDateTime.now(clock)
+        // 답장한 메시지: 대화 기록에 있으면 그것, 없으면(기록 전 메시지) 질문 메시지로 찾는다
+        val replyTo = replyToMessageId?.let { id ->
+            chatService.botMessage(chatId, id)
+                ?: questionService.byMessage(chatId, id)?.let { ChatLine(ChatDirection.OUT, LedgerFormats.closed(it), id, null, it.transactionId, it.paidAt) }
+        }
+        // 방금 받은 이 글은 <message> 로 따로 넘기므로 대화에서 뺀다
+        val conversation = chatService.recent(chatId).let { lines -> if (lines.lastOrNull()?.let { it.direction == ChatDirection.IN && it.text == text } == true) lines.dropLast(1) else lines }
+        return RouteContext(
+            text = text,
+            now = now,
+            replyTo = replyTo,
+            openQuestions = questionService.openQuestions(chatId),
+            recentPayments = queryService.transactions(chatId, now.minusDays(PICK_DAYS)).take(RECENT_PAYMENTS),
+            conversation = conversation,
+        )
+    }
+
+    private fun execute(chatId: Long, text: String, context: RouteContext, decision: RouteDecision): AnswerOutcome = when (decision.action) {
+        RouteAction.ANSWER -> {
+            val question = context.openQuestions.find { it.id == decision.questionId }
+            if (question == null) {
+                unhandled(context, decision, "답할 질문 ${decision.questionId?.let { "#$it" } ?: ""}을(를) 답을 기다리는 질문에서 찾지 못함")
+            } else {
+                answered(questionService.answerQuestion(chatId, question.id, text, context.now))
+            }
+        }
+
+        RouteAction.REVISE -> knownTransaction(context, decision)?.let { revise(chatId, it, text) }
+            ?: unhandled(context, decision, "고칠 결제를 정하지 못함")
+
+        RouteAction.DELETE -> knownTransaction(context, decision)?.let { deleteRequest(chatId, it) }
+            ?: unhandled(context, decision, "지울 결제를 정하지 못함")
+
+        RouteAction.FIND_DELETE -> findDelete(chatId, context, decision)
+
+        RouteAction.MANUAL -> manual(chatId, text) { unhandled(context, decision, "지출로 읽지 못함 (금액이나 가게를 찾지 못함)") }
+
+        RouteAction.SUMMARY -> AnswerOutcome(LedgerSummaryFormats.overview(summaryService.overview(chatId, context.now)))
+
+        RouteAction.UNCLEAR -> unhandled(context, decision, null)
+    }
+
+    /** Claude 가 고른 결제가 넘긴 목록에 있을 때만 쓴다 (지어낸 id 막기) */
+    private fun knownTransaction(context: RouteContext, decision: RouteDecision): Long? = decision.transactionId?.takeIf { it in context.knownTransactionIds }
+
+    /** 지워 달라는데 결제를 하나로 정하지 못했을 때: 가게 이름 단어로 찾아 버튼으로 */
+    private fun findDelete(chatId: Long, context: RouteContext, decision: RouteDecision): AnswerOutcome {
+        val days = (decision.searchDays ?: PICK_DAYS.toInt()).coerceIn(1, MAX_SEARCH_DAYS)
+        val word = decision.searchMerchant ?: return unhandled(context, decision, "찾을 가게 이름이 없음")
+        val found = queryService.transactions(chatId, context.now.minusDays(days.toLong())).filter { (it.merchant ?: "").contains(word, ignoreCase = true) }
+        if (found.isEmpty()) return unhandled(context, decision, "최근 ${days}일 결제 중 가게 이름에 \"$word\" 이(가) 든 결제가 없음")
+        return AnswerOutcome(LedgerFormats.deletePicker(listOf(word), matched = true), buttons = LedgerFormats.deletePickerButtons(found.take(PICK_COUNT)))
+    }
+
+    /** 처리하지 못함: 요청 · 살펴본 것 · 판단 · 결과를 정리해 답하고, 개선할 수 있게 로그로 남긴다 */
+    private fun unhandled(context: RouteContext, decision: RouteDecision, failure: String?): AnswerOutcome {
+        log.atWarn {
+            message = "일반 글을 처리하지 못함 (${decision.action})"
+            payload = listOfNotNull("route.action" to decision.action.name, "route.reason" to decision.reason, failure?.let { "route.failure" to it }).toMap()
+        }
+        return AnswerOutcome(LedgerFormats.unhandled(context, decision, failure))
+    }
+
+    /** 규칙으로 처리 (Claude 를 쓸 수 없을 때) */
+    private fun byRules(chatId: Long, replyToMessageId: Int?, text: String): AnswerOutcome {
         // "삭제해줘" · "지워줘": 결제 메시지에 답장했으면 (질문 상태와 상관없이) 그 결제를, 아니면 말에 든 가게 이름으로 결제를 골라 지울지 묻는다
         if (DELETE_REQUEST.containsMatchIn(text)) {
             val question = replyToMessageId?.let { questionService.byMessage(chatId, it) }
             return if (question != null) deleteRequest(question.chatId, question.transactionId) else deletePicker(chatId, text)
         }
         // 이미 답한(품목이 있는) 결제 메시지에 답장하면 품목 고치기
-        replyToMessageId?.let { questionService.answeredByMessage(chatId, it) }?.let { return revise(it, text) }
+        replyToMessageId?.let { questionService.answeredByMessage(chatId, it) }?.let { return revise(chatId, it.transactionId, text) }
 
         val question = questionService.answer(chatId, replyToMessageId, text, ZonedDateTime.now(clock))
-        if (question == null) {
-            manual(chatId, text)
-        } else {
-            val next = if (interpreter.enabled) "\n품목으로 정리하면 질문 메시지를 바꿔 둔다옹" else ""
-            AnswerOutcome("📝 기록했다옹\n${LedgerFormats.closed(question)}$next", question)
-        }
-    } catch (e: BotException) {
-        AnswerOutcome(e.message ?: "기록하지 못했다옹")
+        return if (question == null) manual(chatId, text) { AnswerOutcome(NO_QUESTION) } else answered(question)
+    }
+
+    private fun answered(question: QuestionView): AnswerOutcome {
+        val next = if (interpreter.enabled) "\n품목으로 정리하면 질문 메시지를 바꿔 둔다옹" else ""
+        return AnswerOutcome("📝 기록했다옹\n${LedgerFormats.closed(question)}$next", question)
     }
 
     /** 지울지 묻는 메시지. 지우는 건 버튼(/lg delok)으로 한다 */
@@ -71,36 +173,36 @@ class LedgerAnswerHandler(
         return AnswerOutcome(LedgerFormats.deletePicker(words, matched.isNotEmpty()), buttons = LedgerFormats.deletePickerButtons(shown))
     }
 
-    /** 자연어로 품목 고치기 ("마른오징어는 간식이야", "콜라는 빼줘"). 고친 뒤 결제 메시지를 바꾼다 */
-    private fun revise(question: QuestionView, request: String): AnswerOutcome {
+    /** 자연어로 품목 고치기 ("마른오징어는 간식이야", "콜라는 빼줘"). 질문 메시지가 있으면 그 메시지도 바꾼다 */
+    private fun revise(chatId: Long, transactionId: Long, request: String): AnswerOutcome {
         if (!interpreter.enabled) return AnswerOutcome("말로 고치려면 Anthropic API 키가 필요하다옹. 분류는 🏷 분류 바꾸기 버튼으로 바꿀 수 있다옹")
-        val chatId = question.chatId
-        val current = itemService.paymentItems(chatId, question.transactionId)
+        val current = itemService.paymentItems(chatId, transactionId)
         val items = try {
             interpreter.revise(current.payment, current.items, request, categoryService.choices(chatId))
         } catch (e: InterpretException) {
-            log.warn { "ledger revise failed: ${e.message}" }
+            log.warn { "품목 고치기 실패: ${e.message}" }
             return AnswerOutcome("지금은 고치지 못했다옹 (${e.message}). 잠시 뒤 다시 답장해줘라옹")
         }
-        val revised = itemService.revise(chatId, question.transactionId, items)
+        val revised = itemService.revise(chatId, transactionId, items)
         val text = LedgerFormats.paymentItems(revised)
         return AnswerOutcome(
             reply = "✏️ 고쳤다옹\n$text",
-            answered = question,
+            answered = questionService.byTransaction(chatId, transactionId),
             answeredText = text,
-            answeredButtons = LedgerFormats.itemButtons(question.transactionId),
+            answeredButtons = LedgerFormats.itemButtons(transactionId),
         )
     }
 
-    private fun manual(chatId: Long, text: String): AnswerOutcome {
-        if (!interpreter.enabled) return AnswerOutcome(NO_QUESTION)
+    /** 직접 기록. 지출로 읽지 못하면 notExpense 의 답 */
+    private fun manual(chatId: Long, text: String, notExpense: () -> AnswerOutcome): AnswerOutcome {
+        if (!interpreter.enabled) return notExpense()
 
         val expense = try {
             interpreter.interpretManual(text, categoryService.choices(chatId))
         } catch (e: InterpretException) {
-            log.warn { "ledger manual interpret failed: ${e.message}" }
+            log.warn { "직접 기록 해석 실패: ${e.message}" }
             return AnswerOutcome("지금은 읽지 못했다옹 (${e.message}). 잠시 뒤 다시 보내줘라옹")
-        } ?: return AnswerOutcome(NO_QUESTION)
+        } ?: return notExpense()
 
         val result = itemService.createManual(chatId, expense.merchant, expense.amount, expense.items, ZonedDateTime.now(clock))
         return AnswerOutcome("📝 직접 기록했다옹\n${LedgerFormats.manual(result)}", buttons = LedgerFormats.itemButtons(result.transactionId))
@@ -120,10 +222,10 @@ class LedgerAnswerHandler(
         } catch (e: BotException) {
             AnswerOutcome(e.message ?: "기록하지 못했다옹")
         } catch (e: InterpretException) {
-            log.warn { "ledger photo interpret failed: ${e.message}" }
+            log.warn { "사진 해석 실패: ${e.message}" }
             AnswerOutcome("사진을 읽지 못했다옹 (${e.message}). 글로 답해줘라옹")
         } catch (e: SendException) {
-            log.warn { "ledger photo download failed: ${e.message}" }
+            log.warn { "사진 받기 실패: ${e.message}" }
             AnswerOutcome("사진을 받지 못했다옹. 다시 보내줘라옹")
         }
     }
@@ -152,10 +254,14 @@ class LedgerAnswerHandler(
     }
 
     companion object {
-        /** 결제 메시지에 답장한 글이 지워 달라는 말인지 ("삭제해줘", "지워줘", "필요 없어") */
+        /** 지워 달라는 말인지 ("삭제해줘", "지워줘", "필요 없어"). 규칙으로 처리할 때만 쓴다 */
         private val DELETE_REQUEST = Regex("""삭제|지워|지우기|필요\s*없""")
         private const val PICK_DAYS = 30L
         private const val PICK_COUNT = 5
+
+        /** Claude 에 넘기는 최근 결제 수 */
+        private const val RECENT_PAYMENTS = 15
+        private const val MAX_SEARCH_DAYS = 90
         private val WORD = Regex("""[가-힣A-Za-z0-9]+""")
 
         /** 끝에 붙은 조사 (정산서는 → 정산서) */

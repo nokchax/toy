@@ -7,6 +7,8 @@ import com.nokchax.toy.bot.command.TextResponse
 import com.nokchax.toy.bot.config.TelegramProperties
 import com.nokchax.toy.bot.ledger.LedgerAnswerHandler
 import com.nokchax.toy.bot.ledger.LedgerFormats
+import com.nokchax.toy.common.domain.ledger.ChatDirection
+import com.nokchax.toy.common.ledger.LedgerChatService
 import com.nokchax.toy.common.logging.LogFields
 import com.nokchax.toy.common.logging.withLogFields
 import io.github.oshai.kotlinlogging.KotlinLogging
@@ -30,6 +32,7 @@ class TelegramBot(
     private val registry: CommandRegistry,
     private val sender: TelegramSender,
     private val answerHandler: LedgerAnswerHandler,
+    private val chatService: LedgerChatService,
 ) : LongPollingUpdateConsumer,
     SmartLifecycle {
 
@@ -87,6 +90,11 @@ class TelegramBot(
                     message?.replyToMessage?.messageId?.let { "telegram.reply_to" to it },
                     message?.photo?.maxByOrNull { it.fileSize ?: 0 }?.let { "telegram.photo_bytes" to it.fileSize },
                 ).toMap()
+            }
+            // 최근 대화 (일반 글을 Claude 가 처리 방법을 고를 때 넘긴다). 버튼은 누른 봇 메시지에 답장한 것으로 남긴다
+            if (chatId != null && dispatcher.isAllowed(chatId)) {
+                val text = if (query != null) "(버튼) ${query.data}" else listOfNotNull(if (message?.hasPhoto() == true) "(사진)" else null, message?.text ?: message?.caption).joinToString(" ")
+                chatService.record(chatId, ChatDirection.IN, text, telegramMessageId = message?.messageId, replyToMessageId = message?.replyToMessage?.messageId ?: query?.message?.messageId)
             }
         }
     }

@@ -87,6 +87,10 @@ class LedgerQuestionService(
         return view(question)
     }
 
+    /** 결제의 질문 (상태와 상관없이). 품목을 고친 뒤 질문 메시지를 바꿀 때 */
+    @Transactional(readOnly = true)
+    fun byTransaction(chatId: Long, transactionId: Long): QuestionView? = questionRepository.findByTransactionId(transactionId)?.takeIf { it.chatId == chatId }?.let { view(it) }
+
     /** 이 메시지로 보낸 질문 (상태와 상관없이). 결제 메시지에 "삭제" 로 답장했을 때 결제를 찾는다 */
     @Transactional(readOnly = true)
     fun byMessage(chatId: Long, messageId: Int): QuestionView? = questionRepository.findByChatIdAndTelegramMessageId(chatId, messageId)?.let { view(it) }

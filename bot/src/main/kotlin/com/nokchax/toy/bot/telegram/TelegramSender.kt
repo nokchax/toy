@@ -3,10 +3,13 @@ package com.nokchax.toy.bot.telegram
 import com.nokchax.toy.bot.command.Button
 import com.nokchax.toy.bot.command.CommandRegistry
 import com.nokchax.toy.bot.config.TelegramProperties
+import com.nokchax.toy.common.domain.ledger.ChatDirection
+import com.nokchax.toy.common.ledger.LedgerChatService
 import com.nokchax.toy.common.logging.LogFields
 import com.nokchax.toy.common.logging.clipForLog
 import com.nokchax.toy.common.logging.withLogFields
 import io.github.oshai.kotlinlogging.KotlinLogging
+import org.slf4j.MDC
 import org.springframework.stereotype.Component
 import org.telegram.telegrambots.client.okhttp.OkHttpTelegramClient
 import org.telegram.telegrambots.meta.api.methods.AnswerCallbackQuery
@@ -30,6 +33,7 @@ import java.util.concurrent.ConcurrentHashMap
 @Component
 class TelegramSender(
     private val properties: TelegramProperties,
+    private val chatService: LedgerChatService,
 ) {
     private val log = KotlinLogging.logger {}
     private val client by lazy { OkHttpTelegramClient(properties.token) }
@@ -60,6 +64,9 @@ class TelegramSender(
                 "telegram.buttons" to buttons.flatten().joinToString(" | ") { "${it.text} → ${it.callback}" },
             )
         }
+        // 최근 대화. 관련 결제는 지금 처리 중인 결제(MDC) 또는 버튼(/lg del 7 등)에서
+        val transactionId = MDC.get(LogFields.TRANSACTION_ID)?.toLongOrNull() ?: buttons.flatten().firstNotNullOfOrNull { TRANSACTION_BUTTON.find(it.callback)?.groupValues?.get(1)?.toLongOrNull() }
+        chatService.record(chatId, ChatDirection.OUT, if (action == "보냄") text else "(메시지 고침) $text", telegramMessageId = messageId, transactionId = transactionId)
     }
 
     /** 받은 사진 파일 (가계부 사진 답). 저장하지 않고 메모리에서만 쓴다 */
@@ -143,6 +150,9 @@ class TelegramSender(
 
     companion object {
         private const val MIN_INTERVAL_MS = 1_000L
+
+        /** 결제 id 를 받는 버튼 (/lg del 7, /lg items 7, /lg recat 7 …) */
+        private val TRANSACTION_BUTTON = Regex("""^/lg (?:del|delok|items|recat|setcat) (\d+)""")
     }
 }
 

@@ -47,15 +47,12 @@ data class LedgerLlmProperties(
  */
 @Component
 class ClaudeAnswerInterpreter(
-    private val properties: LedgerLlmProperties,
-    private val apiCallLogService: ApiCallLogService,
+    private val claude: ClaudeClient,
 ) : AnswerInterpreter {
 
-    private val client: AnthropicClient by lazy { AnthropicOkHttpClient.builder().apiKey(properties.apiKey).build() }
+    override val enabled: Boolean get() = claude.enabled
 
-    override val enabled: Boolean get() = properties.apiKey.isNotBlank()
-
-    override fun interpret(payment: PaymentInfo, answer: String, categories: List<Category>): List<NewItem> = call("ledger.answer", answerParams(payment, answer, categories)).items.map { it.toNewItem() }
+    override fun interpret(payment: PaymentInfo, answer: String, categories: List<Category>): List<NewItem> = claude.call("ledger.answer", answerParams(payment, answer, categories)).items.map { it.toNewItem() }
 
     /** 분류 목록은 사람마다 바뀌므로 시스템 프롬프트가 아니라 메시지에 넣는다 */
     private fun categoryBlock(categories: List<Category>) = categories.joinToString("\n", "<categories>\n", "\n</categories>\n") { "- ${it.label}" }
@@ -81,20 +78,20 @@ class ClaudeAnswerInterpreter(
 
     private fun captionBlock(caption: String?) = caption?.takeIf { it.isNotBlank() }?.let { "<caption>\n$it\n</caption>" } ?: "<caption></caption>"
 
-    override fun interpretManual(text: String, categories: List<Category>): ManualExpense? = call("ledger.manual", manualParams(text, categories)).toExpense()
+    override fun interpretManual(text: String, categories: List<Category>): ManualExpense? = claude.call("ledger.manual", manualParams(text, categories)).toExpense()
 
-    override fun interpretImage(payment: PaymentInfo, jpeg: ByteArray, caption: String?, categories: List<Category>): List<NewItem> = call("ledger.image", imageParams(payment, jpeg, caption, categories)).items.map { it.toNewItem() }
+    override fun interpretImage(payment: PaymentInfo, jpeg: ByteArray, caption: String?, categories: List<Category>): List<NewItem> = claude.call("ledger.image", imageParams(payment, jpeg, caption, categories)).items.map { it.toNewItem() }
 
-    override fun interpretManualImage(jpeg: ByteArray, caption: String?, categories: List<Category>): ManualExpense? = call("ledger.manual-image", manualImageParams(jpeg, caption, categories)).toExpense()
+    override fun interpretManualImage(jpeg: ByteArray, caption: String?, categories: List<Category>): ManualExpense? = claude.call("ledger.manual-image", manualImageParams(jpeg, caption, categories)).toExpense()
 
-    override fun revise(payment: PaymentInfo, current: List<ItemView>, request: String, categories: List<Category>): List<NewItem> = call("ledger.revise", reviseParams(payment, current, request, categories)).items.map { it.toNewItem() }
+    override fun revise(payment: PaymentInfo, current: List<ItemView>, request: String, categories: List<Category>): List<NewItem> = claude.call("ledger.revise", reviseParams(payment, current, request, categories)).items.map { it.toNewItem() }
 
     /** 지금 품목: "- 마른오징어 ×1 | 81580원 | 식비 > 식재료 | " (이름 | 금액 | 분류 | 메모) */
     private fun itemsBlock(items: List<ItemView>) = items.joinToString("\n", "<items>\n", "\n</items>\n") {
         "- ${it.name} ×${it.quantity} | ${it.amount?.toPlainString()?.let { a -> "${a}원" } ?: "금액 모름"} | ${it.category.label} | ${it.memo ?: ""}"
     }
 
-    internal fun reviseParams(payment: PaymentInfo, current: List<ItemView>, request: String, categories: List<Category>) = params(
+    internal fun reviseParams(payment: PaymentInfo, current: List<ItemView>, request: String, categories: List<Category>) = claude.params(
         REVISE_SYSTEM,
         listOf(ContentBlockParam.ofText(categoryBlock(categories) + paymentBlock(payment) + itemsBlock(current) + "<request>\n$request\n</request>")),
         ItemsOutput::class.java,
@@ -105,115 +102,28 @@ class ClaudeAnswerInterpreter(
         return ManualExpense(merchant, BigDecimal.valueOf(amount), items.map { it.toNewItem() })
     }
 
-    /** 요청 본문. 구조화된 출력 스키마가 잘못되면 여기서 바로 실패한다 (테스트에서 확인) */
-    internal fun <T : Any> params(system: String, content: List<ContentBlockParam>, type: Class<T>) = MessageCreateParams.builder()
-        .model(properties.model)
-        .maxTokens(MAX_TOKENS)
-        .system(system)
-        .addUserMessageOfContentBlockParams(content)
-        .outputConfig(StructuredOutputConfig.builder<T>().format(type).effort(OutputConfig.Effort.of(properties.effort)).build())
-        .build()
-
     private fun image(jpeg: ByteArray) = ContentBlockParam.ofImage(
         Base64ImageSource.builder().mediaType(Base64ImageSource.MediaType.IMAGE_JPEG).data(Base64.getEncoder().encodeToString(jpeg)).build(),
     )
 
-    internal fun answerParams(payment: PaymentInfo, answer: String, categories: List<Category>) = params(ANSWER_SYSTEM, listOf(ContentBlockParam.ofText(answerPrompt(payment, answer, categories))), ItemsOutput::class.java)
+    internal fun answerParams(payment: PaymentInfo, answer: String, categories: List<Category>) = claude.params(ANSWER_SYSTEM, listOf(ContentBlockParam.ofText(answerPrompt(payment, answer, categories))), ItemsOutput::class.java)
 
-    internal fun manualParams(text: String, categories: List<Category>) = params(MANUAL_SYSTEM, listOf(ContentBlockParam.ofText(manualPrompt(text, categories))), ManualOutput::class.java)
+    internal fun manualParams(text: String, categories: List<Category>) = claude.params(MANUAL_SYSTEM, listOf(ContentBlockParam.ofText(manualPrompt(text, categories))), ManualOutput::class.java)
 
     /** 사진은 글보다 앞에 둔다 */
-    internal fun imageParams(payment: PaymentInfo, jpeg: ByteArray, caption: String?, categories: List<Category>) = params(
+    internal fun imageParams(payment: PaymentInfo, jpeg: ByteArray, caption: String?, categories: List<Category>) = claude.params(
         IMAGE_SYSTEM,
         listOf(image(jpeg), ContentBlockParam.ofText(categoryBlock(categories) + paymentBlock(payment) + captionBlock(caption))),
         ItemsOutput::class.java,
     )
 
-    internal fun manualImageParams(jpeg: ByteArray, caption: String?, categories: List<Category>) = params(
+    internal fun manualImageParams(jpeg: ByteArray, caption: String?, categories: List<Category>) = claude.params(
         MANUAL_IMAGE_SYSTEM,
         listOf(image(jpeg), ContentBlockParam.ofText(categoryBlock(categories) + captionBlock(caption))),
         ManualOutput::class.java,
     )
 
-    /** operation: api_call_logs 에 남길 이름 (ledger.answer 등) */
-    private fun <T : Any> call(operation: String, params: StructuredMessageCreateParams<T>): T {
-        val started = System.nanoTime()
-        val response = try {
-            client.messages().create(params)
-        } catch (e: AnthropicServiceException) {
-            apiCallLogService.record(logEntry(operation, params, started, error = e))
-            throw failure(e)
-        } catch (e: AnthropicIoException) {
-            apiCallLogService.record(logEntry(operation, params, started, error = e))
-            throw InterpretException("연결 오류: ${e.message}", retryable = true, e)
-        }
-        apiCallLogService.record(logEntry(operation, params, started, response = response.rawMessage))
-
-        when (response.stopReason().orElse(null)) {
-            StopReason.REFUSAL -> throw InterpretException("Claude 가 답을 거절함", retryable = false)
-            StopReason.MAX_TOKENS -> throw InterpretException("응답이 길어서 잘림", retryable = false)
-            else -> Unit
-        }
-        return response.content().firstNotNullOfOrNull { it.text().orElse(null)?.text() }
-            ?: throw InterpretException("응답에 결과가 없음", retryable = true)
-    }
-
-    private fun failure(e: AnthropicServiceException): InterpretException = when (e) {
-        is RateLimitException -> InterpretException("요청 한도 초과: ${e.message}", retryable = true, e)
-
-        is InternalServerException -> InterpretException("Claude 서버 오류: ${e.message}", retryable = true, e)
-
-        is UnauthorizedException -> InterpretException("API 키 오류 (401): 키를 확인해줘라옹", retryable = true, e, configError = true)
-
-        is PermissionDeniedException -> InterpretException("API 권한 오류 (403): 키 권한 · 모델 접근을 확인해줘라옹", retryable = true, e, configError = true)
-
-        // 크레딧이 떨어지면 400 으로 온다. 충전하면 다시 된다
-        is BadRequestException -> if (e.message?.contains("credit balance", ignoreCase = true) == true) {
-            InterpretException("API 크레딧 부족 (400): 충전해줘라옹", retryable = true, e, configError = true)
-        } else {
-            InterpretException("요청 오류 (400): ${e.message}", retryable = false, e)
-        }
-
-        // 404 · 422 등: 다시 보내도 같다
-        else -> InterpretException("요청 오류 (${e.statusCode()}): ${e.message}", retryable = false, e)
-    }
-
-    /** 요청 · 응답 기록. 사진 base64 는 길이만 남긴다 */
-    internal fun logEntry(operation: String, params: StructuredMessageCreateParams<*>, started: Long, response: Message? = null, error: Exception? = null): ApiCallLog {
-        val usage = response?.usage()
-        val service = error as? AnthropicServiceException
-        return ApiCallLog(
-            provider = ApiProvider.ANTHROPIC,
-            operation = operation,
-            model = properties.model,
-            status = if (error == null) ApiCallStatus.SUCCESS else ApiCallStatus.FAILED,
-            httpStatus = service?.statusCode(),
-            requestBody = ApiCallLogService.stripBase64(JSON.writeValueAsString(requestBody(params.rawParams))),
-            responseBody = response?.let { JSON.writeValueAsString(it) } ?: service?.body()?.let { JSON.writeValueAsString(it) },
-            error = error?.let { "${it.javaClass.simpleName}: ${it.message}" },
-            inputTokens = usage?.inputTokens(),
-            outputTokens = usage?.outputTokens(),
-            cacheReadInputTokens = usage?.cacheReadInputTokens()?.orElse(null),
-            cacheCreationInputTokens = usage?.cacheCreationInputTokens()?.orElse(null),
-            durationMs = (System.nanoTime() - started) / NANOS_PER_MILLI,
-        )
-    }
-
-    /** 보낸 본문 (SDK 의 Body 는 밖에서 못 꺼내서, 이 클래스가 쓰는 필드로 다시 만든다. 값이 없는 필드는 빠진다) */
-    private fun requestBody(params: MessageCreateParams): Map<String, Any> = mapOf(
-        "model" to params._model(),
-        "max_tokens" to params._maxTokens(),
-        "system" to params._system(),
-        "messages" to params._messages(),
-        "output_config" to params._outputConfig(),
-    ).filterValues { !it.isMissing() } + params._additionalBodyProperties()
-
     companion object {
-        private const val MAX_TOKENS = 4096L
-        private const val NANOS_PER_MILLI = 1_000_000L
-
-        /** SDK 의 요청 · 응답 클래스를 SDK 와 같은 설정으로 JSON 으로 쓴다 */
-        private val JSON = jsonMapper()
         private val TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
         private val RULES = """
             품목 규칙:
