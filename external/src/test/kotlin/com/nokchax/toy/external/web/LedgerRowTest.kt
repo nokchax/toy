@@ -1,6 +1,7 @@
 package com.nokchax.toy.external.web
 
 import com.nokchax.toy.common.domain.ledger.Category
+import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
 import com.nokchax.toy.common.ledger.ItemView
 import com.nokchax.toy.common.ledger.TransactionView
@@ -38,8 +39,22 @@ class LedgerRowTest {
         val row = LedgerRow.of(view(listOf(item("볼펜 0.7"), item("볼펜 0.7"), item("고시펜", 2), item("지우개"), item("자"))))
 
         assertThat(row.what).isEqualTo("볼펜 0.7 ×2, 고시펜 ×2 외 2개")
+        // 산 것이 큰 줄, 가게는 작은 줄
+        assertThat(row.title).isEqualTo("볼펜 0.7 ×2, 고시펜 ×2 외 2개")
+        assertThat(row.sub).isEqualTo("맥스 스토어")
         assertThat(row.time).isEqualTo("22:54")
         assertThat(row.category).isEqualTo("문구")
+    }
+
+    @Test
+    fun `답을 기다리는 결제는 가게가 큰 줄, 품목 없이 답만 있으면 답이 큰 줄`() {
+        val waiting = LedgerRow.of(view(emptyList(), category = null).copy(questionStatus = LedgerQuestionStatus.ASKED))
+        assertThat(waiting.title).isEqualTo("맥스 스토어")
+        assertThat(waiting.sub).isEqualTo("답 기다리는 중")
+
+        val answered = LedgerRow.of(view(emptyList()).copy(questionStatus = LedgerQuestionStatus.ANSWERED, answer = "볼펜 몇 자루"))
+        assertThat(answered.title).isEqualTo("볼펜 몇 자루")
+        assertThat(answered.sub).isEqualTo("맥스 스토어")
     }
 
     @Test
@@ -47,6 +62,8 @@ class LedgerRowTest {
         val row = LedgerRow.of(view(emptyList(), category = null))
 
         assertThat(row.what).isEqualTo("신한카드(1234)")
+        assertThat(row.title).isEqualTo("맥스 스토어")
+        assertThat(row.sub).isEqualTo("신한카드(1234)")
         assertThat(row.category).isNull()
     }
 }
