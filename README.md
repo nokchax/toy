@@ -227,10 +227,11 @@ Content-Type: text/plain
   - `/mcp` 는 응답이 SSE 라 요청 본문(JSON-RPC)만, 도구가 돌려준 값은 `McpToolLogAspect` 가 `mcp.result` 로 남긴다.
   - 본문은 각각 10KB(한글 약 3,400자)까지. HTML · 사진은 종류와 크기만.
 - 텔레그램(bot): 받은 글 · 버튼 데이터 · 사진 설명과 보낸 · 고친 메시지(글 · 버튼)를 그대로 남긴다 (`telegram.text` 등).
-- 모으기 · 보기 (ELK 9.5.7, `compose.yaml` 아래쪽 · `ops/elk`): Filebeat 가 `logs` 볼륨을 읽어 Elasticsearch 의 `toy-logs` 데이터 스트림에 넣고(14일 보관), Kibana 로 본다.
-  - Kibana: `http://<TOY_INTERNAL_BIND_IP>:5601`, 로그인 `elastic` / `TOY_ELASTIC_PASSWORD`. Discover 에서 데이터 뷰 "toy 앱 로그" → `transactionId : 6`, `service.name : toy-bot` 처럼 거른다.
-  - Elasticsearch 는 NAS 의 127.0.0.1:9200 에만 열린다. 공유기 포트포워딩 · 리버스 프록시에 연결하지 않는다.
-  - 배포 워크플로가 앱을 올린 뒤 매번 로그 스택도 올린다 (바뀐 게 없으면 그대로). `es-setup` · `kibana-setup` 은 보관 정책 · 템플릿 · 데이터 뷰를 만드는 일회용 컨테이너.
+- 모으기 · 보기 (`compose.yaml` 아래쪽 · `ops/logs`): Fluent Bit 가 `logs` 볼륨을 읽어 OpenSearch 의 `toy-logs` 데이터 스트림에 넣고(14일 보관), OpenSearch Dashboards 로 본다.
+  - Elasticsearch 가 아닌 이유: 8.15+ 는 seccomp 를 반드시 쓰는데 Synology DSM 커널에 seccomp 가 없다. OpenSearch 는 끌 수 있다 (`bootstrap.system_call_filter: false`).
+  - 화면: `http://<TOY_INTERNAL_BIND_IP>:5601`, 로그인 `toy` / `TOY_LOGS_PASSWORD` (Caddy basic auth, `logs-web`). Discover 에서 `transactionId:6`, `service.name:toy-bot` 처럼 거른다.
+  - OpenSearch / Dashboards 는 보안 플러그인을 끄고 도커 네트워크 · NAS 의 127.0.0.1:9200 에만 둔다. 공유기 포트포워딩 · 리버스 프록시에 연결하지 않는다.
+  - 배포 워크플로가 앱을 올린 뒤 매번 로그 스택도 올린다 (바뀐 게 없으면 그대로). `logs-setup` · `dashboards-setup` 은 보관 정책 · 템플릿 · 인덱스 패턴을 만드는 일회용 컨테이너.
 - 가리는 것: `Authorization` · `X-Api-Key` · `Cookie` · `Set-Cookie` 헤더, 쿼리의 `code` · `state` · `token` · `key` 등 값 (`***`). Claude 요청 · 응답 본문은 로그 대신 `api_call_logs` 에.
 
 ## 로컬 실행

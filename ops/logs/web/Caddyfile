@@ -1,0 +1,12 @@
+{
+	admin off
+	auto_https off
+}
+
+# 로그 화면: 사용자 toy / TOY_LOGS_PASSWORD
+:5601 {
+	basic_auth {
+		toy {$LOGS_PASSWORD_HASH}
+	}
+	reverse_proxy opensearch-dashboards:5601
+}
