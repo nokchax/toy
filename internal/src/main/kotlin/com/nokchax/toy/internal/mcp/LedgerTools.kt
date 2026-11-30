@@ -1,14 +1,19 @@
 package com.nokchax.toy.internal.mcp
 
 import com.nokchax.toy.common.config.ToyProperties
+import com.nokchax.toy.common.domain.ledger.Category
 import com.nokchax.toy.common.domain.ledger.LedgerParseStatus
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
+import com.nokchax.toy.common.exception.botError
+import com.nokchax.toy.common.ledger.LedgerCategoryService
 import com.nokchax.toy.common.ledger.LedgerIngestService
+import com.nokchax.toy.common.ledger.LedgerItemService
 import com.nokchax.toy.common.ledger.LedgerQueryService
 import com.nokchax.toy.common.ledger.LedgerQuestionService
 import com.nokchax.toy.common.ledger.LedgerSummaryService
 import com.nokchax.toy.common.ledger.MonthReport
 import com.nokchax.toy.common.ledger.Overview
+import com.nokchax.toy.common.ledger.PaymentItems
 import com.nokchax.toy.common.ledger.QuestionView
 import com.nokchax.toy.common.ledger.RawMessageView
 import com.nokchax.toy.common.ledger.ReprocessResult
@@ -20,13 +25,15 @@ import java.time.Clock
 import java.time.YearMonth
 import java.time.ZonedDateTime
 
-/** 가계부 MCP 도구: 받은 알림 원문 · 결제 조회, 파서를 고친 뒤 다시 처리 */
+/** 가계부 MCP 도구: 받은 알림 원문 · 결제 조회, 분류 바꾸기, 파서를 고친 뒤 다시 처리. DB 를 직접 고치지 않고 이 도구로 고친다 */
 @Component
 class LedgerTools(
     private val queryService: LedgerQueryService,
     private val ingestService: LedgerIngestService,
     private val questionService: LedgerQuestionService,
     private val summaryService: LedgerSummaryService,
+    private val categoryService: LedgerCategoryService,
+    private val itemService: LedgerItemService,
     private val clock: Clock,
     toyProperties: ToyProperties,
 ) {
@@ -63,6 +70,23 @@ class LedgerTools(
     fun monthReport(
         @McpToolParam(description = "yyyy-MM (예: 2026-11). 없으면 이번 달", required = false) month: String?,
     ): MonthReport = summaryService.monthReport(chatId, month?.let { YearMonth.parse(it) } ?: YearMonth.now(clock))
+
+    @McpTool(name = "ledger_categories", description = "가계부 분류 목록 (\"대분류 > 소분류\" 또는 소분류 없는 \"대분류\"). ledger_recategorize 에 이 이름을 그대로 넘긴다")
+    fun categories(): List<String> = categoryService.choices(chatId).map { it.label }
+
+    @McpTool(
+        name = "ledger_recategorize",
+        description = "결제 하나의 분류를 바꾼다 (그 결제의 품목도 모두 같은 분류로). 사람이 바꿔 달라고 했을 때만 부른다. 바꾼 뒤 결제 · 품목을 돌려준다",
+    )
+    fun recategorize(
+        @McpToolParam(description = "결제 id (ledger_transactions 의 id)") transactionId: Long,
+        @McpToolParam(description = "ledger_categories 의 이름 하나 (예: \"생활용품 > 필기구\", \"보험\")") category: String,
+    ): PaymentItems {
+        val wanted = Category.parse(category)
+        val choices = categoryService.choices(chatId)
+        if (wanted !in choices) botError("없는 분류다옹: $category (ledger_categories 에서 골라줘라옹)")
+        return itemService.recategorize(chatId, transactionId, wanted)
+    }
 
     @McpTool(name = "reprocess_ledger", description = "결제로 만들지 못한 원문(PENDING · FAILED · IGNORED)을 지금 파서로 다시 처리한다. 파서를 고쳐 배포한 뒤 부른다")
     fun reprocess(): ReprocessResult = ingestService.reprocess(chatId)
