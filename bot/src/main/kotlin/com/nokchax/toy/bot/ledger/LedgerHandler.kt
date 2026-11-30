@@ -8,6 +8,7 @@ import com.nokchax.toy.bot.command.TextResponse
 import com.nokchax.toy.common.domain.ledger.Category
 import com.nokchax.toy.common.exception.botError
 import com.nokchax.toy.common.ledger.LedgerCategoryService
+import com.nokchax.toy.common.ledger.LedgerIngestService
 import com.nokchax.toy.common.ledger.LedgerItemService
 import com.nokchax.toy.common.ledger.LedgerQueryService
 import com.nokchax.toy.common.ledger.LedgerQuestionService
@@ -31,6 +32,7 @@ class LedgerHandler(
     private val categoryService: LedgerCategoryService,
     private val itemService: LedgerItemService,
     private val summaryService: LedgerSummaryService,
+    private val ingestService: LedgerIngestService,
     private val clock: Clock,
 ) : CommandHandler {
 
@@ -128,23 +130,24 @@ class LedgerHandler(
         return TextResponse(LedgerFormats.paymentItems(payment), LedgerFormats.itemButtons(payment.transactionId))
     }
 
-    @SubCommand("del", aliases = ["delete", "rm"], usage = "/ledger del <결제 id>", description = "결제 지우기 (결제가 아닌 알림 등). 한 번 더 묻는다")
+    @SubCommand("del", aliases = ["delete", "rm"], usage = "/ledger del <결제 id>", description = "결제 아예 지우기 (결제가 아닌 알림 등). 한 번 더 묻는다")
     fun delete(request: BotRequest): TextResponse {
         val payment = itemService.paymentItems(request.chatId, request.longArg(0, "/ledger del <결제 id>"))
-        if (payment.canceledAt != null) return TextResponse(LedgerFormats.deleted(payment), LedgerFormats.deletedButtons(payment.transactionId))
         return TextResponse(LedgerFormats.deleteConfirm(payment), LedgerFormats.deleteConfirmButtons(payment.transactionId))
     }
 
     @SubCommand("delok", usage = "/ledger delok <결제 id>", description = "결제 지우기 확인 (버튼)")
     fun deleteConfirmed(request: BotRequest): TextResponse {
-        val payment = itemService.cancel(request.chatId, request.longArg(0, "/ledger delok <결제 id>"), ZonedDateTime.now(clock))
-        return TextResponse(LedgerFormats.deleted(payment), LedgerFormats.deletedButtons(payment.transactionId))
+        val deleted = itemService.delete(request.chatId, request.longArg(0, "/ledger delok <결제 id>"))
+        return TextResponse(LedgerFormats.deleted(deleted), LedgerFormats.deletedButtons(deleted))
     }
 
-    @SubCommand("undel", usage = "/ledger undel <결제 id>", description = "지운 결제 되돌리기 (버튼)")
+    @SubCommand("undel", usage = "/ledger undel <원문 id>", description = "지운 결제 되돌리기 (버튼). 알림 원문을 다시 처리해 결제를 새로 만든다")
     fun undelete(request: BotRequest): TextResponse {
-        val payment = itemService.restore(request.chatId, request.longArg(0, "/ledger undel <결제 id>"))
-        return TextResponse("${LedgerFormats.paymentItems(payment)}\n↩️ 되돌렸다옹", LedgerFormats.itemButtons(payment.transactionId))
+        val transactionId = ingestService.restoreDismissed(request.chatId, request.longArg(0, "/ledger undel <원문 id>"))
+            ?: botError("원문을 다시 처리했지만 결제가 되지 않았다옹 (지금 파서로는 결제가 아님)")
+        val payment = itemService.paymentItems(request.chatId, transactionId)
+        return TextResponse("${LedgerFormats.paymentItems(payment)}\n↩️ 되돌렸다옹 (다시 묻는다옹)", LedgerFormats.itemButtons(payment.transactionId))
     }
 
     private fun closed(question: QuestionView) = TextResponse(LedgerFormats.closed(question), LedgerFormats.closedButtons(question))

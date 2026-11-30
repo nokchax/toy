@@ -6,6 +6,7 @@ import com.nokchax.toy.common.domain.ledger.Category
 import com.nokchax.toy.common.exception.BotException
 import com.nokchax.toy.common.ledger.LedgerCategoryService
 import com.nokchax.toy.common.ledger.LedgerItemService
+import com.nokchax.toy.common.ledger.LedgerQueryService
 import com.nokchax.toy.common.ledger.LedgerQuestionService
 import com.nokchax.toy.common.ledger.PaymentInfo
 import com.nokchax.toy.common.ledger.QuestionView
@@ -25,14 +26,18 @@ class LedgerAnswerHandler(
     private val questionService: LedgerQuestionService,
     private val itemService: LedgerItemService,
     private val categoryService: LedgerCategoryService,
+    private val queryService: LedgerQueryService,
     private val interpreter: AnswerInterpreter,
     private val clock: Clock,
 ) {
     private val log = KotlinLogging.logger {}
 
     fun handle(chatId: Long, replyToMessageId: Int?, text: String): AnswerOutcome = try {
-        // 결제 메시지에 "삭제해줘" 처럼 답장하면 (질문 상태와 상관없이) 지울지 묻는다
-        if (DELETE_REQUEST.containsMatchIn(text)) replyToMessageId?.let { questionService.byMessage(chatId, it) }?.let { return deleteRequest(it) }
+        // "삭제해줘" · "지워줘": 결제 메시지에 답장했으면 (질문 상태와 상관없이) 그 결제를, 아니면 말에 든 가게 이름으로 결제를 골라 지울지 묻는다
+        if (DELETE_REQUEST.containsMatchIn(text)) {
+            val question = replyToMessageId?.let { questionService.byMessage(chatId, it) }
+            return if (question != null) deleteRequest(question.chatId, question.transactionId) else deletePicker(chatId, text)
+        }
         // 이미 답한(품목이 있는) 결제 메시지에 답장하면 품목 고치기
         replyToMessageId?.let { questionService.answeredByMessage(chatId, it) }?.let { return revise(it, text) }
 
@@ -48,10 +53,22 @@ class LedgerAnswerHandler(
     }
 
     /** 지울지 묻는 메시지. 지우는 건 버튼(/lg delok)으로 한다 */
-    private fun deleteRequest(question: QuestionView): AnswerOutcome {
-        val payment = itemService.paymentItems(question.chatId, question.transactionId)
-        if (payment.canceledAt != null) return AnswerOutcome("이미 지운 결제다옹", buttons = LedgerFormats.deletedButtons(payment.transactionId))
+    private fun deleteRequest(chatId: Long, transactionId: Long): AnswerOutcome {
+        val payment = itemService.paymentItems(chatId, transactionId)
         return AnswerOutcome(LedgerFormats.deleteConfirm(payment), buttons = LedgerFormats.deleteConfirmButtons(payment.transactionId))
+    }
+
+    /** 최근 30일 결제 중 말에 든 단어가 가게 이름에 들어간 것 (없으면 최근 결제). 고르면 /lg del 로 한 번 더 묻는다 */
+    private fun deletePicker(chatId: Long, text: String): AnswerOutcome {
+        val recent = queryService.transactions(chatId, ZonedDateTime.now(clock).minusDays(PICK_DAYS))
+        if (recent.isEmpty()) return AnswerOutcome("최근 ${PICK_DAYS}일 안에 지울 결제가 없다옹")
+        val words = deleteWords(text)
+        val matched = recent.filter { payment ->
+            val merchant = payment.merchant ?: ""
+            words.any { merchant.contains(it, ignoreCase = true) || (merchant.length >= 2 && it.contains(merchant, ignoreCase = true)) }
+        }
+        val shown = matched.ifEmpty { recent }.take(PICK_COUNT)
+        return AnswerOutcome(LedgerFormats.deletePicker(words, matched.isNotEmpty()), buttons = LedgerFormats.deletePickerButtons(shown))
     }
 
     /** 자연어로 품목 고치기 ("마른오징어는 간식이야", "콜라는 빼줘"). 고친 뒤 결제 메시지를 바꾼다 */
@@ -137,6 +154,22 @@ class LedgerAnswerHandler(
     companion object {
         /** 결제 메시지에 답장한 글이 지워 달라는 말인지 ("삭제해줘", "지워줘", "필요 없어") */
         private val DELETE_REQUEST = Regex("""삭제|지워|지우기|필요\s*없""")
+        private const val PICK_DAYS = 30L
+        private const val PICK_COUNT = 5
+        private val WORD = Regex("""[가-힣A-Za-z0-9]+""")
+
+        /** 끝에 붙은 조사 (정산서는 → 정산서) */
+        private val PARTICLE = Regex("""(은|는|을|를|도|만|의|에서|에|으로|로)$""")
+
+        /** 가게 이름을 찾을 때 뺄 말 */
+        private val NOT_MERCHANT = setOf("결제", "내역", "결제내역", "취소", "아예", "그거", "이거", "저거", "해줘", "싶어", "보이고", "있는데", "있어", "정말", "그냥", "하고", "이건", "이거는")
+
+        /** "정산서는 결제 내역에서 취소로 보이고 있는데 아예 삭제하고 싶어" → [정산서] */
+        internal fun deleteWords(text: String): List<String> = WORD.findAll(text)
+            .map { PARTICLE.replace(it.value, "") }
+            .filter { it.length >= 2 && it !in NOT_MERCHANT && !DELETE_REQUEST.containsMatchIn(it) }
+            .distinct()
+            .toList()
 
         private const val NO_QUESTION = "답을 기다리는 결제가 없다옹.\n" +
             "직접 적으려면 \"점심 김치찌개 9000원\" 처럼 보내고, 이미 기록한 결제를 고치려면 그 결제 메시지에 답장해줘라옹 (예: 마른오징어는 간식이야).\n" +

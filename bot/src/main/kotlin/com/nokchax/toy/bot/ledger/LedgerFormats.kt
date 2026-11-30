@@ -5,6 +5,7 @@ import com.nokchax.toy.bot.command.buttons
 import com.nokchax.toy.common.domain.ledger.Category
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
 import com.nokchax.toy.common.function.ellipsis
+import com.nokchax.toy.common.ledger.DeletedPayment
 import com.nokchax.toy.common.ledger.ItemView
 import com.nokchax.toy.common.ledger.ManualResult
 import com.nokchax.toy.common.ledger.PaymentInfo
@@ -17,6 +18,8 @@ import java.time.format.DateTimeFormatter
 
 object LedgerFormats {
     private val TIME = DateTimeFormatter.ofPattern("MM-dd HH:mm")
+    private val DAY = DateTimeFormatter.ofPattern("MM-dd")
+    private const val PICK_MERCHANT_LENGTH = 18
 
     /** 버튼 글자 수 (텔레그램 버튼은 길면 잘린다) */
     private const val CHOICE_LENGTH = 24
@@ -80,15 +83,28 @@ object LedgerFormats {
     fun itemButtons(transactionId: Long): List<List<Button>> = buttons(listOf(Button("🏷 분류 바꾸기", "/lg recat $transactionId"), Button("🗑 삭제", "/lg del $transactionId")))
 
     /** 지우기 전에 한 번 묻는다 (버튼을 잘못 누르는 경우) */
-    fun deleteConfirm(p: PaymentItems): String = "${paymentItems(p)}\n\n🗑 이 결제를 지울까옹? 합계 · 통계에서 빠진다옹 (나중에 되돌릴 수 있다옹)"
+    fun deleteConfirm(p: PaymentItems): String = "${paymentItems(p)}\n\n🗑 이 결제를 아예 지울까옹? 목록 · 합계 어디에도 안 남는다옹\n" +
+        if (p.rawMessageId != null) "(알림 원문은 남아서 되돌릴 수 있다옹)" else "(직접 적은 결제라 지우면 되돌릴 수 없다옹)"
 
     fun deleteConfirmButtons(transactionId: Long): List<List<Button>> = buttons(
         listOf(Button("🗑 지우기", "/lg delok $transactionId"), Button("↩️ 그대로", "/lg items $transactionId")),
     )
 
-    fun deleted(p: PaymentItems): String = "🗑 지웠다옹 (합계에서 뺐다옹)\n${paymentItems(p)}"
+    fun deleted(d: DeletedPayment): String = "🗑 지웠다옹\n${paymentItems(d.payment)}"
 
-    fun deletedButtons(transactionId: Long): List<List<Button>> = buttons(listOf(Button("↩️ 되돌리기", "/lg undel $transactionId")))
+    /** 알림에서 만든 결제만 되돌릴 수 있다 (원문을 다시 처리) */
+    fun deletedButtons(d: DeletedPayment): List<List<Button>> = d.rawMessageId?.let { buttons(listOf(Button("↩️ 되돌리기", "/lg undel $it"))) } ?: emptyList()
+
+    /** 답장 없이 "정산서 지워줘" 처럼 보냈을 때: 지울 결제 고르기 (한 줄에 하나) */
+    fun deletePicker(words: List<String>, matched: Boolean): String = if (matched) {
+        "🗑 어떤 결제를 지울까옹? (누르면 한 번 더 묻는다옹)"
+    } else {
+        "🗑 ${words.joinToString(" ") { "\"$it\"" }.ifEmpty { "그 말" }} 이(가) 들어간 결제를 못 찾았다옹. 최근 결제 중에서 골라줘라옹"
+    }
+
+    fun deletePickerButtons(list: List<TransactionView>): List<List<Button>> = buttons(
+        *list.map { listOf(Button("🗑 ${(it.merchant ?: "(가맹점 모름)").ellipsis(PICK_MERCHANT_LENGTH)} ${it.amount.money(it.currency)} · ${it.paidAt.format(DAY)}", "/lg del ${it.id}")) }.toTypedArray(),
+    )
 
     fun categoryPicker(p: PaymentItems): String = "${paymentItems(p)}\n\n🏷 어떤 분류로 바꿀까옹? 품목이 여럿이면 모두 바꾼다옹"
 

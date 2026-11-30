@@ -58,6 +58,18 @@ class LedgerRawMessage(
         parseError = reason.ellipsis(1000)
     }
 
+    /** 결제가 아니라고 사람이 지웠다. 다시 처리(reprocess)해도 결제로 만들지 않는다 */
+    fun dismiss(reason: String) {
+        parseStatus = LedgerParseStatus.DISMISSED
+        parseError = reason.ellipsis(1000)
+    }
+
+    /** 지운 것을 되돌린다: 처리 전으로 */
+    fun reopen() {
+        parseStatus = LedgerParseStatus.PENDING
+        parseError = null
+    }
+
     companion object {
         const val SENDER_LENGTH = 64
         const val BODY_LENGTH = 4000
@@ -77,4 +89,7 @@ enum class LedgerParseStatus {
     /** 결제 알림이 아님 (광고 등) */
     IGNORED,
     FAILED,
+
+    /** 결제로 만들었다가 사람이 "결제 아님" 으로 지움 (봇 🗑 삭제 · MCP ledger_delete_transaction). 다시 처리하지 않는다 */
+    DISMISSED,
 }
