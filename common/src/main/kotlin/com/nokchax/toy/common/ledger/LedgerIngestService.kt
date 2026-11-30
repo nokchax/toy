@@ -104,7 +104,7 @@ class LedgerIngestService(
     private fun apply(raw: LedgerRawMessage): LedgerParseStatus {
         if (raw.parseStatus == LedgerParseStatus.PARSED) return raw.parseStatus
 
-        when (val result = NotificationParser.parse(raw.body, raw.receivedAt)) {
+        when (val result = NotificationParser.parse(raw.body, raw.receivedAt, raw.sender)) {
             is ParseResult.NotPayment -> raw.markIgnored(result.reason)
 
             is ParseResult.Failure -> raw.markFailed(result.reason)
