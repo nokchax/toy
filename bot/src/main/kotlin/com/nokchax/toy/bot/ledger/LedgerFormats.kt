@@ -20,6 +20,8 @@ object LedgerFormats {
     private val TIME = DateTimeFormatter.ofPattern("MM-dd HH:mm")
     private val DAY = DateTimeFormatter.ofPattern("MM-dd")
     private const val PICK_MERCHANT_LENGTH = 18
+    private const val UNHANDLED_TEXT_LENGTH = 100
+    private const val UNHANDLED_REPLY_LENGTH = 40
 
     /** 버튼 글자 수 (텔레그램 버튼은 길면 잘린다) */
     private const val CHOICE_LENGTH = 24
@@ -94,6 +96,18 @@ object LedgerFormats {
 
     /** 알림에서 만든 결제만 되돌릴 수 있다 (원문을 다시 처리) */
     fun deletedButtons(d: DeletedPayment): List<List<Button>> = d.rawMessageId?.let { buttons(listOf(Button("↩️ 되돌리기", "/lg undel $it"))) } ?: emptyList()
+
+    /** 일반 글을 처리하지 못했을 때: 요청 · 살펴본 것 · 판단 · 결과 · 해 볼 것 */
+    fun unhandled(context: RouteContext, decision: RouteDecision, failure: String?): String = buildString {
+        appendLine("🤔 처리하지 못했다옹")
+        append("• 요청: \"${context.text.ellipsis(UNHANDLED_TEXT_LENGTH)}\"")
+        context.replyTo?.let { append(" (답장: ${it.text.replace("\n", " ").ellipsis(UNHANDLED_REPLY_LENGTH)})") }
+        appendLine()
+        appendLine("• 살펴본 것: 답을 기다리는 질문 ${context.openQuestions.size}개 · 최근 결제 ${context.recentPayments.size}개 · 최근 대화 ${context.conversation.size}개")
+        appendLine("• 판단: ${decision.action.label} — ${decision.reason.ifBlank { "이유 없음" }}")
+        appendLine("• 결과: 아무것도 바꾸지 않았다옹${failure?.let { " ($it)" } ?: ""}")
+        append("• 이렇게 해 보라옹: 그 결제 메시지에 답장해서 다시 말하거나, /lg list 로 찾아 버튼을 눌러줘라옹. 명령어는 /help")
+    }
 
     /** 답장 없이 "정산서 지워줘" 처럼 보냈을 때: 지울 결제 고르기 (한 줄에 하나) */
     fun deletePicker(words: List<String>, matched: Boolean): String = if (matched) {

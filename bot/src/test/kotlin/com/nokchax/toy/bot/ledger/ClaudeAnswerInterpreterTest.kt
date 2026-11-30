@@ -3,8 +3,13 @@ package com.nokchax.toy.bot.ledger
 import com.nokchax.toy.common.apilog.ApiCallLogService
 import com.nokchax.toy.common.domain.apilog.ApiCallStatus
 import com.nokchax.toy.common.domain.ledger.Category
+import com.nokchax.toy.common.domain.ledger.ChatDirection
+import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
+import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
+import com.nokchax.toy.common.ledger.ChatLine
 import com.nokchax.toy.common.ledger.ItemView
 import com.nokchax.toy.common.ledger.PaymentInfo
+import com.nokchax.toy.common.ledger.TransactionView
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.mock
@@ -15,7 +20,8 @@ import java.util.Base64
 /** API 를 부르지 않고 요청 본문만 만든다: 구조화된 출력 스키마가 SDK 에서 받아들여지는지, 프롬프트에 필요한 것이 들어가는지 */
 class ClaudeAnswerInterpreterTest {
     private val logService = mock(ApiCallLogService::class.java)
-    private val interpreter = ClaudeAnswerInterpreter(LedgerLlmProperties(apiKey = "test"), logService)
+    private val claude = ClaudeClient(LedgerLlmProperties(apiKey = "test"), logService)
+    private val interpreter = ClaudeAnswerInterpreter(claude)
     private val payment = PaymentInfo("쿠팡이츠", BigDecimal("21000"), "KRW", ZonedDateTime.parse("2026-11-29T17:13:00+09:00"), "하나카드(0*3*)")
     private val categories = listOf(Category("식비", "배달"), Category("식비", "데이트"), Category("교통"))
 
@@ -60,7 +66,7 @@ class ClaudeAnswerInterpreterTest {
     @Test
     fun `호출 기록에 요청 본문 JSON 이 남고 사진 base64 는 길이만 남는다`() {
         val jpeg = ByteArray(600) { it.toByte() }
-        val entry = interpreter.logEntry("ledger.image", interpreter.imageParams(payment, jpeg, "콜라는 동료꺼", categories), System.nanoTime(), error = IllegalStateException("연결 끊김"))
+        val entry = claude.logEntry("ledger.image", interpreter.imageParams(payment, jpeg, "콜라는 동료꺼", categories), System.nanoTime(), error = IllegalStateException("연결 끊김"))
 
         assertThat(entry.operation).isEqualTo("ledger.image")
         assertThat(entry.model).isEqualTo("claude-opus-5-5")
@@ -72,8 +78,30 @@ class ClaudeAnswerInterpreterTest {
     }
 
     @Test
+    fun `처리 방법 고르기 - 스키마가 SDK 에서 받아들여지고, 답장 · 질문 · 최근 결제 · 대화 · 글이 들어간다`() {
+        val now = ZonedDateTime.parse("2026-11-30T16:10:00+09:00")
+        val payment = TransactionView(
+            id = 7, paidAt = now.minusHours(1), amount = BigDecimal("2026"), currency = "KRW", amountKrw = BigDecimal("2026"), fxRate = null,
+            merchant = "정산서", paymentMethod = "법인카드", installmentMonths = 0, canceledAt = now, rawMessageId = 10,
+            questionStatus = LedgerQuestionStatus.SKIPPED, answer = null, source = LedgerTransactionSource.NOTIFICATION, category = null, items = emptyList(),
+        )
+        val context = RouteContext(
+            text = "방금 것 그냥 삭제해줘",
+            now = now,
+            replyTo = null,
+            openQuestions = emptyList(),
+            recentPayments = listOf(payment),
+            conversation = listOf(ChatLine(ChatDirection.OUT, "💳 정산서 2,026원\n뭘 샀는지", 469, null, 7, now.minusMinutes(50))),
+        )
+
+        val body = ClaudeMessageRouter(claude).routeParams(context).toString()
+
+        assertThat(body).contains("<reply_to>답장 아님</reply_to>", "결제 #7 · 11-30 15:10 · 정산서 2,026원", "카드 취소됨", "[11-30 15:20] 봇 메시지#469 (결제 #7): 💳 정산서 2,026원 / 뭘 샀는지", "<message>\n방금 것 그냥 삭제해줘\n</message>", "FIND_DELETE")
+    }
+
+    @Test
     fun `키가 없으면 꺼져 있다`() {
-        assertThat(ClaudeAnswerInterpreter(LedgerLlmProperties(), logService).enabled).isFalse()
+        assertThat(ClaudeAnswerInterpreter(ClaudeClient(LedgerLlmProperties(), logService)).enabled).isFalse()
         assertThat(interpreter.enabled).isTrue()
     }
 }

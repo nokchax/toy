@@ -1,0 +1,170 @@
+package com.nokchax.toy.bot.ledger
+
+import com.nokchax.toy.bot.telegram.TelegramSender
+import com.nokchax.toy.common.domain.ledger.ChatDirection
+import com.nokchax.toy.common.domain.ledger.LedgerChatMessageRepository
+import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
+import com.nokchax.toy.common.domain.ledger.LedgerQuestionRepository
+import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
+import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
+import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
+import com.nokchax.toy.common.ledger.LedgerChatService
+import com.nokchax.toy.common.ledger.LedgerIngestService
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.mockito.ArgumentMatchers.any
+import org.mockito.ArgumentMatchers.anyBoolean
+import org.mockito.ArgumentMatchers.anyList
+import org.mockito.ArgumentMatchers.anyLong
+import org.mockito.ArgumentMatchers.anyString
+import org.mockito.Mockito.doAnswer
+import org.mockito.Mockito.reset
+import org.mockito.Mockito.`when`
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.test.context.ActiveProfiles
+import org.springframework.test.context.bean.override.mockito.MockitoBean
+import java.time.ZonedDateTime
+
+/** 일반 글 → (Claude 가 고른) 처리 방법 → 실행. Claude 는 가짜라 판단 결과를 정해 두고, 넘긴 문맥과 실행 결과를 본다 */
+@SpringBootTest
+@ActiveProfiles("test")
+class LedgerRouteFlowTest(
+    @Autowired private val ingestService: LedgerIngestService,
+    @Autowired private val questionDispatcher: LedgerQuestionDispatcher,
+    @Autowired private val answerHandler: LedgerAnswerHandler,
+    @Autowired private val chatService: LedgerChatService,
+    @Autowired private val chatMessageRepository: LedgerChatMessageRepository,
+    @Autowired private val questionRepository: LedgerQuestionRepository,
+    @Autowired private val transactionRepository: LedgerTransactionRepository,
+    @Autowired private val merchantRepository: LedgerMerchantRepository,
+    @Autowired private val rawMessageRepository: LedgerRawMessageRepository,
+) {
+    @MockitoBean
+    private lateinit var sender: TelegramSender
+
+    @MockitoBean
+    private lateinit var router: MessageRouter
+
+    @MockitoBean
+    private lateinit var interpreter: AnswerInterpreter
+
+    private val chatId = 100L
+    private var nextMessageId = 700
+    private var seen: RouteContext? = null
+
+    private fun pay(amount: String, merchant: String, time: String) = ingestService.ingestNotification(chatId, "card", "신한카드(1234)승인 홍*동 ${amount}원 11/30 $time $merchant")
+
+    private fun transactionOf(merchant: String) = transactionRepository.findAll().single { merchantRepository.findById(it.merchantId!!).orElseThrow().rawName == merchant }
+
+    private val dummy = RouteContext("", ZonedDateTime.now(), null, emptyList(), emptyList(), emptyList())
+
+    /** Claude 가 이렇게 고른다고 정하고, 넘긴 문맥을 seen 에 남긴다 */
+    private fun routeTo(action: RouteAction, transactionId: Long? = null, questionId: Long? = null, reason: String = "테스트") {
+        doAnswer {
+            seen = it.getArgument(0)
+            RouteDecision(action, questionId, transactionId, null, null, reason)
+        }.`when`(router).route(any(RouteContext::class.java) ?: dummy)
+    }
+
+    @BeforeEach
+    fun setUp() {
+        chatMessageRepository.deleteAll()
+        questionRepository.deleteAll()
+        transactionRepository.deleteAll()
+        merchantRepository.deleteAll()
+        rawMessageRepository.deleteAll()
+        reset(sender, router, interpreter)
+        seen = null
+        `when`(sender.enabled).thenReturn(true)
+        `when`(router.enabled).thenReturn(true)
+        doAnswer { nextMessageId++ }.`when`(sender).send(anyLong(), anyString(), anyList(), anyBoolean())
+    }
+
+    @Test
+    fun `방금 것 은 최근 대화로 넘기고, Claude 가 고른 결제를 지울지 묻는다`() {
+        pay("2,026", "정산서법인카", "15:06")
+        pay("4,500", "스타벅스강남점", "15:31")
+        val starbucks = transactionOf("스타벅스강남점")
+        chatService.record(chatId, ChatDirection.OUT, "💳 스타벅스강남점 4,500원 뭘 샀는지 답장해줘라옹", telegramMessageId = 650, transactionId = starbucks.id)
+        chatService.record(chatId, ChatDirection.IN, "방금 것 그냥 삭제해줘")
+        routeTo(RouteAction.DELETE, transactionId = starbucks.id)
+
+        val outcome = answerHandler.handle(chatId, null, "방금 것 그냥 삭제해줘")
+
+        assertThat(outcome.reply).contains("스타벅스강남점", "아예 지울까옹")
+        assertThat(outcome.buttons.flatten().map { it.callback }).containsExactly("/lg delok ${starbucks.id}", "/lg items ${starbucks.id}")
+        // 넘긴 문맥: 최근 결제 · 대화 (방금 받은 글은 대화에서 빼고 <message> 로)
+        val context = seen!!
+        assertThat(context.recentPayments.map { it.merchant }).containsExactly("스타벅스강남점", "정산서법인카")
+        assertThat(context.conversation.map { it.text }).containsExactly("💳 스타벅스강남점 4,500원 뭘 샀는지 답장해줘라옹")
+        assertThat(context.conversation.single().transactionId).isEqualTo(starbucks.id)
+        assertThat(transactionRepository.count()).isEqualTo(2)
+    }
+
+    @Test
+    fun `답장한 봇 메시지를 대화 기록에서 찾아 넘긴다`() {
+        pay("4,500", "스타벅스강남점", "15:31")
+        val starbucks = transactionOf("스타벅스강남점")
+        chatService.record(chatId, ChatDirection.OUT, "✅ 스타벅스강남점 4,500원 → 아이스 아메리카노", telegramMessageId = 651, transactionId = starbucks.id)
+        routeTo(RouteAction.DELETE, transactionId = starbucks.id)
+
+        answerHandler.handle(chatId, 651, "이거 지워줘")
+
+        assertThat(seen!!.replyTo!!.transactionId).isEqualTo(starbucks.id)
+        assertThat(seen!!.replyTo!!.text).contains("아이스 아메리카노")
+    }
+
+    @Test
+    fun `Claude 가 고른 질문에 답을 단다`() {
+        pay("4,500", "스타벅스강남점", "15:31")
+        questionDispatcher.sendDue()
+        val question = questionRepository.findAll().single()
+        routeTo(RouteAction.ANSWER, questionId = question.id)
+
+        val outcome = answerHandler.handle(chatId, null, "메뉴에서 삭제된 거 샀어")
+
+        assertThat(outcome.answered!!.id).isEqualTo(question.id)
+        assertThat(questionRepository.findAll().single().status).isEqualTo(LedgerQuestionStatus.ANSWERED)
+        assertThat(questionRepository.findAll().single().answerText).isEqualTo("메뉴에서 삭제된 거 샀어")
+    }
+
+    @Test
+    fun `넘기지 않은 결제 id 는 쓰지 않고, 처리하지 못한 이유를 정리해 답한다`() {
+        pay("4,500", "스타벅스강남점", "15:31")
+        routeTo(RouteAction.DELETE, transactionId = 999_999)
+
+        val outcome = answerHandler.handle(chatId, null, "그거 지워줘")
+
+        assertThat(outcome.reply).contains("처리하지 못했다옹", "• 요청: \"그거 지워줘\"", "최근 결제 1개", "• 판단: 결제 지우기 — 테스트", "아무것도 바꾸지 않았다옹 (지울 결제를 정하지 못함)")
+        assertThat(outcome.buttons).isEmpty()
+        assertThat(transactionRepository.count()).isEqualTo(1)
+    }
+
+    @Test
+    fun `알 수 없으면 Claude 가 적은 이유와 함께 처리하지 못했다고 답한다`() {
+        routeTo(RouteAction.UNCLEAR, reason = "'방금 것' 이 가리키는 결제가 최근 대화에 없다")
+
+        val outcome = answerHandler.handle(chatId, null, "방금 것 그냥 삭제해줘")
+
+        assertThat(outcome.reply).contains(
+            "🤔 처리하지 못했다옹",
+            "• 판단: 알 수 없음 — '방금 것' 이 가리키는 결제가 최근 대화에 없다",
+            "• 결과: 아무것도 바꾸지 않았다옹",
+            "/lg list",
+        )
+    }
+
+    @Test
+    fun `Claude 를 부르지 못하면 규칙으로 처리한다`() {
+        pay("4,500", "스타벅스강남점", "15:31")
+        questionDispatcher.sendDue()
+        doAnswer { throw InterpretException("연결 오류", retryable = true) }.`when`(router).route(any(RouteContext::class.java) ?: dummy)
+
+        val outcome = answerHandler.handle(chatId, null, "아아")
+
+        assertThat(outcome.answered).isNotNull()
+        assertThat(questionRepository.findAll().single().answerText).isEqualTo("아아")
+    }
+}
