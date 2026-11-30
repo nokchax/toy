@@ -169,7 +169,8 @@ Content-Type: text/plain
 - 도구 목록은 세션을 띄울 때 받는다. internal 을 배포하면 워크플로가 `claude-agent` 를 재시작해 새 도구가 바로 보인다 (대화 기억은 초기화). 새 도구는 `AUTO_TOOLS` 에 넣기 전까지 🔐 확인을 거친다.
 - 도구는 toy MCP(internal)만 (`--tools ""`, `--strict-mcp-config`). MCP 에 있는 기능(가계부 · 크롤 · 주문내역 브라우저 · 로그)을 모두 쓴다.
 - 조회와 되돌릴 수 있는 가계부 기록(답 달기 · 직접 기록 · 품목 고치기 등)은 바로 한다. 그 밖의 도구(지우기 · 취소 · 크롤 등록 · 끄기 등)는 권한 게이트(`gate.mjs`, `--permission-prompt-tool`)를 거쳐 bot 이 "🔐 이렇게 할까옹?" ▶ 실행 / ✋ 그만 버튼으로 묻는다 (`/lg agentok · agentno`, 10분 지나면 하지 않음).
-- 할 수 없으면 요청 · 살펴본 것 · 판단 · 결과 · 해 볼 것을 정리해 답한다 (`system-prompt.md`).
+- 봇 기능(가계부 · 크롤 · 봇 동작)과 상관없는 글(인사 · 잡담 · 일반 질문 · 글쓰기 등)은 도구 없이 대화하듯 답한다. 웹 검색은 못 하니 최신 정보는 모른다고 답한다.
+- 봇 기능인데 할 수 없으면 요청 · 살펴본 것 · 판단 · 결과 · 해 볼 것을 정리해 답한다 (`system-prompt.md`). API 라우터(②)는 지금처럼 가계부만 다룬다.
 - 인증은 구독 장기 토큰 `TOY_CLAUDE_CODE_OAUTH_TOKEN` (`claude setup-token`). 비어 있으면 꺼진 채 뜬다. 모델 기본 haiku (`TOY_CLAUDE_AGENT_MODEL`).
 - 로그: `logs` 볼륨의 `toy-claude-agent.log` (턴마다 도구 · 시간 · 토큰, 글 원문은 bot 로그에).
 
