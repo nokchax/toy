@@ -11,6 +11,8 @@ import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
 import com.nokchax.toy.common.function.ellipsis
 import com.nokchax.toy.common.function.sha256
+import com.nokchax.toy.common.logging.LogFields
+import com.nokchax.toy.common.logging.withLogFields
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
@@ -46,12 +48,16 @@ class LedgerIngestService(
 
         val app = sender?.trim()?.ifEmpty { null }?.ellipsis(LedgerRawMessage.SENDER_LENGTH)
         val hash = "${app ?: ""}\n$text".sha256()
-        if (rawMessageRepository.existsByChatIdAndBodyHash(chatId, hash)) return IngestResult.DUPLICATE
+        if (rawMessageRepository.existsByChatIdAndBodyHash(chatId, hash)) {
+            log.info { "같은 알림을 이미 받음 (앱=$app)" }
+            return IngestResult.DUPLICATE
+        }
 
         val raw = try {
             rawMessageRepository.save(LedgerRawMessage(chatId, LedgerRawSource.NOTIFICATION, app, text, hash, ZonedDateTime.now(clock)))
         } catch (e: DataIntegrityViolationException) {
             // 같은 알림이 동시에 두 번 들어온 경우 (unique 제약)
+            log.info { "같은 알림이 동시에 들어옴 (앱=$app)" }
             return IngestResult.DUPLICATE
         }
 
@@ -78,17 +84,21 @@ class LedgerIngestService(
      * 원문 하나를 파싱해서 결제를 만든다. 예상 못 한 오류도 FAILED 로 남긴다.
      * 외화 결제면 커밋한 뒤 바로 원화로 환산한다 (환율 조회는 트랜잭션 밖. 실패하면 bot 이 나중에 다시).
      */
-    private fun process(rawId: Long): LedgerParseStatus {
+    private fun process(rawId: Long): LedgerParseStatus = withLogFields(LogFields.RAW_MESSAGE_ID to rawId) {
         val status = try {
             transaction.execute { apply(rawMessageRepository.findById(rawId).orElseThrow()) }
         } catch (e: Exception) {
-            log.error(e) { "ledger raw#$rawId 처리 실패" }
+            log.error(e) { "알림 원문 처리 중 예상 못 한 오류" }
             transaction.execute {
                 rawMessageRepository.findById(rawId).orElseThrow().apply { markFailed("${e.javaClass.simpleName}: ${e.message}") }.parseStatus
             }
         }
-        transactionRepository.findByRawMessageId(rawId)?.takeIf { it.amountKrw == null }?.let { fxService.convert(it.id) }
-        return status
+        val payment = transactionRepository.findByRawMessageId(rawId)
+        withLogFields(LogFields.TRANSACTION_ID to payment?.id) {
+            log.info { "알림 원문 처리: $status${rawMessageRepository.findById(rawId).orElse(null)?.parseError?.let { " ($it)" } ?: ""}" }
+            payment?.takeIf { it.amountKrw == null }?.let { fxService.convert(it.id) }
+        }
+        status
     }
 
     private fun apply(raw: LedgerRawMessage): LedgerParseStatus {
@@ -125,10 +135,14 @@ class LedgerIngestService(
             payment.paidAt,
         ).firstOrNull { it.merchantId == merchant.id || notifiedMerchant(it) == merchant.rawName }
 
-        if (original == null) return record(raw, merchant, payment, payment.amount.negate())
+        if (original == null) {
+            log.info { "취소할 원거래를 못 찾아 음수 금액으로 넣음" }
+            return record(raw, merchant, payment, payment.amount.negate())
+        }
 
         original.cancel(payment.paidAt)
         questionService.cancelFor(original.id)
+        log.info { "결제 #${original.id} 를 취소로 표시" }
     }
 
     /** 결제 알림 원문에 적혀 있던 가맹점 (거래처를 바꾸기 전 이름). 직접 넣은 결제면 null */

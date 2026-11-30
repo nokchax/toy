@@ -5,8 +5,14 @@ import com.nokchax.toy.common.domain.notification.NotificationMessage
 import com.nokchax.toy.common.domain.notification.NotificationRepository
 import com.nokchax.toy.common.domain.notification.NotificationsEnqueued
 import com.nokchax.toy.common.ledger.LedgerOrderService
+import com.nokchax.toy.common.ledger.OrderLookup
+import com.nokchax.toy.common.logging.LogFields
+import com.nokchax.toy.common.logging.inJob
+import com.nokchax.toy.common.logging.withLogFields
 import com.nokchax.toy.crawl.fetch.FetchException
+import com.nokchax.toy.crawl.order.BrowserSession
 import com.nokchax.toy.crawl.order.NaverPayCollector
+import com.nokchax.toy.crawl.order.NaverPayment
 import com.nokchax.toy.crawl.order.OrderBrowser
 import com.nokchax.toy.crawl.order.OrderLoginRequiredException
 import com.nokchax.toy.crawl.order.OrderReadException
@@ -45,7 +51,7 @@ class LedgerOrderJob(
 
     @Scheduled(fixedDelayString = "\${toy.ledger.order.interval:60s}", initialDelayString = "\${toy.ledger.order.initial-delay:30s}")
     fun tick() {
-        lookup()
+        inJob("ledger-order") { lookup() }
     }
 
     /** 맞춘 결제 수 */
@@ -61,35 +67,47 @@ class LedgerOrderJob(
                 val payments = naverPay.recentPayments(session)
                 var matched = 0
                 for (lookup in due) {
-                    val candidates = orderService.unused(chatId, payments.map { naverPay.toOrder(it, emptyList()) })
-                    val order = orderService.match(lookup, candidates)
-                    if (order == null) {
-                        orderService.missed(lookup, now)
-                        continue
-                    }
-                    val payment = payments.first { it.id == order.externalId }
-                    // 네이버 주문이면 상세에서 품목마다. 읽지 못하면 결제내역의 대표 이름으로
-                    val items = if (payment.hasItems) runCatching { naverPay.orderItems(session, payment.orderNo!!) }.getOrElse { emptyList() } else emptyList()
-                    orderService.found(lookup, naverPay.toOrder(payment, items), now)
-                    log.info { "ledger tx#${lookup.transactionId} ↔ naverpay ${payment.id} (${payment.merchant}, items ${items.size})" }
-                    matched++
+                    if (withLogFields(LogFields.TRANSACTION_ID to lookup.transactionId) { matchOne(session, payments, lookup, now) }) matched++
                 }
                 loginNoticeAt = null
                 matched
             }
         } catch (e: OrderLoginRequiredException) {
             // 찾아본 횟수는 쓰지 않는다. 다시 로그인하면 이어서 찾는다 (그동안 질문은 그대로 나간다)
-            log.warn { "naverpay login required" }
+            log.warn { "네이버 로그인이 풀림. ${LOGIN_PAUSE.toMinutes()}분 쉼" }
             pausedUntil = now.toInstant().plus(LOGIN_PAUSE)
             notifyLoginRequired(now)
             0
         } catch (e: OrderReadException) {
-            log.warn { "naverpay read failed: ${e.message}" }
+            log.warn(e) { "네이버페이 주문내역을 읽지 못함" }
             0
         } catch (e: FetchException) {
-            log.warn { "order browser failed: ${e.message}" }
+            log.warn { "주문내역 브라우저 오류: ${e.message}" }
             0
         }
+    }
+
+    /** 결제 하나를 주문내역과 맞춘다. 맞췄으면 true, 못 찾으면 다음 때를 잡고 false */
+    private fun matchOne(session: BrowserSession, payments: List<NaverPayment>, lookup: OrderLookup, now: ZonedDateTime): Boolean {
+        val candidates = orderService.unused(chatId, payments.map { naverPay.toOrder(it, emptyList()) })
+        val order = orderService.match(lookup, candidates)
+        if (order == null) {
+            orderService.missed(lookup, now)
+            return false
+        }
+        val payment = payments.first { it.id == order.externalId }
+        // 네이버 주문이면 상세에서 품목마다. 읽지 못하면 결제내역의 대표 이름으로
+        val items = if (payment.hasItems) {
+            runCatching { naverPay.orderItems(session, payment.orderNo!!) }.getOrElse {
+                log.warn(it) { "주문 상세의 품목을 읽지 못해 결제내역의 대표 이름으로 씀" }
+                emptyList()
+            }
+        } else {
+            emptyList()
+        }
+        orderService.found(lookup, naverPay.toOrder(payment, items), now)
+        log.info { "네이버페이 결제와 맞춤 (품목 ${items.size}개)" }
+        return true
     }
 
     private fun notifyLoginRequired(now: ZonedDateTime) {

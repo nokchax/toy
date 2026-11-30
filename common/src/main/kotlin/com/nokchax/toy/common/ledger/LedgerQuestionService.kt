@@ -9,6 +9,9 @@ import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
 import com.nokchax.toy.common.domain.ledger.LedgerTransaction
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.exception.botError
+import com.nokchax.toy.common.logging.LogFields
+import com.nokchax.toy.common.logging.withLogFields
+import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
@@ -27,6 +30,7 @@ class LedgerQuestionService(
     private val merchantRepository: LedgerMerchantRepository,
     private val orderProperties: LedgerOrderProperties,
 ) {
+    private val log = KotlinLogging.logger {}
 
     /** 결제가 생기면 같은 트랜잭션에서 부른다. 묻지 않기로 한 가맹점 · 음수(취소) 결제는 묻지 않는다 */
     fun createFor(transaction: LedgerTransaction, merchant: LedgerMerchant, now: ZonedDateTime) {
@@ -108,10 +112,10 @@ class LedgerQuestionService(
         val transaction = transactionRepository.findById(transactionId).orElse(null)?.takeIf { it.chatId == chatId } ?: botError("없는 결제다옹: #$transactionId")
         if (transaction.canceledAt != null) botError("취소된 결제는 다시 묻지 않는다옹: #$transactionId")
         val question = questionRepository.findByTransactionId(transactionId)
-        if (question == null) return view(questionRepository.save(LedgerQuestion(chatId, transactionId, now)))
-        if (question.open) botError("이미 ${question.status.label} 질문이다옹")
-        question.reopen(now)
-        return view(question)
+        if (question != null && question.open) botError("이미 ${question.status.label} 질문이다옹")
+        val reopened = question?.apply { reopen(now) } ?: questionRepository.save(LedgerQuestion(chatId, transactionId, now))
+        withLogFields(LogFields.TRANSACTION_ID to transactionId, LogFields.QUESTION_ID to reopened.id) { log.info { "다시 묻기로 함" } }
+        return view(reopened)
     }
 
     /** 버튼: 같은 가맹점에 했던 답(index 는 1부터, 질문에 보여준 순서)을 그대로 쓴다 */

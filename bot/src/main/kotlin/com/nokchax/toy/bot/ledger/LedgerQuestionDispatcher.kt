@@ -4,6 +4,9 @@ import com.nokchax.toy.bot.telegram.SendException
 import com.nokchax.toy.bot.telegram.TelegramSender
 import com.nokchax.toy.common.ledger.LedgerQuestionService
 import com.nokchax.toy.common.ledger.QuestionView
+import com.nokchax.toy.common.logging.LogFields
+import com.nokchax.toy.common.logging.inJob
+import com.nokchax.toy.common.logging.withLogFields
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
@@ -29,21 +32,26 @@ class LedgerQuestionDispatcher(
 
     @Scheduled(fixedDelayString = "\${toy.ledger.question-sweep-interval:5s}")
     fun sweep() {
-        sendDue()
+        inJob("ledger-question") { sendDue() }
     }
 
     /** 보낸 질문 수 */
     fun sendDue(): Int {
         if (!sender.enabled) return 0
-        return lock.withLock { questionService.due(ZonedDateTime.now(clock)).count { ask(it) } }
+        return lock.withLock {
+            questionService.due(ZonedDateTime.now(clock)).count {
+                withLogFields(LogFields.QUESTION_ID to it.id, LogFields.TRANSACTION_ID to it.transactionId) { ask(it) }
+            }
+        }
     }
 
     private fun ask(question: QuestionView): Boolean = try {
         val messageId = sender.send(question.chatId, LedgerFormats.question(question), LedgerFormats.questionButtons(question))
         questionService.markAsked(question.id, messageId, ZonedDateTime.now(clock))
+        log.info { "질문 보냄 (message=$messageId)" }
         true
     } catch (e: SendException) {
-        log.warn { "ledger question#${question.id} failed (permanent=${e.permanent}): ${e.message}" }
+        log.warn { "질문 발송 실패 (다시 안 보냄=${e.permanent}): ${e.message}" }
         if (e.permanent) {
             questionService.giveUp(question.id)
         } else {

@@ -20,7 +20,8 @@ FROM eclipse-temurin:25-jre
 ARG APP
 ENV TZ=Asia/Seoul
 WORKDIR /app
-RUN useradd --system --uid 1001 toy
+# /app/logs: 파일 로그. compose 의 logs 볼륨이 처음 만들어질 때 이 소유자(toy)를 그대로 받는다
+RUN useradd --system --uid 1001 toy && mkdir -p /app/logs && chown toy /app/logs
 COPY --from=build /src/${APP}/build/libs/${APP}-*.jar app.jar
 USER toy
 ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app/app.jar"]

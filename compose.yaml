@@ -6,6 +6,9 @@ x-app: &app
   restart: unless-stopped
   env_file: ${APP_HOME:-.}/.env
   mem_limit: 512m
+  # 파일 로그 (ECS JSON). 앱마다 파일 이름이 달라서 한 볼륨을 같이 쓴다. 로그 수집기(Filebeat)가 이 볼륨을 읽는다
+  volumes:
+    - logs:/app/logs
   logging:
     driver: json-file
     options:
@@ -118,3 +121,7 @@ services:
     container_name: toy-external
     ports:
       - "127.0.0.1:8080:8080"
+
+volumes:
+  # 앱 파일 로그. 이미지의 /app/logs 소유자(toy)를 받아서 만들어진다
+  logs:

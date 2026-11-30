@@ -6,6 +6,9 @@ import com.nokchax.toy.common.domain.notification.NotificationMessage
 import com.nokchax.toy.common.domain.notification.NotificationRepository
 import com.nokchax.toy.common.domain.notification.NotificationStatus
 import com.nokchax.toy.common.domain.notification.NotificationsEnqueued
+import com.nokchax.toy.common.logging.LogFields
+import com.nokchax.toy.common.logging.inJob
+import com.nokchax.toy.common.logging.withLogFields
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
@@ -46,14 +49,14 @@ class NotificationDispatcher(
     fun onEnqueued(event: NotificationsEnqueued) = dispatchPending()
 
     @Scheduled(fixedDelayString = "\${toy.notification.sweep-interval:30s}")
-    fun sweep() = dispatchPending()
+    fun sweep() = inJob("notification") { dispatchPending() }
 
     fun dispatchPending(): Int {
         if (!sender.enabled) return 0
 
         return lock.withLock {
             repository.findTop50ByStatusAndNextAttemptAtLessThanEqualOrderById(NotificationStatus.PENDING, ZonedDateTime.now(clock))
-                .count { deliver(it) }
+                .count { withLogFields(LogFields.NOTIFICATION_ID to it.id) { deliver(it) } }
         }
     }
 
@@ -61,9 +64,10 @@ class NotificationDispatcher(
         val sent = try {
             sender.send(message.chatId, message.body, preview = true)
             message.markSent(ZonedDateTime.now(clock))
+            log.info { "알림 보냄" }
             true
         } catch (e: SendException) {
-            log.warn { "notification#${message.id} failed (permanent=${e.permanent}): ${e.message}" }
+            log.warn { "알림 발송 실패 (다시 안 보냄=${e.permanent}): ${e.message}" }
             if (e.permanent) message.markFailed(e.message ?: "") else message.markRetry(ZonedDateTime.now(clock), e.message ?: "", e.retryAfter)
             false
         }

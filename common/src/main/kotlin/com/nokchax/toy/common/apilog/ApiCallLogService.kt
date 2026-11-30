@@ -2,6 +2,9 @@ package com.nokchax.toy.common.apilog
 
 import com.nokchax.toy.common.domain.apilog.ApiCallLog
 import com.nokchax.toy.common.domain.apilog.ApiCallLogRepository
+import com.nokchax.toy.common.domain.apilog.ApiCallStatus
+import com.nokchax.toy.common.logging.LogFields
+import com.nokchax.toy.common.logging.withLogFields
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
@@ -23,10 +26,17 @@ class ApiCallLogService(
     }
 
     fun record(entry: ApiCallLog) {
-        try {
-            transaction.executeWithoutResult { repository.save(entry) }
+        val id = try {
+            transaction.execute { repository.save(entry).id }
         } catch (e: Exception) {
             log.warn(e) { "API 호출 기록 실패: ${entry.provider} ${entry.operation}" }
+            null
+        }
+        // 본문은 api_call_logs 에만 남기고 로그에는 요약과 id 만
+        withLogFields(LogFields.API_CALL_LOG_ID to id) {
+            val summary = "API 호출 ${entry.provider} ${entry.operation} ${entry.model ?: ""} → ${entry.status}${entry.httpStatus?.let { " ($it)" } ?: ""}, " +
+                "토큰 in=${entry.inputTokens ?: "-"} out=${entry.outputTokens ?: "-"} cache=${entry.cacheReadInputTokens ?: "-"}, ${entry.durationMs}ms"
+            if (entry.status == ApiCallStatus.SUCCESS) log.info { summary } else log.warn { "$summary: ${entry.error}" }
         }
     }
 

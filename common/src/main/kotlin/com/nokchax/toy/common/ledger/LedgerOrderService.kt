@@ -9,6 +9,7 @@ import com.nokchax.toy.common.domain.ledger.LedgerQuestionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransaction
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.function.ellipsis
+import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -38,6 +39,7 @@ class LedgerOrderService(
     private val merchantRepository: LedgerMerchantRepository,
     private val properties: LedgerOrderProperties,
 ) {
+    private val log = KotlinLogging.logger {}
 
     /** 새 결제: 알림으로 들어온 원화 승인이면 주문내역 찾기를 예약한다 */
     fun scheduleFor(transaction: LedgerTransaction) {
@@ -91,7 +93,9 @@ class LedgerOrderService(
         )
         // 카드 알림의 가맹점("네이버페이")보다 주문내역의 판매처가 실제 거래처다
         order.merchant.trim().ifEmpty { null }?.let { transaction.changeMerchant(merchantOf(transaction.chatId, it).id) }
-        questionRepository.findByTransactionId(transaction.id)?.takeIf { it.open }?.answer(order.summary, now)
+        val question = questionRepository.findByTransactionId(transaction.id)?.takeIf { it.open }
+        question?.answer(order.summary, now)
+        log.info { "주문내역과 맞춤 (${order.source} ${order.externalId}) → ${if (question != null) "질문 #${question.id} 의 답으로 담" else "답할 질문 없음"}" }
     }
 
     private fun merchantOf(chatId: Long, name: String): LedgerMerchant {
@@ -106,6 +110,7 @@ class LedgerOrderService(
         val transaction = transactionRepository.findById(lookup.transactionId).orElseThrow()
         val next = properties.lookupDelays.getOrNull(transaction.orderLookupAttempts + 1)?.let { maxOf(transaction.paidAt.plus(it), now.plusMinutes(1)) }
         transaction.orderLookupMissed(next)
+        log.info { "주문내역에서 못 찾음 (${transaction.orderLookupAttempts}번째) → ${next?.let { "다음: $it" } ?: "그만 찾음 (질문으로)"}" }
     }
 }
 

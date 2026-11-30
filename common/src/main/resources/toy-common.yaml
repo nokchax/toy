@@ -58,3 +58,20 @@ spring:
     password: ${DB_PASSWORD}
     hikari:
       maximum-pool-size: 5
+
+# 파일 로그: ECS JSON (Filebeat → Elasticsearch → Kibana 가 그대로 읽는다). 콘솔(docker logs)은 사람이 읽는 형식 그대로.
+# 파일은 수집 전 버퍼라 7일만 둔다. MDC 필드(transactionId 등)는 common/logging/LogContext.kt
+logging:
+  file:
+    name: ${TOY_LOG_DIR:/app/logs}/${spring.application.name}.log
+  structured:
+    format:
+      file: ecs
+  logback:
+    rollingpolicy:
+      max-history: 7
+      max-file-size: 50MB
+      total-size-cap: 1GB
+  level:
+    root: warn
+    com.nokchax.toy: info

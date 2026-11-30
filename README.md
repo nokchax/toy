@@ -216,6 +216,19 @@ Content-Type: text/plain
 - 네이버 로그인이 풀리면 텔레그램으로 알리고(12시간에 한 번), 30분씩 쉬며 다시 해 본다. 위 "주문내역 수집 준비" 대로 다시 로그인하면 이어서 찾는다.
 - 배송지 · 연락처 같은 개인정보는 받지도 저장하지도 않는다 (브라우저 안에서 필요한 필드만 골라 받는다).
 
+## 로그
+
+- 운영(dev · prod 프로필): 콘솔(`docker logs`)은 사람이 읽는 형식, 파일은 ECS JSON (`/app/logs/<앱>.log`, compose 의 `logs` 볼륨, 하루 단위로 나눠 7일 보관). 로컬 · 테스트는 콘솔만.
+- 레벨: `com.nokchax.toy` 는 INFO, 라이브러리는 WARN.
+- 진입점에서 MDC 필드를 붙여 앱이 달라도 한 결제의 로그를 이어 본다 (`common/logging/LogContext.kt` 의 `LogFields`).
+  - 스케줄 작업: `job`, `runId` · 결제 · 질문 · 원문 · 크롤 · 알림: `transactionId`, `questionId`, `rawMessageId`, `crawlId`, `notificationId`
+  - 텔레그램: `chatId`, `updateId`, `command` · 웹 요청(internal · external): `requestId` · MCP 도구: `tool` · Claude 호출: `apiCallLogId`
+- 웹 요청(internal · external, `RequestLogFilter`): "요청 받음" (메서드 · 경로 · 쿼리 · 헤더) 과 끝남 (상태 · 시간 · 요청 · 응답 본문 · 응답 헤더) 두 줄. 값은 JSON 필드(`http.request.headers`, `http.request.body.content`, `url.query` …)라 콘솔에는 메시지만 보인다.
+  - `/mcp` 는 응답이 SSE 라 요청 본문(JSON-RPC)만, 도구가 돌려준 값은 `McpToolLogAspect` 가 `mcp.result` 로 남긴다.
+  - 본문은 각각 10KB(한글 약 3,400자)까지. HTML · 사진은 종류와 크기만.
+- 텔레그램(bot): 받은 글 · 버튼 데이터 · 사진 설명과 보낸 · 고친 메시지(글 · 버튼)를 그대로 남긴다 (`telegram.text` 등).
+- 가리는 것: `Authorization` · `X-Api-Key` · `Cookie` · `Set-Cookie` 헤더, 쿼리의 `code` · `state` · `token` · `key` 등 값 (`***`). Claude 요청 · 응답 본문은 로그 대신 `api_call_logs` 에.
+
 ## 로컬 실행
 
 ```sh

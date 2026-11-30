@@ -26,7 +26,6 @@ import com.nokchax.toy.common.domain.ledger.Category
 import com.nokchax.toy.common.ledger.ItemView
 import com.nokchax.toy.common.ledger.NewItem
 import com.nokchax.toy.common.ledger.PaymentInfo
-import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
@@ -51,7 +50,6 @@ class ClaudeAnswerInterpreter(
     private val properties: LedgerLlmProperties,
     private val apiCallLogService: ApiCallLogService,
 ) : AnswerInterpreter {
-    private val log = KotlinLogging.logger {}
 
     private val client: AnthropicClient by lazy { AnthropicOkHttpClient.builder().apiKey(properties.apiKey).build() }
 
@@ -156,7 +154,6 @@ class ClaudeAnswerInterpreter(
             StopReason.MAX_TOKENS -> throw InterpretException("응답이 길어서 잘림", retryable = false)
             else -> Unit
         }
-        log.debug { "ledger llm usage: ${response.usage()}" }
         return response.content().firstNotNullOfOrNull { it.text().orElse(null)?.text() }
             ?: throw InterpretException("응답에 결과가 없음", retryable = true)
     }
