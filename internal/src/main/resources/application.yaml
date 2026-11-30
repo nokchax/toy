@@ -22,3 +22,5 @@ server:
 toy:
   internal:
     api-key: ${TOY_INTERNAL_API_KEY:}
+    # NAS: compose 가 http://opensearch:9200 을 넣는다 (logs 네트워크). 로컬은 비워 둔다
+    logs-url: ${TOY_LOGS_OPENSEARCH_URL:}
