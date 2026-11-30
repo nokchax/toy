@@ -192,9 +192,10 @@ services:
 
   # 일회용: 인덱스 패턴 toy-logs* 를 만들고 기본으로 (ops/logs/setup/setup-dashboards.sh)
   dashboards-setup:
-    # logs-setup 과 같은 이미지. build 를 같이 적어야 compose 가 이 이름을 레지스트리에서 받으려 하지 않는다
-    build: ops/logs/setup
+    # logs-setup 이 만든 이미지를 그대로 쓴다. 두 서비스가 같은 이미지를 동시에 빌드하면 BuildKit 이 충돌해서
+    # (failed to load provenance blob) 여기서는 빌드하지 않고, 레지스트리에서 받지도 않는다
     image: toy-logs-setup:latest
+    pull_policy: never
     container_name: toy-dashboards-setup
     networks: [logs]
     restart: "no"
