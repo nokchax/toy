@@ -109,8 +109,14 @@ jobs:
             [ -n "$ok" ] || { echo "$container 가 120초 안에 시작되지 않음. NAS 에서 확인: sudo docker logs --tail 100 $container"; exit 1; }
           done
       # 상주 Claude Code 세션 중계도 매번 올린다 (바뀐 게 없으면 그대로). 토큰이 없으면 꺼진 채 뜨고 bot 은 API 라우터로 처리한다
+      # internal(MCP 도구)을 배포했으면 재시작해서 세션이 새 도구 목록을 받게 한다 (세션은 도구 목록을 시작할 때만 받는다. 대화 기억은 초기화)
       - name: Start claude agent
-        run: docker compose -p "$APP" --env-file "$APP_HOME/.env" up -d --build claude-agent
+        run: |
+          docker compose -p "$APP" --env-file "$APP_HOME/.env" up -d --build claude-agent
+          if [[ " $SERVICES " == *" internal "* ]]; then
+            docker compose -p "$APP" --env-file "$APP_HOME/.env" restart claude-agent
+            echo "internal 을 배포해서 claude-agent 세션을 새로 시작함"
+          fi
       # 로그 스택(OpenSearch)은 배포 태그의 앱과 상관없이 매번 올린다. 바뀐 게 없으면 그대로 둔다
       # 앱을 먼저 올린 뒤라, 여기서 실패해도 앱은 새 버전으로 떠 있다. 준비 스크립트 출력에는 비밀번호가 없다
       - name: Start log stack
