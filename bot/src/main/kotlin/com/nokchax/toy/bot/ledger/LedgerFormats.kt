@@ -74,13 +74,31 @@ object LedgerFormats {
 
     fun categoryPicker(p: PaymentItems): String = "${paymentItems(p)}\n\n🏷 어떤 분류로 바꿀까옹? 품목이 여럿이면 모두 바꾼다옹"
 
-    /** 분류 고르기: 한 줄에 두 개, 마지막 줄은 그대로 두기. 콜백 64바이트 제한이라 이름 대신 순번을 보낸다 */
-    fun categoryButtons(transactionId: Long, choices: List<Category>, current: Category?): List<List<Button>> = buttons(
-        *choices.mapIndexed { i, category ->
-            Button(if (category == current) "✔ ${category.label}" else category.label, "/lg setcat $transactionId ${i + 1}")
-        }.chunked(2).toTypedArray(),
+    /**
+     * 분류 고르기 1단계: 대분류 (한 줄에 세 개). 소분류가 없는 대분류는 바로 고르고, 있으면 소분류 단계로.
+     * 콜백 64바이트 제한이라 이름 대신 순번을 보낸다 (대분류 순번 · choices 순번)
+     */
+    fun majorButtons(transactionId: Long, choices: List<Category>, current: Category?): List<List<Button>> = buttons(
+        *majors(choices).mapIndexed { i, major ->
+            val label = if (major == current?.major) "✔ $major" else major
+            val leaf = choices.indexOf(Category(major))
+            Button(label, if (leaf >= 0) "/lg setcat $transactionId ${leaf + 1}" else "/lg recat $transactionId ${i + 1}")
+        }.chunked(3).toTypedArray(),
         listOf(Button("↩️ 그대로", "/lg items $transactionId")),
     )
+
+    /** 분류 고르기 2단계: 그 대분류의 소분류 (한 줄에 세 개), 마지막 줄은 대분류로 돌아가기 · 그대로 두기 */
+    fun minorButtons(transactionId: Long, major: String, choices: List<Category>, current: Category?): List<List<Button>> = buttons(
+        *choices.mapIndexedNotNull { i, category ->
+            category.takeIf { it.major == major }?.let {
+                Button(if (it == current) "✔ ${it.minor}" else it.minor ?: it.major, "/lg setcat $transactionId ${i + 1}")
+            }
+        }.chunked(3).toTypedArray(),
+        listOf(Button("← 대분류", "/lg recat $transactionId"), Button("↩️ 그대로", "/lg items $transactionId")),
+    )
+
+    /** 고르는 순서대로 대분류 */
+    fun majors(choices: List<Category>): List<String> = choices.map { it.major }.distinct()
 
     fun manual(result: ManualResult): String = buildString {
         append("${result.merchant} ${result.amount.money("KRW")}")
