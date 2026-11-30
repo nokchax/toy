@@ -119,6 +119,30 @@ class LedgerToolsTest(
     }
 
     @Test
+    fun `요약은 트랜잭션 프록시를 거쳐 불러도 된다 (예전에는 clock 이 null 이라 실패)`() {
+        payment()
+
+        assertThat(tools.summary().month.amount).isEqualByComparingTo("18100")
+        cleanUp()
+    }
+
+    @Test
+    fun `질문에 답을 달고, 직접 지출을 품목과 함께 기록한다`() {
+        val saved = payment()
+        val question = questionRepository.save(LedgerQuestion(100L, saved.id, ZonedDateTime.now()))
+
+        assertThat(tools.answerQuestion(question.id, "볼펜 두 자루").status).isEqualTo(LedgerQuestionStatus.ANSWERED)
+        assertThat(questionRepository.findById(question.id).orElseThrow().answerText).isEqualTo("볼펜 두 자루")
+
+        val manual = tools.addManual("김밥천국", BigDecimal("9000"), listOf(LedgerTools.ItemInput("김치찌개", null, BigDecimal("9000"), "식비 > 외식", null)))
+        assertThat(manual.payment.merchant).isEqualTo("김밥천국")
+        assertThat(manual.items.single().category).isEqualTo(Category("식비", "외식"))
+        assertThatThrownBy { tools.addManual("x", BigDecimal.ZERO, emptyList()) }.hasMessageContaining("금액")
+        assertThatThrownBy { tools.addManual("x", BigDecimal.ONE, listOf(LedgerTools.ItemInput("y", null, null, "없는 분류", null))) }.hasMessageContaining("없는 분류")
+        cleanUp()
+    }
+
+    @Test
     fun `질문이 없던 결제도 다시 물을 수 있다`() {
         val saved = payment()
 

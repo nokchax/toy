@@ -33,6 +33,7 @@ class LedgerHandler(
     private val itemService: LedgerItemService,
     private val summaryService: LedgerSummaryService,
     private val ingestService: LedgerIngestService,
+    private val answerHandler: LedgerAnswerHandler,
     private val clock: Clock,
 ) : CommandHandler {
 
@@ -148,6 +149,17 @@ class LedgerHandler(
             ?: botError("원문을 다시 처리했지만 결제가 되지 않았다옹 (지금 파서로는 결제가 아님)")
         val payment = itemService.paymentItems(request.chatId, transactionId)
         return TextResponse("${LedgerFormats.paymentItems(payment)}\n↩️ 되돌렸다옹 (다시 묻는다옹)", LedgerFormats.itemButtons(payment.transactionId))
+    }
+
+    @SubCommand("agentok", usage = "/ledger agentok <확인 id>", description = "Claude 가 하려는 작업 실행 (버튼)")
+    fun agentApprove(request: BotRequest): TextResponse = agentDecision(request, approve = true)
+
+    @SubCommand("agentno", usage = "/ledger agentno <확인 id>", description = "Claude 가 하려는 작업 그만 (버튼)")
+    fun agentDeny(request: BotRequest): TextResponse = agentDecision(request, approve = false)
+
+    private fun agentDecision(request: BotRequest, approve: Boolean): TextResponse {
+        val outcome = answerHandler.confirmAgent(request.chatId, request.arg(0, "/ledger agentok <확인 id>"), approve)
+        return TextResponse(outcome.reply, outcome.buttons)
     }
 
     private fun closed(question: QuestionView) = TextResponse(LedgerFormats.closed(question), LedgerFormats.closedButtons(question))
