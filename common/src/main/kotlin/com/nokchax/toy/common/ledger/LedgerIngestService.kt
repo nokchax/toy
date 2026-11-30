@@ -9,6 +9,7 @@ import com.nokchax.toy.common.domain.ledger.LedgerRawSource
 import com.nokchax.toy.common.domain.ledger.LedgerTransaction
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
+import com.nokchax.toy.common.exception.botError
 import com.nokchax.toy.common.function.ellipsis
 import com.nokchax.toy.common.function.sha256
 import com.nokchax.toy.common.logging.LogFields
@@ -78,6 +79,17 @@ class LedgerIngestService(
             ignored = statuses.count { it == LedgerParseStatus.IGNORED },
             failed = statuses.count { it == LedgerParseStatus.FAILED },
         )
+    }
+
+    /** 사람이 지운(DISMISSED) 원문을 다시 처리해 결제를 되살린다. 되살린 결제 id (지금 파서로 결제가 안 되면 null). 질문도 다시 나간다 */
+    fun restoreDismissed(chatId: Long, rawMessageId: Long): Long? {
+        transaction.executeWithoutResult {
+            val raw = rawMessageRepository.findById(rawMessageId).orElse(null)?.takeIf { it.chatId == chatId } ?: botError("없는 원문이다옹: #$rawMessageId")
+            if (raw.parseStatus != LedgerParseStatus.DISMISSED) botError("지운 결제가 아니다옹 (원문 #$rawMessageId: ${raw.parseStatus})")
+            raw.reopen()
+        }
+        process(rawMessageId)
+        return transactionRepository.findByRawMessageId(rawMessageId)?.id
     }
 
     /**

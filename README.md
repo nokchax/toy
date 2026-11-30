@@ -114,7 +114,7 @@ GET    /api/ledger/month?month=2026-11         한 달 결산 (없으면 이번 
 POST   /api/ledger/reprocess                   PARSED 가 아닌 원문을 지금 파서로 다시 처리
 ```
 
-MCP 도구 (Streamable HTTP, `POST /mcp`): `list_crawls` · `get_crawl` · `crawl_history` · `preview_crawl` · `register_crawl` · `run_crawl` · `set_crawl_active` · `change_crawl_cron` · `change_crawl_fetch_method` · `set_crawl_track_value` · `crawl_values` · `add_crawl_filter` · `remove_crawl_filter` · 가계부 `ledger_raw_messages` · `ledger_transactions` · `ledger_questions` · `ledger_summary` · `ledger_month_report` · `reprocess_ledger` · 고치기 `ledger_categories` · `ledger_recategorize` · `ledger_update_items` · `ledger_cancel_transaction` · `ledger_restore_transaction` · `ledger_reask` · 로그 `app_logs` (OpenSearch 검색: 앱 · 레벨 · 결제 id · 요청 id · 검색어 · 기간) · 주문내역 준비 `order_browser_login` · `order_browser_close` · `order_browser_open` (페이지가 부른 데이터 요청 주소 포함) · `order_browser_get` (그 주소를 GET 으로 읽기)
+MCP 도구 (Streamable HTTP, `POST /mcp`): `list_crawls` · `get_crawl` · `crawl_history` · `preview_crawl` · `register_crawl` · `run_crawl` · `set_crawl_active` · `change_crawl_cron` · `change_crawl_fetch_method` · `set_crawl_track_value` · `crawl_values` · `add_crawl_filter` · `remove_crawl_filter` · 가계부 `ledger_raw_messages` · `ledger_transactions` · `ledger_questions` · `ledger_summary` · `ledger_month_report` · `reprocess_ledger` · 고치기 `ledger_categories` · `ledger_recategorize` · `ledger_update_items` · `ledger_cancel_transaction` · `ledger_restore_transaction` · `ledger_delete_transaction` · `ledger_restore_deleted` · `ledger_reask` · 로그 `app_logs` (OpenSearch 검색: 앱 · 레벨 · 결제 id · 요청 id · 검색어 · 기간) · 주문내역 준비 `order_browser_login` · `order_browser_close` · `order_browser_open` (페이지가 부른 데이터 요청 주소 포함) · `order_browser_get` (그 주소를 GET 으로 읽기)
 
 ```sh
 # Claude Code 에 등록 (로컬 실행 기준)
@@ -173,7 +173,9 @@ Content-Type: text/plain
   - Claude 요청 · 응답은 호출마다 `api_call_logs` 에 남긴다 (용도 `ledger.answer · manual · image · manual-image · revise`, 모델, 성공 · 실패, HTTP 상태, 토큰, 걸린 시간). 본문만 저장하고 API 키 같은 헤더는 남기지 않는다. 사진 base64 는 길이만 남긴다. 기록이 실패해도 해석은 그대로 진행한다.
   - 끝나면 질문 메시지를 `✅ 쿠팡이츠 21,000원 / → 치킨 18,000원 (식비) / → 콜라 ×2 (카페/간식) · 동료 것` 으로 바꾼다.
   - 품목 메시지 아래 `🏷 분류 바꾸기` 버튼: 분류 목록에서 고르면 그 결제의 품목 · 대표 분류를 모두 바꾼다 (`/lg recat · setcat <결제 id>`). 수동 입력 결과에도 붙는다.
-  - 결제가 아닌 알림이 결제로 들어오면 `🗑 삭제` 버튼 (질문 · 품목 · 건너뛴 메시지에 붙는다) 이나 그 메시지에 "삭제해줘" · "필요 없어" 로 답장해서 지운다. 한 번 더 묻고(`/lg del · delok <결제 id>`), 취소로 표시해 합계에서 뺀다. `↩️ 되돌리기` (`/lg undel`).
+  - 결제가 아닌 알림이 결제로 들어오면 아예 지운다: `🗑 삭제` 버튼 (질문 · 품목 · 건너뛴 메시지), 그 메시지에 "삭제해줘" · "필요 없어" 로 답장, 또는 답장 없이 "정산서 지워줘" 처럼 보내면 가게 이름이 맞는 최근 결제(없으면 최근 5개)를 버튼으로 보여 준다. 한 번 더 묻고(`/lg del · delok <결제 id>`) 결제 · 품목 · 질문 · 주문 연결을 지운다.
+    - 알림 원문은 `DISMISSED` 로 남아 다시 처리(reprocess)해도 결제가 되지 않는다. `↩️ 되돌리기` (`/lg undel <원문 id>`) 는 원문을 다시 처리해 결제를 새로 만든다 (질문도 다시). 직접 적은 결제는 원문이 없어 되돌릴 수 없다.
+    - 카드사 취소 문자로 들어온 취소는 지우지 않고 목록에 "취소" 로 남는다. MCP: `ledger_delete_transaction` · `ledger_restore_deleted` (지우기), `ledger_cancel_transaction` (취소 표시).
   - 메신저 앱(Slack · 텔레그램 · 디스코드 등) 알림은 결제로 읽지 않는다 (IGNORED). 카카오톡은 카드사 알림톡이 와서 막지 않는다.
   - 말로 고치기: 품목이 있는 결제 메시지(질문 메시지 · 주문내역 알림)에 답장하면 ("마른오징어는 간식이야", "콜라는 빼줘", "치킨 18000원") Claude 가 지금 품목을 그 말대로 고친 전체 목록을 내고, 메시지를 바꾼다.
   - 주문내역으로 묻지 않고 채운 결제는 "📦 주문내역에서 채웠다옹" 메시지로 알린다 (분류 바꾸기 버튼 · 답장으로 고치기).

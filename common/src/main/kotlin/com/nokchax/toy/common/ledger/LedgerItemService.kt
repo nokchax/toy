@@ -6,9 +6,11 @@ import com.nokchax.toy.common.domain.ledger.LedgerItemRepository
 import com.nokchax.toy.common.domain.ledger.LedgerItemSource
 import com.nokchax.toy.common.domain.ledger.LedgerMerchant
 import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
+import com.nokchax.toy.common.domain.ledger.LedgerOrderRepository
 import com.nokchax.toy.common.domain.ledger.LedgerQuestion
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
+import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransaction
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
@@ -35,6 +37,8 @@ class LedgerItemService(
     private val itemRepository: LedgerItemRepository,
     private val categoryService: LedgerCategoryService,
     private val questionService: LedgerQuestionService,
+    private val orderRepository: LedgerOrderRepository,
+    private val rawMessageRepository: LedgerRawMessageRepository,
 ) {
     private val log = KotlinLogging.logger {}
 
@@ -145,6 +149,24 @@ class LedgerItemService(
         return view(transaction)
     }
 
+    /**
+     * 결제를 아예 지운다 (결제 · 품목 · 질문 · 주문 연결). 결제가 아닌 알림이 결제로 들어왔을 때.
+     * 알림 원문은 DISMISSED 로 남겨 다시 처리해도 결제로 만들지 않는다. 되돌리려면 원문을 다시 처리한다 (LedgerIngestService.restoreDismissed).
+     * 직접 적은 결제는 원문이 없어 되돌릴 수 없다. 카드 취소는 지우지 않고 취소로 남긴다 (cancel)
+     */
+    @Transactional
+    fun delete(chatId: Long, transactionId: Long): DeletedPayment {
+        val transaction = transaction(chatId, transactionId)
+        val before = view(transaction)
+        itemRepository.deleteAllByTransactionId(transaction.id)
+        questionRepository.findByTransactionId(transaction.id)?.let { questionRepository.delete(it) }
+        orderRepository.findByTransactionId(transaction.id)?.let { orderRepository.delete(it) }
+        transaction.rawMessageId?.let { rawMessageRepository.findById(it).orElse(null) }?.dismiss("사람이 결제 아님으로 지움 (결제 #${transaction.id})")
+        transactionRepository.delete(transaction)
+        changed(transaction) { "결제를 지움 (원문 ${transaction.rawMessageId ?: "없음"})" }
+        return DeletedPayment(before, transaction.rawMessageId)
+    }
+
     private fun changed(transaction: LedgerTransaction, message: () -> String) = withLogFields(LogFields.TRANSACTION_ID to transaction.id) { log.info(message) }
 
     private fun transaction(chatId: Long, transactionId: Long): LedgerTransaction = transactionRepository.findById(transactionId)
@@ -164,6 +186,7 @@ class LedgerItemService(
         category = transaction.category,
         items = itemRepository.findAllByTransactionIdInOrderById(listOf(transaction.id)).map { ItemView.of(it) },
         canceledAt = transaction.canceledAt,
+        rawMessageId = transaction.rawMessageId,
     )
 
     private fun replaceItems(transaction: LedgerTransaction, items: List<NewItem>, source: LedgerItemSource): List<ItemView> {
@@ -264,6 +287,8 @@ data class PaymentItems(
     val items: List<ItemView>,
     /** 취소된 결제면 취소 시각 */
     val canceledAt: ZonedDateTime?,
+    /** 알림에서 만든 결제면 원문 id. 직접 적은 결제는 null (지우면 되돌릴 수 없다) */
+    val rawMessageId: Long?,
 )
 
 data class ManualResult(
@@ -271,4 +296,10 @@ data class ManualResult(
     val merchant: String,
     val amount: BigDecimal,
     val items: List<ItemView>,
+)
+
+/** 지운 결제. 원문이 있으면(알림에서 만든 결제) 그 원문으로 되돌릴 수 있다 */
+data class DeletedPayment(
+    val payment: PaymentItems,
+    val rawMessageId: Long?,
 )

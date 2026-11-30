@@ -100,28 +100,55 @@ class LedgerQuestionFlowTest(
     }
 
     @Test
-    fun `결제가 아닌 알림은 버튼이나 삭제해줘 답장으로 지우고, 되돌릴 수 있다`() {
+    fun `결제가 아닌 알림은 버튼이나 삭제해줘 답장으로 아예 지우고, 원문을 다시 처리해 되돌릴 수 있다`() {
         pay("2,026")
         questionDispatcher.sendDue()
         val question = questions().single()
         val transactionId = question.transactionId
+        val rawId = transactionRepository.findById(transactionId).orElseThrow().rawMessageId!!
 
         // 건너뛴 뒤에도 지울 수 있다: 닫힌 메시지에 삭제 버튼, 그 메시지에 "삭제해줘" 로 답장하면 지울지 묻는다
         val skipped = command("/lg skip ${question.id}")
         assertThat(skipped.buttons.flatten().map { it.callback }).contains("/lg del $transactionId")
         val asked = answerHandler.handle(chatId, question.telegramMessageId, "이거는 필요 없는건데 삭제해줘")
-        assertThat(asked.reply).contains("지울까옹")
+        assertThat(asked.reply).contains("아예 지울까옹", "되돌릴 수 있다옹")
         assertThat(asked.buttons.flatten().map { it.callback }).containsExactly("/lg delok $transactionId", "/lg items $transactionId")
-        assertThat(transactionRepository.findById(transactionId).orElseThrow().canceledAt).isNull()
+        assertThat(transactionRepository.existsById(transactionId)).isTrue()
 
+        // 지우면 결제 · 질문이 없어지고 원문은 DISMISSED. 다시 처리(reprocess)해도 결제가 생기지 않는다
         val deleted = command("/lg delok $transactionId")
         assertThat(deleted.text).contains("지웠다옹")
-        assertThat(transactionRepository.findById(transactionId).orElseThrow().canceledAt).isNotNull()
-        assertThat(answerHandler.handle(chatId, question.telegramMessageId, "삭제").reply).contains("이미 지운 결제")
-        assertThat(command("/lg del $transactionId").text).contains("지웠다옹")
+        assertThat(deleted.buttons.flatten().single().callback).isEqualTo("/lg undel $rawId")
+        assertThat(transactionRepository.findAll()).isEmpty()
+        assertThat(questionRepository.findAll()).isEmpty()
+        assertThat(rawMessageRepository.findById(rawId).orElseThrow().parseStatus).isEqualTo(LedgerParseStatus.DISMISSED)
+        ingestService.reprocess(chatId)
+        assertThat(transactionRepository.findAll()).isEmpty()
 
-        assertThat(command("/lg undel $transactionId").text).contains("되돌렸다옹")
-        assertThat(transactionRepository.findById(transactionId).orElseThrow().canceledAt).isNull()
+        // 되돌리면 원문을 다시 처리해 새 결제 · 질문이 생긴다
+        assertThat(command("/lg undel $rawId").text).contains("되돌렸다옹")
+        assertThat(transactionRepository.findAll().single().rawMessageId).isEqualTo(rawId)
+        assertThat(questions()).hasSize(1)
+        assertThat(command("/lg undel $rawId").text).contains("지운 결제가 아니다옹")
+    }
+
+    @Test
+    fun `답장 없이 가게 이름과 함께 지워 달라고 하면 그 결제를 골라 보여 준다`() {
+        pay("2,026", merchant = "정산서법인카")
+        pay("4,500", merchant = "스타벅스강남점", time = "12:50")
+        val target = transactionRepository.findAll().single { it.amount.compareTo(java.math.BigDecimal("2026")) == 0 }
+
+        val picked = answerHandler.handle(chatId, null, "정산서는 결제 내역에서 취소로 보이고 있는데 아예 삭제하고 싶어")
+        assertThat(picked.reply).contains("어떤 결제를 지울까옹")
+        assertThat(picked.buttons.flatten().map { it.callback }).containsExactly("/lg del ${target.id}")
+        assertThat(questions().map { it.answerText }).containsOnlyNulls()
+
+        // 맞는 가게가 없으면 최근 결제를 보여 준다
+        val fallback = answerHandler.handle(chatId, null, "편의점 지워줘")
+        assertThat(fallback.reply).contains("\"편의점\"", "못 찾았다옹")
+        assertThat(fallback.buttons.flatten()).hasSize(2)
+
+        assertThat(LedgerAnswerHandler.deleteWords("정산서는 결제 내역에서 취소로 보이고 있는데 아예 삭제하고 싶어")).containsExactly("정산서")
     }
 
     @Test
