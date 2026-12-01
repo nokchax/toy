@@ -47,11 +47,7 @@ object CalendarFormats {
         ),
     )
 
-    fun deleteConfirm(event: CalendarEventView): String = "이 일정을 지울까옹?\n${one(event)}"
-
-    fun deleteConfirmButtons(event: CalendarEventView): List<List<Button>> = buttons(
-        listOf(Button("🗑 지우기", "/cal delok ${event.id}"), Button("↩️ 그대로", "/cal ${startDate(event)}")),
-    )
+    fun deleted(event: CalendarEventView): String = "🗑 지웠다옹\n${one(event)}\n(잘못 지웠으면 구글 캘린더 휴지통에서 되살려줘라옹)"
 
     private fun shortId(event: CalendarEventView) = "[${event.id.take(CalendarService.SHORT_ID)}]"
 

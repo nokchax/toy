@@ -77,16 +77,11 @@ class CalendarHandler(
         return TextResponse("✅ 바꿨다옹\n${CalendarFormats.one(renamed)}", CalendarFormats.eventButtons(renamed))
     }
 
-    @SubCommand("del", aliases = ["delete", "rm"], usage = "/cal del <id>", description = "일정 지우기. 한 번 더 묻는다")
+    /** 묻지 않고 바로 지운다 (구글 캘린더 휴지통에서 30일 안에 되살릴 수 있다) */
+    @SubCommand("del", aliases = ["delete", "rm"], usage = "/cal del <id>", description = "일정 지우기 (바로 지운다)")
     fun delete(request: BotRequest): TextResponse {
-        val event = calendarService.get(calendarService.resolve(request.arg(0, "/cal del <id>")))
-        return TextResponse(CalendarFormats.deleteConfirm(event), CalendarFormats.deleteConfirmButtons(event))
-    }
-
-    @SubCommand("delok", usage = "/cal delok <id>", description = "일정 지우기 확인 (버튼)")
-    fun deleteConfirmed(request: BotRequest): TextResponse {
-        val deleted = calendarService.delete(calendarService.resolve(request.arg(0, "/cal delok <id>")))
-        return TextResponse("🗑 지웠다옹\n${CalendarFormats.one(deleted)}")
+        val deleted = calendarService.delete(calendarService.resolve(request.arg(0, "/cal del <id>")))
+        return TextResponse(CalendarFormats.deleted(deleted))
     }
 
     private fun today(): LocalDate = LocalDate.now(clock)
