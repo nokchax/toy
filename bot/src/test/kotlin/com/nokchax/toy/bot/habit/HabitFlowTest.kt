@@ -147,6 +147,21 @@ class HabitFlowTest(
     }
 
     @Test
+    fun `이름에 띄어쓰기가 있어도 따옴표로 감싸거나 그냥 써도 된다`() {
+        assertThat(send("/hb add 아침  운동 평일 07:00 알림 10분전").text).contains("아침 운동 · 평일 07:00 · 10분 전 알림")
+        assertThat(send("/hb add \"저녁 산책\" 매일 21:00").text).contains("저녁 산책 · 매일 21:00")
+        assertThat(habitRepository.findAll().map { it.name }).containsExactlyInAnyOrder("아침 운동", "저녁 산책")
+
+        // 이름을 가장 길게 맞춰 찾고 나머지는 코멘트
+        assertThat(send("/hb done 저녁 산책 공원 한 바퀴").text).contains("✅ 저녁 산책 완료다옹", "💬 공원 한 바퀴")
+        assertThat(send("/hb memo \"저녁 산책\" 비 옴").text).contains("💬 비 옴")
+        assertThat(send("/hb edit 아침 운동 알림 없음").text).contains("아침 운동 · 평일 07:00 · 알림 없음")
+        assertThat(send("/hb edit 아침 운동 이름 새벽 운동").text).contains("새벽 운동 · 평일 07:00")
+        assertThat(send("/hb stat 저녁 산책 2").text).contains("💪 저녁 산책 · 매일 21:00")
+        assertThat(send("/hb del 새벽 운동").text).contains("새벽 운동 습관과 기록을 모두 지울까옹?")
+    }
+
+    @Test
     fun `봇 명령으로 등록 · 바꾸기 · 완료 · 기록 · 지우기`() {
         assertThat(send("/hb add 운동 월수금 19:00 알림 10분전").text).contains("✅ 등록했다옹", "운동 · 월수금 19:00 · 10분 전 알림")
         assertThat(send("/hb add 약 매일 08:00").text).contains("매일 08:00 · 제시간 알림")

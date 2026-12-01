@@ -26,6 +26,9 @@ object HabitScheduleText {
 
     const val USAGE = "일정은 \"08:00\"(매일) · \"월수금 19:00\" · \"평일 21:00 주말 10:00\" 처럼 줘라옹"
 
+    /** 일정 글의 첫 칸이 될 수 있는 낱말인지 ("월수금" · "평일" · "19:00" · "7시"). 봇 명령에서 따옴표 없는 이름과 일정을 가른다 */
+    fun startsSchedule(word: String): Boolean = Regex("^(?:$DAYS|$TIME)[,·]?$").matches(word.trim())
+
     fun parse(text: String): List<ScheduleSlot> {
         val matches = SLOT.findAll(text).toList()
         if (matches.isEmpty()) botError(USAGE)
