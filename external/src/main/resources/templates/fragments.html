@@ -8,8 +8,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&amp;display=swap">
-  <!-- 고른 테마 · 모드 (테마 화면에서 고름, 이 브라우저에만 저장). 그리기 전에 넣어 깜빡이지 않게 -->
-  <script>try { const d = document.documentElement; d.dataset.theme = localStorage.getItem('toy.theme') || 'indigo'; const m = localStorage.getItem('toy.mode'); if (m) d.dataset.mode = m; } catch (e) {}</script>
+  <!-- 고른 테마 · 모드 (테마 화면에서 고름, 이 브라우저에만 저장). 그리기 전에 넣어 깜빡이지 않게.
+       카푸치노 · 도쿄 나이트(ctp-* · tn-*)는 밝기가 정해져 있다 (ctp-latte-* 만 밝음) -->
+  <script>try { const d = document.documentElement; const t = localStorage.getItem('toy.theme') || 'indigo'; d.dataset.theme = t; const m = /^(ctp|tn)-/.test(t) ? (/^ctp-latte-/.test(t) ? 'light' : 'dark') : localStorage.getItem('toy.mode'); if (m) d.dataset.mode = m; } catch (e) {}</script>
   <link rel="stylesheet" th:href="@{/style.css}">
   <script th:src="@{/swipe.js}" defer></script>
 </head>

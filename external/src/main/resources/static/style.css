@@ -29,36 +29,6 @@
   --d-accent-bg: #052e16; --d-bar-dim: #166534; --d-on-accent: #052e16;
 }
 
-/* 노을: 주황, 따뜻한 바탕 */
-[data-theme="sunset"] {
-  --l-bg: #fffdfa; --l-soft: #fdf8f3; --l-line: #f5ede4;
-  --l-accent: #c2410c; --l-accent-2: #ea580c; --l-accent-3: #fb923c; --l-accent-4: #fdba74; --l-accent-5: #ffedd5;
-  --l-accent-bg: #fff7ed; --l-bar-dim: #fed7aa;
-  --d-bg: #14100d; --d-soft: #1d1814; --d-line: #2a221c;
-  --d-accent: #fb923c; --d-accent-2: #f97316; --d-accent-3: #ea580c; --d-accent-4: #c2410c; --d-accent-5: #7c2d12;
-  --d-accent-bg: #431407; --d-bar-dim: #9a3412; --d-on-accent: #431407;
-}
-
-/* 바다: 청록, 푸른 바탕 */
-[data-theme="ocean"] {
-  --l-bg: #ffffff; --l-soft: #f5fafc; --l-line: #eaf3f6;
-  --l-accent: #0e7490; --l-accent-2: #0891b2; --l-accent-3: #22d3ee; --l-accent-4: #67e8f9; --l-accent-5: #cffafe;
-  --l-accent-bg: #ecfeff; --l-bar-dim: #a5f3fc;
-  --d-bg: #0b1216; --d-soft: #111b21; --d-line: #1b2a32;
-  --d-accent: #22d3ee; --d-accent-2: #06b6d4; --d-accent-3: #0891b2; --d-accent-4: #0e7490; --d-accent-5: #164e63;
-  --d-accent-bg: #083344; --d-bar-dim: #155e75; --d-on-accent: #083344;
-}
-
-/* 체리: 분홍 */
-[data-theme="cherry"] {
-  --l-bg: #ffffff; --l-soft: #fdf8fa; --l-line: #f8eef3;
-  --l-accent: #be185d; --l-accent-2: #db2777; --l-accent-3: #f472b6; --l-accent-4: #f9a8d4; --l-accent-5: #fce7f3;
-  --l-accent-bg: #fdf2f8; --l-bar-dim: #fbcfe8;
-  --d-bg: #140d11; --d-soft: #1d141a; --d-line: #2b1d26;
-  --d-accent: #f472b6; --d-accent-2: #ec4899; --d-accent-3: #db2777; --d-accent-4: #be185d; --d-accent-5: #831843;
-  --d-accent-bg: #500724; --d-bar-dim: #9d174d; --d-on-accent: #500724;
-}
-
 /* 모노: 흑백 */
 [data-theme="mono"] {
   --l-bg: #ffffff; --l-soft: #f7f7f7; --l-line: #eeeeee;
@@ -68,6 +38,59 @@
   --d-accent: #fafafa; --d-accent-2: #d4d4d8; --d-accent-3: #a1a1aa; --d-accent-4: #71717a; --d-accent-5: #3f3f46;
   --d-accent-bg: #1f1f1f; --d-bar-dim: #52525b; --d-on-accent: #0a0a0a;
 }
+
+/*
+ * 고정 테마: 카푸치노(Catppuccin) · 도쿄 나이트(Tokyo Night)의 버전 하나씩. 밝기 설정과 상관없이 그 색이다.
+ * 이름: ctp-<버전>-<메인색> · tn-<버전>-<메인색>. latte 만 밝은 테마, 나머지는 어두운 테마 (head 스크립트가 data-mode 를 맞춘다).
+ * 팔레트는 --f-* 로 두고, 아래 규칙이 밝을 때 · 어두울 때 값(--l-* · --d-*)을 둘 다 그것으로 채운다.
+ * 분류 막대(--accent ~ --accent-5)는 한 색의 진하기 대신 테마의 여러 색: 메인색 다음에 나머지가 뒤따른다.
+ */
+[data-theme^="ctp-"],
+[data-theme^="tn-"] {
+  --l-bg: var(--f-bg); --l-fg: var(--f-fg); --l-muted: var(--f-muted); --l-faint: var(--f-faint); --l-line: var(--f-line); --l-soft: var(--f-soft);
+  --l-accent: var(--f-accent); --l-accent-2: var(--f-accent-2); --l-accent-3: var(--f-accent-3); --l-accent-4: var(--f-accent-4); --l-accent-5: var(--f-accent-5);
+  --l-accent-bg: var(--f-accent-bg); --l-bar-dim: color-mix(in srgb, var(--f-accent) 45%, var(--f-bg)); --l-on-accent: var(--f-on-accent);
+  --d-bg: var(--f-bg); --d-fg: var(--f-fg); --d-muted: var(--f-muted); --d-faint: var(--f-faint); --d-line: var(--f-line); --d-soft: var(--f-soft);
+  --d-accent: var(--f-accent); --d-accent-2: var(--f-accent-2); --d-accent-3: var(--f-accent-3); --d-accent-4: var(--f-accent-4); --d-accent-5: var(--f-accent-5);
+  --d-accent-bg: var(--f-accent-bg); --d-bar-dim: color-mix(in srgb, var(--f-accent) 45%, var(--f-bg)); --d-on-accent: var(--f-on-accent);
+}
+
+/* 카푸치노 버전별 바탕 · 글자 */
+[data-theme^="ctp-latte-"] { --f-bg: #eff1f5; --f-fg: #4c4f69; --f-muted: #6c6f85; --f-faint: #8c8fa1; --f-line: #dce0e8; --f-soft: #e6e9ef; }
+[data-theme^="ctp-frappe-"] { --f-bg: #303446; --f-fg: #c6d0f5; --f-muted: #a5adce; --f-faint: #838ba7; --f-line: #414559; --f-soft: #292c3c; --f-on-accent: #303446; }
+[data-theme^="ctp-macchiato-"] { --f-bg: #24273a; --f-fg: #cad3f5; --f-muted: #a5adcb; --f-faint: #8087a2; --f-line: #363a4f; --f-soft: #1e2030; --f-on-accent: #24273a; }
+[data-theme^="ctp-mocha-"] { --f-bg: #1e1e2e; --f-fg: #cdd6f4; --f-muted: #a6adc8; --f-faint: #7f849c; --f-line: #313244; --f-soft: #181825; --f-on-accent: #1e1e2e; }
+
+/* 카푸치노 · 메인 보라 (원래): 보라 · 파랑 · 분홍 · 하늘 · 초록 */
+[data-theme="ctp-macchiato-mauve"] { --f-accent: #c6a0f6; --f-accent-2: #8aadf4; --f-accent-3: #f5bde6; --f-accent-4: #91d7e3; --f-accent-5: #a6da95; --f-accent-bg: #3b3552; }
+[data-theme="ctp-mocha-mauve"] { --f-accent: #cba6f7; --f-accent-2: #89b4fa; --f-accent-3: #f5c2e7; --f-accent-4: #89dceb; --f-accent-5: #a6e3a1; --f-accent-bg: #362e4a; }
+
+/* 카푸치노 · 메인 초록: 초록 · 보라 · 파랑 · 분홍 · 하늘 */
+[data-theme="ctp-latte-green"] { --f-accent: #40a02b; --f-accent-2: #8839ef; --f-accent-3: #1e66f5; --f-accent-4: #ea76cb; --f-accent-5: #04a5e5; --f-accent-bg: #d9ecd3; --f-on-accent: #11111b; }
+[data-theme="ctp-frappe-green"] { --f-accent: #a6d189; --f-accent-2: #ca9ee6; --f-accent-3: #8caaee; --f-accent-4: #f4b8e4; --f-accent-5: #99d1db; --f-accent-bg: #3d4b40; }
+[data-theme="ctp-macchiato-green"] { --f-accent: #a6da95; --f-accent-2: #c6a0f6; --f-accent-3: #8aadf4; --f-accent-4: #f5bde6; --f-accent-5: #91d7e3; --f-accent-bg: #2f3e38; }
+[data-theme="ctp-mocha-green"] { --f-accent: #a6e3a1; --f-accent-2: #cba6f7; --f-accent-3: #89b4fa; --f-accent-4: #f5c2e7; --f-accent-5: #89dceb; --f-accent-bg: #2a3a33; }
+
+/* 카푸치노 · 메인 파랑: 파랑 · 보라 · 분홍 · 하늘 · 초록 */
+[data-theme="ctp-latte-blue"] { --f-accent: #1e66f5; --f-accent-2: #8839ef; --f-accent-3: #ea76cb; --f-accent-4: #04a5e5; --f-accent-5: #40a02b; --f-accent-bg: #d0dcf5; --f-on-accent: #eff1f5; }
+[data-theme="ctp-frappe-blue"] { --f-accent: #8caaee; --f-accent-2: #ca9ee6; --f-accent-3: #f4b8e4; --f-accent-4: #99d1db; --f-accent-5: #a6d189; --f-accent-bg: #414964; }
+[data-theme="ctp-macchiato-blue"] { --f-accent: #8aadf4; --f-accent-2: #c6a0f6; --f-accent-3: #f5bde6; --f-accent-4: #91d7e3; --f-accent-5: #a6da95; --f-accent-bg: #363f5b; }
+[data-theme="ctp-mocha-blue"] { --f-accent: #89b4fa; --f-accent-2: #cba6f7; --f-accent-3: #f5c2e7; --f-accent-4: #89dceb; --f-accent-5: #a6e3a1; --f-accent-bg: #313953; }
+
+/* 도쿄 나이트 버전별 바탕 · 글자 */
+[data-theme^="tn-night-"] { --f-bg: #1a1b26; --f-fg: #c0caf5; --f-muted: #a9b1d6; --f-faint: #737aa2; --f-line: #292e42; --f-soft: #16161e; --f-on-accent: #1a1b26; }
+[data-theme^="tn-storm-"] { --f-bg: #24283b; --f-fg: #c0caf5; --f-muted: #a9b1d6; --f-faint: #737aa2; --f-line: #2f3549; --f-soft: #1f2335; --f-on-accent: #24283b; }
+[data-theme^="tn-moon-"] { --f-bg: #222436; --f-fg: #c8d3f5; --f-muted: #a9b8e8; --f-faint: #828bb8; --f-line: #2f334d; --f-soft: #1e2030; --f-on-accent: #222436; }
+
+/* 도쿄 나이트 · 메인 파랑 (원래): 파랑 · 보라 · 하늘 · 초록 · 주황 */
+[data-theme="tn-night-blue"] { --f-accent: #7aa2f7; --f-accent-2: #bb9af7; --f-accent-3: #7dcfff; --f-accent-4: #9ece6a; --f-accent-5: #ff9e64; --f-accent-bg: #283457; }
+[data-theme="tn-storm-blue"] { --f-accent: #7aa2f7; --f-accent-2: #bb9af7; --f-accent-3: #7dcfff; --f-accent-4: #9ece6a; --f-accent-5: #ff9e64; --f-accent-bg: #2e3c64; }
+[data-theme="tn-moon-blue"] { --f-accent: #82aaff; --f-accent-2: #c099ff; --f-accent-3: #86e1fc; --f-accent-4: #c3e88d; --f-accent-5: #ff966c; --f-accent-bg: #2d3f76; }
+
+/* 도쿄 나이트 · 메인 보라: 보라 · 파랑 · 하늘 · 초록 · 주황 */
+[data-theme="tn-night-magenta"] { --f-accent: #bb9af7; --f-accent-2: #7aa2f7; --f-accent-3: #7dcfff; --f-accent-4: #9ece6a; --f-accent-5: #ff9e64; --f-accent-bg: #3b3157; }
+[data-theme="tn-storm-magenta"] { --f-accent: #bb9af7; --f-accent-2: #7aa2f7; --f-accent-3: #7dcfff; --f-accent-4: #9ece6a; --f-accent-5: #ff9e64; --f-accent-bg: #3d3560; }
+[data-theme="tn-moon-magenta"] { --f-accent: #c099ff; --f-accent-2: #82aaff; --f-accent-3: #86e1fc; --f-accent-4: #c3e88d; --f-accent-5: #ff966c; --f-accent-bg: #3d3566; }
 
 /* 모드: 밝게 (기본) */
 :root,
@@ -344,7 +367,11 @@ button.primary:hover { filter: brightness(0.95); }
 .topnav-end a.active { color: var(--fg); font-weight: 700; }
 
 /* 테마 고르기: 카드마다 그 테마로 칠한 미리보기 (카드에 data-theme) */
-.mode-pick { margin-top: 28px; }
+.mode-label { margin-top: 28px; font-size: 14px; color: var(--muted); }
+.mode-pick { margin-top: 8px; }
+.mode-pick.dim { opacity: .45; }
+.theme-group h2 { margin-top: 40px; }
+.theme-group-desc { margin: -4px 0 0; font-size: 14px; color: var(--muted); }
 .theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; margin-top: 20px; }
 .theme-card { all: unset; box-sizing: border-box; display: block; cursor: pointer; padding: 16px; border-radius: 16px; background: var(--bg); color: var(--fg); border: 1px solid var(--line); box-shadow: 0 1px 2px rgb(0 0 0 / 6%); }
 .theme-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

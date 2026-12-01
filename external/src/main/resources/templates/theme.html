@@ -9,14 +9,18 @@
   <div class="hero" id="theme-name">인디고</div>
   <div class="hero-sub">카드를 누르면 바로 바뀌어요. 이 브라우저에만 저장돼요.</div>
 
+  <div class="mode-label">밝기 <span class="faint">(기본 테마에만 적용)</span></div>
   <div class="segmented mode-pick" role="radiogroup" aria-label="밝기">
     <label><input type="radio" name="mode" value="">기기 설정</label>
     <label><input type="radio" name="mode" value="light">밝게</label>
     <label><input type="radio" name="mode" value="dark">어둡게</label>
   </div>
 
+  <section class="theme-group" th:each="g : ${groups}">
+  <h2 th:text="${g.name}">기본</h2>
+  <p class="theme-group-desc" th:text="${g.description}">밝기 설정을 따라요</p>
   <div class="theme-grid">
-    <button type="button" class="theme-card" th:each="t : ${themes}" th:data-theme="${t.key}" th:data-name="${t.name}" th:aria-label="${t.name} + ' 테마로 바꾸기'">
+    <button type="button" class="theme-card" th:each="t : ${g.themes}" th:data-theme="${t.key}" th:data-fixed="${t.fixed}" th:data-name="${t.fixed == null ? t.name : g.name + ' · ' + t.name}" th:aria-label="${t.name} + ' 테마로 바꾸기'">
       <div class="theme-card-head">
         <span class="theme-name" th:text="${t.name}">인디고</span>
         <span class="theme-check" aria-hidden="true">✓ 사용 중</span>
@@ -42,6 +46,7 @@
       </div>
     </button>
   </div>
+  </section>
 
   <p class="foot">기기 설정이면 휴대폰이 어두운 모드일 때 어둡게 보여요</p>
 </main>
