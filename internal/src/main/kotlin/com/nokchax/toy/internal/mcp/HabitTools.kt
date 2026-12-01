@@ -55,7 +55,7 @@ class HabitTools(
 
     @McpTool(name = "habit_add", description = "습관 등록. 알림은 기본 제시간. 등록한 습관을 돌려준다")
     fun add(
-        @McpToolParam(description = "이름 (띄어쓰기 없이 32자까지, 예: 운동)") name: String,
+        @McpToolParam(description = "이름 (32자까지, 띄어쓰기 가능, 예: 아침 운동)") name: String,
         @McpToolParam(description = "일정 글. \"08:00\"(매일) · \"월수금 19:00\" · \"평일 21:00 주말 10:00\" (요일마다 시각 하나)") schedule: String,
         @McpToolParam(description = "알림: \"제시간\"(기본) · \"10분전\" · \"1시간전\" · \"없음\"", required = false) reminder: String?,
     ): HabitView = habitService.add(chatId, name, HabitScheduleText.parse(schedule), reminder?.let { HabitScheduleText.reminder(it) } ?: 0, LocalDate.now(clock))

@@ -37,17 +37,22 @@ class HabitHandler(
 
     @SubCommand("add", aliases = ["a"], usage = ADD_USAGE, description = "습관 등록 (요일을 안 주면 매일, 알림 기본은 제시간)")
     fun add(request: BotRequest): TextResponse {
-        val name = request.arg(0, ADD_USAGE)
-        val (schedule, reminder) = scheduleAndReminder(request.args.drop(1), ADD_USAGE)
+        request.arg(0, ADD_USAGE)
+        // 이름은 일정(요일 · 시각)이나 "알림" 이 처음 나오는 칸 앞까지. 따옴표로 감싸도 된다 ("아침 운동")
+        val split = request.args.indices.drop(1).firstOrNull { HabitScheduleText.startsSchedule(request.args[it]) || request.args[it].startsWith("알림") } ?: 1
+        val name = request.args.take(split).joinToString(" ")
+        val (schedule, reminder) = scheduleAndReminder(request.args.drop(split), ADD_USAGE)
         val habit = habitService.add(request.chatId, name, HabitScheduleText.parse(schedule ?: botError(ADD_USAGE)), if (reminder == null) 0 else reminder.minutes, today())
         return TextResponse("✅ 등록했다옹\n${HabitFormats.one(habit)}")
     }
 
     @SubCommand("edit", aliases = ["e"], usage = EDIT_USAGE, description = "습관 바꾸기 (일정 · 알림 · 이름)")
     fun edit(request: BotRequest): TextResponse {
-        val ref = request.arg(0, EDIT_USAGE)
-        val value = request.rest(2, EDIT_USAGE)
-        val habit = when (request.arg(1, EDIT_USAGE)) {
+        request.arg(0, EDIT_USAGE)
+        val at = request.args.indices.drop(1).firstOrNull { request.args[it] in EDIT_FIELDS } ?: botError(EDIT_USAGE)
+        val ref = request.args.take(at).joinToString(" ")
+        val value = request.rest(at + 1, EDIT_USAGE)
+        val habit = when (request.args[at]) {
             "일정", "시간", "schedule" -> habitService.update(request.chatId, ref, null, HabitScheduleText.parse(value), null)
             "알림", "reminder" -> habitService.update(request.chatId, ref, null, null, ReminderSetting(HabitScheduleText.reminder(value)))
             "이름", "name" -> habitService.update(request.chatId, ref, value, null, null)
@@ -71,8 +76,8 @@ class HabitHandler(
     @SubCommand("done", aliases = ["d"], usage = "/hb done <습관> [코멘트]", description = "완료 (할 시각 전에도). 오늘 할 날이 아니면 이번 주에 놓친 날을 채운다")
     fun done(request: BotRequest): TextResponse {
         val usage = "/hb done <습관> [코멘트]"
-        val comment = request.args.drop(1).joinToString(" ").ifBlank { null }
-        return checked(habitService.done(request.chatId, request.arg(0, usage), today(), comment, now()))
+        val (ref, rest) = habitAndRest(request, usage)
+        return checked(habitService.done(request.chatId, ref, today(), rest.joinToString(" ").ifBlank { null }, now()))
     }
 
     @SubCommand("ok", usage = "/hb ok <기록 id>", description = "알림의 완료 (버튼)")
@@ -90,19 +95,32 @@ class HabitHandler(
     @SubCommand("memo", aliases = ["m"], usage = "/hb memo <습관> <코멘트>", description = "오늘 기록에 코멘트 (알림에 답장해도 된다)")
     fun memo(request: BotRequest): TextResponse {
         val usage = "/hb memo <습관> <코멘트>"
-        return checked(habitService.comment(request.chatId, request.arg(0, usage), today(), request.rest(1, usage)))
+        val (ref, rest) = habitAndRest(request, usage)
+        return checked(habitService.comment(request.chatId, ref, today(), rest.joinToString(" ").ifBlank { botError(usage) }))
     }
 
     @SubCommand("stat", aliases = ["s"], usage = "/hb stat <습관> [주 수]", description = "최근 기록 (기본 4주) · 달성률 · 연속")
     fun stat(request: BotRequest): TextResponse {
         val usage = "/hb stat <습관> [주 수]"
-        val weeks = request.arg(1)?.let { it.toLongOrNull()?.coerceIn(1, MAX_WEEKS) ?: botError(usage) } ?: DEFAULT_WEEKS
+        val (ref, rest) = habitAndRest(request, usage)
+        val weeks = rest.singleOrNull()?.let { it.toLongOrNull()?.coerceIn(1, MAX_WEEKS) ?: botError(usage) } ?: if (rest.isEmpty()) DEFAULT_WEEKS else botError(usage)
         val today = today()
         val from = HabitService.monday(today).minusWeeks(weeks - 1)
-        return TextResponse(HabitFormats.history(habitService.history(request.chatId, request.arg(0, usage), from, from.plusWeeks(weeks).minusDays(1), today)))
+        return TextResponse(HabitFormats.history(habitService.history(request.chatId, ref, from, from.plusWeeks(weeks).minusDays(1), today)))
     }
 
     private fun checked(result: CheckResult) = TextResponse(HabitFormats.checked(result))
+
+    /**
+     * 앞 칸들에서 습관 이름을 가장 길게 맞춰 찾고 (이름에 띄어쓰기가 있어도: "아침 운동 30분" → "아침 운동" · ["30분"]),
+     * 맞는 이름이 없으면 첫 칸을 습관(id · 이름 일부)으로 본다. 따옴표로 감싼 이름은 한 칸으로 들어온다
+     */
+    private fun habitAndRest(request: BotRequest, usage: String): Pair<String, List<String>> {
+        val args = request.args.ifEmpty { botError(usage) }
+        val names = habitService.list(request.chatId).map { it.name.lowercase() }.toSet()
+        val k = (args.size downTo 1).firstOrNull { args.take(it).joinToString(" ").lowercase() in names } ?: 1
+        return args.take(k).joinToString(" ") to args.drop(k)
+    }
 
     /** "월수금 19:00 알림 10분전" → 일정 글, 알림. "알림" 앞이 일정 */
     private fun scheduleAndReminder(args: List<String>, usage: String): Pair<String?, ReminderSetting?> {
@@ -117,8 +135,9 @@ class HabitHandler(
     private fun today(): LocalDate = LocalDate.now(clock)
 
     companion object {
-        private const val ADD_USAGE = "/hb add <이름> <일정> [알림 제시간|10분전|없음] (예: /hb add 운동 월수금 19:00, /hb add 약 매일 08:00 알림 10분전)"
-        private const val EDIT_USAGE = "/hb edit <습관> 일정|알림|이름 <값> (예: /hb edit 운동 일정 화목 07:00, /hb edit 운동 알림 30분전)"
+        private const val ADD_USAGE = "/hb add <이름> <일정> [알림 제시간|10분전|없음] (예: /hb add 운동 월수금 19:00, /hb add 아침 운동 평일 07:00, /hb add 약 매일 08:00 알림 10분전)"
+        private const val EDIT_USAGE = "/hb edit <습관> 일정|알림|이름 <값> (예: /hb edit 운동 일정 화목 07:00, /hb edit 아침 운동 알림 30분전)"
+        private val EDIT_FIELDS = setOf("일정", "시간", "schedule", "알림", "reminder", "이름", "name")
         private const val DEFAULT_WEEKS = 4L
         private const val MAX_WEEKS = 26L
     }

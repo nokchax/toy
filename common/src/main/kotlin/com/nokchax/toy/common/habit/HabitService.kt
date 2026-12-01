@@ -383,8 +383,10 @@ class HabitService(
     }
 
     /** id(숫자) 또는 이름. 이름은 똑같은 것, 없으면 그 글이 든 습관이 하나일 때 */
+    private fun spaces(text: String) = text.trim().replace(Regex("\\s+"), " ")
+
     private fun habit(chatId: Long, ref: String): Habit {
-        val trimmed = ref.trim().removePrefix("#")
+        val trimmed = spaces(ref).removePrefix("#")
         trimmed.toLongOrNull()?.let { id -> habitRepository.findById(id).orElse(null)?.takeIf { it.chatId == chatId }?.let { return it } }
         habitRepository.findByChatIdAndName(chatId, trimmed)?.let { return it }
         val found = habitRepository.findAllByChatIdOrderById(chatId).filter { it.name.contains(trimmed, ignoreCase = true) }
@@ -395,10 +397,10 @@ class HabitService(
         }
     }
 
+    /** 앞뒤 공백을 떼고 여러 칸 띄어쓰기는 한 칸으로 ("아침  운동" → "아침 운동") */
     private fun normalize(name: String): String {
-        val trimmed = name.trim()
+        val trimmed = spaces(name)
         if (trimmed.isEmpty()) botError("습관 이름이 비었다옹")
-        if (trimmed.any { it.isWhitespace() }) botError("습관 이름에는 띄어쓰기를 쓸 수 없다옹: $trimmed")
         if (trimmed.length > Habit.NAME_LENGTH) botError("습관 이름은 ${Habit.NAME_LENGTH}자까지다옹")
         if (trimmed.toLongOrNull() != null) botError("숫자만으로 된 이름은 쓸 수 없다옹 (id 와 헷갈린다옹)")
         return trimmed

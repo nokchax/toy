@@ -43,6 +43,8 @@ class HabitScheduleTextTest {
     @Test
     fun `알림 글`() {
         assertThat(HabitScheduleText.reminder("제시간")).isZero()
+        assertThat(listOf("월수금", "평일", "19:00", "7시", "월-금", "토,")).allMatch { HabitScheduleText.startsSchedule(it) }
+        assertThat(listOf("아침", "운동", "월요", "수영", "알림")).noneMatch { HabitScheduleText.startsSchedule(it) }
         assertThat(HabitScheduleText.reminder("10분전")).isEqualTo(10)
         assertThat(HabitScheduleText.reminder("1시간 30분 전")).isEqualTo(90)
         assertThat(HabitScheduleText.reminder("없음")).isNull()
