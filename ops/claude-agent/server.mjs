@@ -34,12 +34,13 @@ const MAX_AGE_MS = 12 * 60 * 60_000
 const MAX_CONTEXT_TOKENS = 60_000
 const LOG_MAX_BYTES = 20 * 1024 * 1024
 
-/** 묻지 않고 쓰는 도구: 조회 + 되돌릴 수 있는 가계부 기록 · 고치기. 나머지는 사람 확인 */
+/** 묻지 않고 쓰는 도구: 조회 + 되돌릴 수 있는 가계부 기록 · 고치기 + 캘린더 등록 · 고치기. 나머지(지우기 등)는 사람 확인 */
 const AUTO_TOOLS = [
   'ledger_raw_messages', 'ledger_transactions', 'ledger_questions', 'ledger_summary', 'ledger_month_report', 'ledger_categories',
   'ledger_answer_question', 'ledger_add_manual', 'ledger_update_items', 'ledger_recategorize', 'ledger_reask',
   'ledger_restore_transaction', 'ledger_restore_deleted',
   'list_crawls', 'get_crawl', 'crawl_history', 'crawl_values', 'preview_crawl',
+  'calendar_list', 'calendar_add', 'calendar_update',
   'app_logs',
 ].map((t) => `mcp__toy__${t}`)
 

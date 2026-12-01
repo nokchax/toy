@@ -34,8 +34,10 @@ class ApiCallLogService(
         }
         // 본문은 api_call_logs 에만 남기고 로그에는 요약과 id 만
         withLogFields(LogFields.API_CALL_LOG_ID to id) {
-            val summary = "API 호출 ${entry.provider} ${entry.operation} ${entry.model ?: ""} → ${entry.status}${entry.httpStatus?.let { " ($it)" } ?: ""}, " +
-                "토큰 in=${entry.inputTokens ?: "-"} out=${entry.outputTokens ?: "-"} cache=${entry.cacheReadInputTokens ?: "-"}, ${entry.durationMs}ms"
+            // 토큰은 LLM 호출에만 있다
+            val tokens = entry.inputTokens?.let { "토큰 in=$it out=${entry.outputTokens ?: "-"} cache=${entry.cacheReadInputTokens ?: "-"}, " } ?: ""
+            val summary = "API 호출 ${entry.provider} ${entry.operation}${entry.model?.let { " $it" } ?: ""} → ${entry.status}${entry.httpStatus?.let { " ($it)" } ?: ""}, " +
+                "$tokens${entry.durationMs}ms"
             if (entry.status == ApiCallStatus.SUCCESS) log.info { summary } else log.warn { "$summary: ${entry.error}" }
         }
     }
