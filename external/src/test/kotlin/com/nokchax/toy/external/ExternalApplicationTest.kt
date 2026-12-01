@@ -89,11 +89,27 @@ class ExternalApplicationTest(
     }
 
     @Test
-    fun `로그인하면 크롤 목록 페이지를 본다`() {
-        val page = owner("/")
+    fun `로그인하면 가계부가 첫 화면이고, 메뉴는 가계부 · 캘린더 · 크롤 순서다`() {
+        assertThat(owner("/").redirectedUrl).isEqualTo("/ledger")
+
+        val page = owner("/crawls")
 
         assertThat(page.status).isEqualTo(200)
-        assertThat(page.body()).contains("등록된 크롤이 없습니다")
+        assertThat(page.body()).contains("등록된 크롤이 없습니다", "/swipe.js")
+        assertThat(Regex("""<nav aria-label="메뉴">(.*?)</nav>""", RegexOption.DOT_MATCHES_ALL).find(page.body())!!.groupValues[1])
+            .containsSubsequence("가계부", "캘린더", "크롤")
+    }
+
+    @Test
+    fun `캘린더 화면은 설정이 없어도 달력을 보여 주고 이유를 알린다`() {
+        assertThat(get("/calendar").statusCode()).isEqualTo(302)
+
+        val page = owner("/calendar?month=2026-12")
+
+        assertThat(page.status).isEqualTo(200)
+        assertThat(page.body()).contains("2026년 12월", "구글 캘린더 설정이 없다옹", "/calendar?month=2026-11", "/calendar?month=2027-01")
+        assertThat(page.body()).doesNotContain("이 달 일정이 없어요")
+        assertThat(Regex("""class="cal-day""").findAll(page.body()).count()).isEqualTo(35)
     }
 
     @Test

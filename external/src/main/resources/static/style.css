@@ -57,6 +57,8 @@ body {
   font: 16px/1.55 "IBM Plex Sans KR", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
+  /* 탭을 밀 때 옆으로 나간 화면이 가로 스크롤을 만들지 않게 */
+  overflow-x: clip;
 }
 
 a { color: var(--accent); text-decoration: none; }
@@ -191,6 +193,38 @@ details.more[open] summary { display: none; }
 .login .notice { margin-top: 20px; font-size: 14px; border-radius: 10px; padding: 10px 12px; text-align: left; overflow-wrap: anywhere; background: var(--soft); color: var(--muted); }
 .login .notice.bad { background: var(--bad-bg); color: var(--bad); }
 
+/* 좌우로 밀어 탭 넘기기 (swipe.js): 밀린 쪽에서 들어온다 */
+main.enter-from-right { animation: enter-right .2s ease-out; }
+main.enter-from-left { animation: enter-left .2s ease-out; }
+@keyframes enter-right { from { transform: translateX(40px); opacity: 0; } }
+@keyframes enter-left { from { transform: translateX(-40px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { main.enter-from-right, main.enter-from-left { animation: none; } }
+
+/* 캘린더: 일요일부터 7칸, 칸마다 일정 이름 두 개까지 */
+.eyebrow .today-link { margin-left: auto; font-size: 14px; padding: 2px 10px; border-radius: 999px; background: var(--soft); }
+.notice { margin-top: 20px; font-size: 14px; border-radius: 10px; padding: 10px 12px; background: var(--soft); color: var(--muted); }
+.notice.bad { background: var(--bad-bg); color: var(--bad); }
+.cal { margin-top: 32px; }
+.cal-head, .cal-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.cal-head span { text-align: center; font-size: 13px; color: var(--faint); padding-bottom: 8px; }
+.cal-week { border-top: 1px solid var(--line); }
+.cal-day { display: flex; flex-direction: column; gap: 2px; min-height: 84px; padding: 6px 4px; color: var(--fg); min-width: 0; }
+a.cal-day:hover { text-decoration: none; }
+a.cal-day[href]:hover { background: var(--soft); }
+.cal-day .num { font-size: 14px; width: 26px; height: 26px; line-height: 26px; text-align: center; border-radius: 50%; align-self: center; }
+.sun, .cal-day.sun .num { color: var(--bad); }
+.sat, .cal-day.sat .num { color: var(--accent-2); }
+.cal-day.out { opacity: .35; }
+.cal-day.today .num { background: var(--accent); color: #ffffff; font-weight: 700; }
+.cal-day .ev { font-size: 11px; line-height: 16px; padding: 0 4px; border-radius: 4px; background: var(--accent-bg); color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-day .ev.more { background: none; color: var(--faint); }
+.cal-day .dots { display: none; justify-content: center; gap: 3px; }
+.cal-day .dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+.day.today { color: var(--accent); font-weight: 600; }
+.day[id] { scroll-margin-top: 16px; }
+.avatar.all-day { background: var(--accent); color: var(--bg); }
+.item .memo { font-size: 13px; color: var(--faint); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* 휴대폰 폭 */
 @media (max-width: 560px) {
   .wrap { padding: 0 16px; }
@@ -205,4 +239,7 @@ details.more[open] summary { display: none; }
   .rows.runs .row { grid-template-columns: 92px 40px minmax(0, 1fr); }
   .rows.runs .row .right { display: none; }
   .settings { grid-template-columns: 72px minmax(0, 1fr); }
+  .cal-day { min-height: 56px; padding: 4px 2px; }
+  .cal-day .ev { display: none; }
+  .cal-day .dots { display: flex; }
 }
