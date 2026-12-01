@@ -34,7 +34,7 @@ class CalendarService(
         if (ChronoUnit.DAYS.between(start, end) >= MAX_DAYS) botError("한 번에 ${MAX_DAYS}일까지만 볼 수 있다옹")
 
         return call(null) {
-            api.list(calendarId, rfc3339(start.atStartOfDay()), rfc3339(end.plusDays(1).atStartOfDay()), query?.ifBlank { null }, true, "startTime", MAX_RESULTS, ZONE.id)
+            api.list(calendarId, utc(start.atStartOfDay()), utc(end.plusDays(1).atStartOfDay()), query?.ifBlank { null }, true, "startTime", MAX_RESULTS, ZONE.id)
         }.items.filter { it.status != "cancelled" }.map { view(it) }
     }
 
@@ -164,12 +164,17 @@ class CalendarService(
     companion object {
         private val ZONE: ZoneId = ZoneId.of("Asia/Seoul")
         private val SHOWN: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+        private val RFC3339: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssXXX")
         private val DEFAULT_LENGTH: Duration = Duration.ofHours(1)
         private const val DEFAULT_DAYS = 7L
         private const val MAX_DAYS = 92L
         private const val MAX_RESULTS = 250
 
-        private fun rfc3339(time: LocalDateTime): String = time.atZone(ZONE).toOffsetDateTime().toString()
+        /** 구글은 초까지 있어야 받는다 (OffsetDateTime.toString 은 0초를 뺀다) */
+        private fun rfc3339(time: LocalDateTime): String = time.atZone(ZONE).format(RFC3339)
+
+        /** 주소(쿼리)에 넣는 시각은 UTC "Z" 로: "+09:00" 의 + 가 인코딩되지 않아 공백으로 읽힌다 */
+        private fun utc(time: LocalDateTime): String = time.atZone(ZONE).toInstant().toString()
 
         private fun date(text: String): LocalDate = try {
             LocalDate.parse(text.trim())
