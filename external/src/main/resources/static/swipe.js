@@ -11,6 +11,16 @@
   const current = tabs.findIndex((a) => a.classList.contains('active'));
   if (current < 0) return;
 
+  // 휴대폰에서는 양옆 탭을 브라우저가 뒤에서 미리 그려 둔다 (Speculation Rules). 밀어 넘기면 바로 바뀐다.
+  // 지원하지 않는 브라우저는 그냥 넘어간다
+  const neighbors = [tabs[current - 1], tabs[current + 1]].filter(Boolean).map((a) => a.href);
+  if (neighbors.length && matchMedia('(pointer: coarse)').matches && HTMLScriptElement.supports?.('speculationrules')) {
+    const rules = document.createElement('script');
+    rules.type = 'speculationrules';
+    rules.textContent = JSON.stringify({ prerender: [{ source: 'list', urls: neighbors, eagerness: 'immediate' }] });
+    document.head.append(rules);
+  }
+
   const KEY = 'toy.swipe';
   const DECIDE = 10; // 이만큼 움직이면 가로 · 세로 중 어느 쪽인지 정한다 (px)
   const RATIO = 0.25; // 화면 폭의 이만큼 밀면 넘어간다
@@ -19,6 +29,8 @@
   // 앞 화면에서 밀어서 왔으면 밀린 쪽에서 들어온다
   const from = sessionStorage.getItem(KEY);
   sessionStorage.removeItem(KEY);
+  // 미리 그려 둔 화면은 이미 다 그려져 있어 들어오는 애니메이션 없이 바로 보인다. 앞 화면이 남긴 표시만 지운다
+  if (document.prerendering) document.addEventListener('prerenderingchange', () => sessionStorage.removeItem(KEY), { once: true });
   if (from === 'left' || from === 'right') {
     main.classList.add(from === 'left' ? 'enter-from-right' : 'enter-from-left');
     main.addEventListener('animationend', () => main.classList.remove('enter-from-right', 'enter-from-left'), { once: true });

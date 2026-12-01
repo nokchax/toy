@@ -8,6 +8,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.timeout
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
@@ -32,20 +33,36 @@ class CalendarEventsTest {
     }
 
     @Test
-    fun `미리 받은 일정은 잠깐 다시 쓰고, 지나면 다시 받는다`() {
+    fun `받아 둔 일정은 바로 쓰고, 오래됐으면 보여 주면서 뒤에서 새로 받고, 너무 오래됐으면 기다린다`() {
         val service = mock(CalendarService::class.java)
-        `when`(service.list("2026-11-29", "2027-01-02", null)).thenReturn(listOf(event))
+        val newer = event.copy(title = "치과 (옮김)")
+        `when`(service.list("2026-11-29", "2027-01-02", null)).thenReturn(listOf(event), listOf(newer), listOf(event))
         val clock = MovableClock(Instant.parse("2026-12-01T09:00:00Z"))
         val events = CalendarEvents(service, clock)
 
         events.prefetch(december)
         assertThat(events.of(december)).containsExactly(event)
+        events.prefetch(december)
         verify(service, times(1)).list("2026-11-29", "2027-01-02", null)
 
+        // 1분이 지나면 예전 것을 바로 보여 주고 뒤에서 새로 받는다
         clock.now = clock.now.plus(CalendarEvents.FRESH)
         assertThat(events.of(december)).containsExactly(event)
-        verify(service, times(2)).list("2026-11-29", "2027-01-02", null)
+        verify(service, timeout(1000).times(2)).list("2026-11-29", "2027-01-02", null)
+        await { events.of(december) == listOf(newer) }
+
+        // 30분이 지나면 받을 때까지 기다린다
+        clock.now = clock.now.plus(CalendarEvents.STALE)
+        assertThat(events.of(december)).containsExactly(event)
         events.close()
+    }
+
+    private fun await(condition: () -> Boolean) {
+        val until = System.nanoTime() + 1_000_000_000
+        while (!condition()) {
+            check(System.nanoTime() < until) { "기다리던 상태가 되지 않음" }
+            Thread.onSpinWait()
+        }
     }
 
     @Test
