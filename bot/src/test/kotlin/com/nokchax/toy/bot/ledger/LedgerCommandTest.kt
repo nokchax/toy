@@ -81,6 +81,20 @@ class LedgerCommandTest(
     }
 
     @Test
+    fun `결제의 가게 · 결제수단을 고치고, 결제수단 - 는 지운다`() {
+        val id = payment()
+
+        val shop = send("/lg edit $id 가게 풍덕천 주유소")
+        assertThat(shop.text).contains("풍덕천 주유소 9,000원", "✏️ 가게를 고쳤다옹: 풍덕천 주유소")
+        assertThat(send("/lg edit $id 수단 현금").text).contains("✏️ 결제수단을 고쳤다옹: 현금")
+        assertThat(transactionRepository.findById(id).orElseThrow().paymentMethod).isEqualTo("현금")
+        assertThat(send("/lg e $id pay -").text).contains("결제수단을 지웠다옹")
+        assertThat(transactionRepository.findById(id).orElseThrow().paymentMethod).isNull()
+        assertThat(send("/lg edit $id 메모 세차").text).startsWith("/ledger edit <결제 id>")
+        assertThat(send("/lg edit $id 가게").text).startsWith("/ledger edit <결제 id>")
+    }
+
+    @Test
     fun `알림 원문은 상태로 거르고 본문을 한 줄로 보여 준다`() {
         rawMessageRepository.save(LedgerRawMessage(chatId, LedgerRawSource.NOTIFICATION, "신한카드", "신한카드 승인\n12,000원 스타벅스", "hash-1", ZonedDateTime.now()))
 

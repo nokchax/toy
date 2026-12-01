@@ -3,20 +3,29 @@ package com.nokchax.toy.internal.api
 import com.nokchax.toy.common.config.ToyProperties
 import com.nokchax.toy.common.domain.ledger.LedgerParseStatus
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
+import com.nokchax.toy.common.exception.BotException
 import com.nokchax.toy.common.ledger.LedgerIngestService
+import com.nokchax.toy.common.ledger.LedgerItemService
 import com.nokchax.toy.common.ledger.LedgerQueryService
 import com.nokchax.toy.common.ledger.LedgerQuestionService
 import com.nokchax.toy.common.ledger.LedgerSummaryService
 import com.nokchax.toy.common.ledger.MonthReport
 import com.nokchax.toy.common.ledger.Overview
+import com.nokchax.toy.common.ledger.PaymentItems
 import com.nokchax.toy.common.ledger.QuestionView
 import com.nokchax.toy.common.ledger.RawMessageView
 import com.nokchax.toy.common.ledger.ReprocessResult
 import com.nokchax.toy.common.ledger.TransactionView
+import org.springframework.http.HttpStatus
+import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PatchMapping
+import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
+import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import java.time.Clock
 import java.time.YearMonth
@@ -30,6 +39,7 @@ class LedgerApiController(
     private val ingestService: LedgerIngestService,
     private val questionService: LedgerQuestionService,
     private val summaryService: LedgerSummaryService,
+    private val itemService: LedgerItemService,
     private val clock: Clock,
     toyProperties: ToyProperties,
 ) {
@@ -58,4 +68,19 @@ class LedgerApiController(
     /** 결제로 만들지 못한 원문(PENDING · FAILED · IGNORED)을 다시 처리한다. 파서를 고쳐 배포한 뒤 부른다 */
     @PostMapping("/reprocess")
     fun reprocess(): ReprocessResult = ingestService.reprocess(chatId)
+
+    /** 결제의 가게 · 결제수단 고치기. 넘긴 것만 바꾸고, paymentMethod 를 "" 로 주면 지운다 */
+    @PatchMapping("/transactions/{id}")
+    fun editTransaction(@PathVariable id: Long, @RequestBody request: EditPaymentRequest): PaymentItems = itemService.editPayment(chatId, id, request.merchant, request.paymentMethod)
+
+    /** 없는 결제 · 잘못된 값 등 사용자 오류 */
+    @ExceptionHandler(BotException::class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    fun badRequest(e: BotException): Map<String, String?> = mapOf("error" to e.message)
 }
+
+/** PATCH /api/ledger/transactions/{id} 본문. 둘 다 없으면 400 */
+data class EditPaymentRequest(
+    val merchant: String? = null,
+    val paymentMethod: String? = null,
+)

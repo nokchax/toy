@@ -83,6 +83,20 @@ class InternalApplicationTest {
     }
 
     @Test
+    fun `결제 가게 · 결제수단 고치기는 PATCH 로, 없는 결제는 400 과 이유를 준다`() {
+        val request = HttpRequest.newBuilder(URI("http://localhost:$port/api/ledger/transactions/999999"))
+            .header("Authorization", "Bearer $key")
+            .header("Content-Type", "application/json")
+            .method("PATCH", HttpRequest.BodyPublishers.ofString("""{"merchant":"풍덕천주유소"}"""))
+            .build()
+
+        val response = client.send(request, HttpResponse.BodyHandlers.ofString())
+
+        assertThat(response.statusCode()).isEqualTo(400)
+        assertThat(response.body()).contains("없는 결제다옹: #999999")
+    }
+
+    @Test
     fun `없는 크롤의 값 추이는 400`() {
         assertThat(get("/api/crawls/999/values?days=30", apiKey = key).statusCode()).isEqualTo(400)
     }
@@ -99,7 +113,7 @@ class InternalApplicationTest {
         val tools = mcp("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""", sessionId)
 
         assertThat(tools.statusCode()).isEqualTo(200)
-        assertThat(tools.body()).contains("list_crawls", "register_crawl", "run_crawl", "preview_crawl", "set_crawl_track_value", "crawl_values", "ledger_raw_messages", "ledger_transactions", "ledger_questions", "ledger_categories", "ledger_recategorize", "ledger_update_items", "ledger_cancel_transaction", "ledger_restore_transaction", "ledger_delete_transaction", "ledger_restore_deleted", "ledger_answer_question", "ledger_add_manual", "ledger_reask", "reprocess_ledger", "app_logs", "calendar_list", "calendar_add", "calendar_update", "calendar_delete", "change_crawl_notify_mode", "delete_crawl", "ledger_skip_question", "ledger_never_ask", "ledger_add_category", "ledger_delete_category", "ledger_tags", "ledger_tag_report", "ledger_create_tag", "ledger_tag_transaction", "ledger_untag_transaction", "ledger_delete_tag")
+        assertThat(tools.body()).contains("list_crawls", "register_crawl", "run_crawl", "preview_crawl", "set_crawl_track_value", "crawl_values", "ledger_raw_messages", "ledger_transactions", "ledger_questions", "ledger_categories", "ledger_recategorize", "ledger_edit_payment", "ledger_update_items", "ledger_cancel_transaction", "ledger_restore_transaction", "ledger_delete_transaction", "ledger_restore_deleted", "ledger_answer_question", "ledger_add_manual", "ledger_reask", "reprocess_ledger", "app_logs", "calendar_list", "calendar_add", "calendar_update", "calendar_delete", "change_crawl_notify_mode", "delete_crawl", "ledger_skip_question", "ledger_never_ask", "ledger_add_category", "ledger_delete_category", "ledger_tags", "ledger_tag_report", "ledger_create_tag", "ledger_tag_transaction", "ledger_untag_transaction", "ledger_delete_tag")
     }
 
     @Test
