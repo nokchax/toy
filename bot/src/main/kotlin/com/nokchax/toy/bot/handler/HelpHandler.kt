@@ -16,6 +16,6 @@ class HelpHandler(
             .filter { it.name != "help" }
             .joinToString("\n\n") { it.usage() }
 
-        return TextResponse("무엇을 도와줄까옹?\n\n$text", buttons(listOf(Button("📋 크롤 목록", "/cr list"))))
+        return TextResponse("무엇을 도와줄까옹?\n\n$text", buttons(listOf(Button("📋 크롤 목록", "/cr list"), Button("📅 일정", "/cal"))))
     }
 }

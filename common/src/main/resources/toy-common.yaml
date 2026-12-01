@@ -30,6 +30,12 @@ toy:
       question-delay: ${TOY_LEDGER_QUESTION_DELAY:3m}
       lookup-delays: 1m,5m,30m
       match-window: 3m
+  # 구글 캘린더 (internal MCP calendar_*, bot /cal). 비어 있으면 캘린더 기능만 설정이 없다고 거절한다 (README 의 구글 캘린더 참고)
+  calendar:
+    # 쓸 캘린더 id. 기본 캘린더면 구글 계정 이메일
+    calendar-id: ${TOY_GOOGLE_CALENDAR_ID:}
+    # 서비스 계정 키 JSON 을 base64 한 줄로 (base64 < key.json | tr -d '\n')
+    service-account-key: ${TOY_GOOGLE_SERVICE_ACCOUNT_KEY:}
 
 logging:
   level:

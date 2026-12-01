@@ -1,7 +1,7 @@
 package com.nokchax.toy.internal.mcp
 
-import com.nokchax.toy.internal.calendar.CalendarEventView
-import com.nokchax.toy.internal.calendar.CalendarService
+import com.nokchax.toy.common.calendar.CalendarEventView
+import com.nokchax.toy.common.calendar.CalendarService
 import org.springframework.ai.mcp.annotation.McpTool
 import org.springframework.ai.mcp.annotation.McpToolParam
 import org.springframework.stereotype.Component

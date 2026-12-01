@@ -17,6 +17,11 @@ dependencies {
     compileOnly("jakarta.servlet:jakarta.servlet-api")
     testImplementation("org.springframework:spring-web")
     testImplementation("jakarta.servlet:jakarta.servlet-api")
+
+    // 구글 캘린더 (common/calendar): RestClient 가 있는 앱(bot · internal · external)에서만 뜬다 (CalendarConfig 의 @ConditionalOnClass)
+    compileOnly("tools.jackson.core:jackson-databind")
+    testImplementation("tools.jackson.core:jackson-databind")
+    testImplementation("tools.jackson.module:jackson-module-kotlin")
 }
 
 allOpen {
