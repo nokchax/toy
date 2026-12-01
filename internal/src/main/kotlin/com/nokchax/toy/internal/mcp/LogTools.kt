@@ -17,7 +17,7 @@ class LogTools(
         description = "toy 앱(bot · crawler · internal · external) 로그 검색 (OpenSearch, 14일 보관). 오래된 것부터 돌려준다. " +
             "한 결제의 흐름은 transactionId, 웹 요청 하나는 requestId 로 거른다. " +
             "fields 는 camelCase 이름이다: MDC(job · runId · chatId · questionId · crawlId · tool …), " +
-            "웹 요청(message \"http request\": requestMethod · requestUri · requestParam · requestHeader · requestBody · responseStatus · responseBody · elapsedTime), " +
+            "웹 요청(message \"POST /mcp → 200 (12ms)\" 요약, 필드 requestMethod · requestUri · requestParam · requestHeader · requestBody · responseStatus · responseBody · elapsedTime), " +
             "텔레그램(telegramText · telegramType), MCP 결과(mcpResult · elapsedTime), 일반 글 처리(routeAction · routeReason), Claude 호출 요약(apiCallLogId). " +
             "2026-12-01 배포 전 로그는 점 이름(http.request.body.content · telegram.text · mcp.result)이다",
     )

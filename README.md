@@ -251,8 +251,8 @@ Content-Type: text/plain
 - 진입점에서 MDC 필드를 붙여 앱이 달라도 한 결제의 로그를 이어 본다 (`common/logging/LogContext.kt` 의 `LogFields`).
   - 스케줄 작업: `job`, `runId` · 결제 · 질문 · 원문 · 크롤 · 알림: `transactionId`, `questionId`, `rawMessageId`, `crawlId`, `notificationId`
   - 텔레그램: `chatId`, `updateId`, `command` · 웹 요청(internal · external): `requestId` · MCP 도구: `tool` · Claude 호출: `apiCallLogId`
-- 로그 필드: 메시지는 무슨 일인지만 짧게(고정 문구), 값은 모두 JSON 필드로 넣는다. 필드 이름은 MDC 와 같이 camelCase 한 단계 (`requestUri`, `telegramText` …). 콘솔에는 메시지만 보인다.
-- 웹 요청(internal · external, `RequestLogFilter`): 끝날 때 한 줄, 메시지 `http request`.
+- 로그 필드: 메시지는 사람이 읽을 짧은 글, 값은 모두 JSON 필드로 넣는다 (메시지에 보이는 값도 필드에 따로 있다). 필드 이름은 MDC 와 같이 camelCase 한 단계 (`requestUri`, `telegramText` …). 콘솔에는 메시지만 보인다.
+- 웹 요청(internal · external, `RequestLogFilter`): 끝날 때 한 줄, 메시지는 콘솔에서 읽을 요약 (`POST /mcp → 200 (12ms)`). 같은 값은 아래 필드에도 있다.
   - 필드: `requestMethod` · `requestUri` · `requestParam`(쿼리) · `requestIp` · `requestHeader` · `requestBody` · `responseStatus` · `responseHeader` · `responseBody` · `elapsedTime`(ms)
   - 헤더는 JSON 글 하나로 (`{"content-type":"application/json", …}`), 헤더마다 OpenSearch 필드가 생기지 않게. 키 · 쿠키 헤더와 로그인 쿼리 값은 `***`.
   - `/mcp` 는 응답이 SSE 라 요청 본문(JSON-RPC)만, 도구가 돌려준 값은 `McpToolLogAspect` 가 `mcpResult` 로 남긴다 (메시지 "MCP 도구 성공 · 거절 · 실패", 도구 이름은 MDC `tool`, `elapsedTime`, 거절 이유 `mcpError`).
