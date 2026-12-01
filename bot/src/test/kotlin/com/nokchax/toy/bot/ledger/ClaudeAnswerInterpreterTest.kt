@@ -58,6 +58,11 @@ class ClaudeAnswerInterpreterTest {
     }
 
     @Test
+    fun `가게 이름 분류 추정 요청에 가게 이름 · 분류 목록이 들어간다`() {
+        assertThat(interpreter.guessParams("풍덕천주유소", categories).toString()).contains("<merchant>\n풍덕천주유소\n</merchant>", "- 교통", "confident")
+    }
+
+    @Test
     fun `LLM 이 낸 분류 이름을 대분류 · 소분류로 나눈다`() {
         assertThat(ItemOutput("치킨", 1, 0, "식비 > 배달", "").toNewItem().category).isEqualTo(Category("식비", "배달"))
         assertThat(ItemOutput("버스", 1, 0, "교통", "").toNewItem().category).isEqualTo(Category("교통"))

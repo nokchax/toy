@@ -27,6 +27,9 @@ interface AnswerInterpreter {
 
     /** 질문 없이 보낸 사진 → 영수증 · 주문 화면이면 가맹점 · 금액 · 품목, 아니면 null */
     fun interpretManualImage(jpeg: ByteArray, caption: String?, categories: List<Category>): ManualExpense?
+
+    /** 가게 이름만 보고 categories 중 분류 하나를 추정한다 ("풍덕천주유소" → "교통/차량 > 주유"). 이름으로 알 수 없으면 null */
+    fun guessCategory(merchant: String, categories: List<Category>): String?
 }
 
 data class ManualExpense(

@@ -1,5 +1,6 @@
 package com.nokchax.toy.common.domain.ledger
 
+import org.springframework.data.domain.Limit
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
@@ -22,6 +23,35 @@ interface LedgerRawMessageRepository : JpaRepository<LedgerRawMessage, Long> {
 
 interface LedgerMerchantRepository : JpaRepository<LedgerMerchant, Long> {
     fun findByChatIdAndRawName(chatId: Long, rawName: String): LedgerMerchant?
+
+    /**
+     * 분류를 추정할 가게: 기억한 분류가 없고 아직 추정하지 않았는데, 분류 없는 결제가 있고 그 결제를 더 물을 일이 없다
+     * (질문이 없거나 = 안 묻는 가게, 건너뜀 · 취소)
+     */
+    @Query(
+        """
+        SELECT DISTINCT m FROM LedgerMerchant m, LedgerTransaction t
+         WHERE t.merchantId = m.id AND m.categoryMajor IS NULL AND m.categoryGuessedAt IS NULL
+           AND t.categoryMajor IS NULL AND t.canceledAt IS NULL
+           AND NOT EXISTS (
+               SELECT q.id FROM LedgerQuestion q WHERE q.transactionId = t.id
+                  AND q.status IN (com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus.WAITING,
+                                   com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus.ASKED,
+                                   com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus.ANSWERED))
+         ORDER BY m.id
+        """,
+    )
+    fun findGuessTargets(limit: Limit): List<LedgerMerchant>
+
+    /** 지운 분류를 기억한 가게를 다른 분류로 옮긴다. minor 가 null 이면 그 대분류 전체 */
+    @Modifying
+    @Query(
+        """
+        UPDATE LedgerMerchant m SET m.categoryMajor = :toMajor, m.categoryMinor = :toMinor
+         WHERE m.chatId = :chatId AND m.categoryMajor = :major AND (:minor IS NULL OR m.categoryMinor = :minor)
+        """,
+    )
+    fun moveCategory(chatId: Long, major: String, minor: String?, toMajor: String, toMinor: String?): Int
 }
 
 interface LedgerTransactionRepository : JpaRepository<LedgerTransaction, Long> {
@@ -41,6 +71,9 @@ interface LedgerTransactionRepository : JpaRepository<LedgerTransaction, Long> {
 
     /** 요약 · 결산: [from, to) 의 결제 전부 */
     fun findAllByChatIdAndPaidAtGreaterThanEqualAndPaidAtLessThan(chatId: Long, from: ZonedDateTime, to: ZonedDateTime): List<LedgerTransaction>
+
+    /** 그 가게의 분류 없는 결제 (취소 제외) */
+    fun findAllByMerchantIdAndCategoryMajorIsNullAndCanceledAtIsNull(merchantId: Long): List<LedgerTransaction>
 
     /** 월 결산을 보낼 채팅: 그 기간에 결제가 있는 채팅 */
     @Query("SELECT DISTINCT t.chatId FROM LedgerTransaction t WHERE t.paidAt >= :from AND t.paidAt < :to")

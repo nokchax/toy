@@ -4,6 +4,7 @@ import com.nokchax.toy.common.domain.ledger.Category
 import com.nokchax.toy.common.domain.ledger.LedgerCategoryEntry
 import com.nokchax.toy.common.domain.ledger.LedgerCategoryRepository
 import com.nokchax.toy.common.domain.ledger.LedgerItemRepository
+import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.exception.botError
 import org.springframework.stereotype.Service
@@ -18,6 +19,7 @@ class LedgerCategoryService(
     private val categoryRepository: LedgerCategoryRepository,
     private val itemRepository: LedgerItemRepository,
     private val transactionRepository: LedgerTransactionRepository,
+    private val merchantRepository: LedgerMerchantRepository,
 ) {
 
     /** 분류 목록 (대분류 뒤에 그 소분류). 대분류만 있는 줄도 들어 있다 */
@@ -68,6 +70,7 @@ class LedgerCategoryService(
         }
         itemRepository.moveCategory(chatId, major, minor, target.major, target.minor)
         transactionRepository.moveCategory(chatId, major, minor, target.major, target.minor)
+        merchantRepository.moveCategory(chatId, major, minor, target.major, target.minor)
         return target
     }
 

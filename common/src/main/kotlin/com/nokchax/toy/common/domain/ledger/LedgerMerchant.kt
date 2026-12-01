@@ -6,6 +6,7 @@ import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 import jakarta.persistence.Table
+import java.time.ZonedDateTime
 
 /** 가맹점. 알림에 처음 찍힐 때 자동으로 생긴다 */
 @Entity
@@ -31,6 +32,30 @@ class LedgerMerchant(
 
     fun neverAsk() {
         askPolicy = LedgerAskPolicy.NEVER
+    }
+
+    /** 이 가게의 분류 (마지막으로 정한 것). 다음 결제를 처음부터 이 분류로 넣는다 */
+    @Column(length = LedgerCategoryEntry.NAME_LENGTH)
+    var categoryMajor: String? = null
+        protected set
+
+    @Column(length = LedgerCategoryEntry.NAME_LENGTH)
+    var categoryMinor: String? = null
+        protected set
+
+    /** 가게 이름으로 분류를 추정한 시각. 한 번만 추정한다 (확신이 없어 못 정했어도) */
+    var categoryGuessedAt: ZonedDateTime? = null
+        protected set
+
+    val category: Category? get() = categoryMajor?.let { Category(it, categoryMinor) }
+
+    fun remember(category: Category) {
+        categoryMajor = category.major
+        categoryMinor = category.minor
+    }
+
+    fun guessed(at: ZonedDateTime) {
+        categoryGuessedAt = at
     }
 
     companion object {
