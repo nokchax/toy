@@ -41,9 +41,6 @@ class CalendarPageController(
             emptyList()
         }
         val page = CalendarMonth.of(selected, events, today)
-        // 앞뒤 달로 넘길 때 바로 보이게
-        calendarEvents.prefetch(selected.minusMonths(1))
-        calendarEvents.prefetch(selected.plusMonths(1))
 
         model.addAttribute("title", "${selected.year}년 ${selected.monthValue}월")
         model.addAttribute("prevMonth", selected.minusMonths(1).toString())
