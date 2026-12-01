@@ -93,6 +93,11 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 /cal add <날짜[~날짜]> [시각[-시각]] <제목>         등록. 시각이 없으면 하루 종일, 끝이 없으면 1시간 (/cal add 내일 15:00 치과)
 /cal mv <id> <날짜> [시각[-시각]]                  옮기기. 시각을 안 주면 원래 시각, 끝을 안 주면 원래 길이
 /cal rename <id> <제목> · /cal del <id>           제목 바꾸기 · 지우기 (묻지 않고 바로. 목록의 🗑 버튼도 같다)
+/hb                                             오늘 할 습관 (상태 · 완료 버튼) + 이번 주에 채울 수 있는 습관
+/hb add <이름> <일정> [알림 제시간|10분전|없음]      습관 등록 (/hb add 운동 월수금 19:00, /hb add 공부 평일 21:00 주말 10:00). 알림 기본 제시간
+/hb edit <습관> 일정|알림|이름 <값> · /hb del <습관>  바꾸기 · 지우기 (기록도 지움, 한 번 더 묻는다)
+/hb done <습관> [코멘트] · skip · undo · memo       완료 (할 시각 전에도) · 오늘은 쉼 · 되돌리기 · 코멘트
+/hb list · /hb stat <습관> [주 수]                  습관 목록 · 최근 기록 (잔디 · 달성률 · 연속)
 ```
 
 - 일정 id 는 목록에 보이는 앞 6글자(`[6p6l5s]`)를 쓴다 (지난 30일 ~ 앞으로 61일 일정에서 찾는다).
@@ -133,7 +138,7 @@ POST   /api/ledger/reprocess                   PARSED 가 아닌 원문을 지�
 PATCH  /api/ledger/transactions/{id}           결제의 가게 · 결제수단 고치기 ({"merchant": "...", "paymentMethod": "..."}, 넘긴 것만)
 ```
 
-MCP 도구 (Streamable HTTP, `POST /mcp`): `list_crawls` · `get_crawl` · `crawl_history` · `preview_crawl` · `register_crawl` · `run_crawl` · `set_crawl_active` · `change_crawl_cron` · `change_crawl_fetch_method` · `set_crawl_track_value` · `crawl_values` · `add_crawl_filter` · `remove_crawl_filter` · `change_crawl_notify_mode` · `delete_crawl` · 가계부 `ledger_raw_messages` · `ledger_transactions` · `ledger_questions` · `ledger_summary` · `ledger_month_report` · `reprocess_ledger` · 고치기 `ledger_categories` · `ledger_recategorize` · `ledger_edit_payment` · `ledger_update_items` · `ledger_cancel_transaction` · `ledger_restore_transaction` · `ledger_delete_transaction` · `ledger_restore_deleted` · `ledger_reask` · `ledger_skip_question` · `ledger_never_ask` · `ledger_add_category` · `ledger_delete_category` · 태그 `ledger_tags` · `ledger_tag_report` · `ledger_create_tag` · `ledger_tag_transaction` · `ledger_untag_transaction` · `ledger_delete_tag` · 로그 `app_logs` (OpenSearch 검색: 앱 · 레벨 · 결제 id · 요청 id · 검색어 · 기간) · 구글 캘린더 `calendar_list` · `calendar_add` · `calendar_update` · `calendar_delete` · 주문내역 준비 `order_browser_login` · `order_browser_close` · `order_browser_open` (페이지가 부른 데이터 요청 주소 포함) · `order_browser_get` (그 주소를 GET 으로 읽기)
+MCP 도구 (Streamable HTTP, `POST /mcp`): `list_crawls` · `get_crawl` · `crawl_history` · `preview_crawl` · `register_crawl` · `run_crawl` · `set_crawl_active` · `change_crawl_cron` · `change_crawl_fetch_method` · `set_crawl_track_value` · `crawl_values` · `add_crawl_filter` · `remove_crawl_filter` · `change_crawl_notify_mode` · `delete_crawl` · 가계부 `ledger_raw_messages` · `ledger_transactions` · `ledger_questions` · `ledger_summary` · `ledger_month_report` · `reprocess_ledger` · 고치기 `ledger_categories` · `ledger_recategorize` · `ledger_edit_payment` · `ledger_update_items` · `ledger_cancel_transaction` · `ledger_restore_transaction` · `ledger_delete_transaction` · `ledger_restore_deleted` · `ledger_reask` · `ledger_skip_question` · `ledger_never_ask` · `ledger_add_category` · `ledger_delete_category` · 태그 `ledger_tags` · `ledger_tag_report` · `ledger_create_tag` · `ledger_tag_transaction` · `ledger_untag_transaction` · `ledger_delete_tag` · 로그 `app_logs` (OpenSearch 검색: 앱 · 레벨 · 결제 id · 요청 id · 검색어 · 기간) · 구글 캘린더 `calendar_list` · `calendar_add` · `calendar_update` · `calendar_delete` · 습관 `habit_list` · `habit_today` · `habit_history` · `habit_add` · `habit_update` · `habit_delete` · `habit_check` · 주문내역 준비 `order_browser_login` · `order_browser_close` · `order_browser_open` (페이지가 부른 데이터 요청 주소 포함) · `order_browser_get` (그 주소를 GET 으로 읽기)
 
 ```sh
 # Claude Code 에 등록 (로컬 실행 기준)
@@ -173,6 +178,18 @@ TOY_GOOGLE_SERVICE_ACCOUNT_KEY=<base64 < key.json | tr -d '\n' 의 결과>
 ```
 
 둘 중 하나라도 비어 있으면 internal 은 그대로 뜨고 캘린더 도구만 "설정이 없다" 고 거절한다. 내려받은 키 파일은 넣은 뒤 지운다.
+
+## 습관
+
+운동 · 공부 · 약처럼 정한 요일 · 시각에 하는 일을 알리고, 했는지 남긴다. 봇 `/hb`, MCP `habit_*`, 말로 ("운동 했어", "어제 약 먹었어") 모두 된다.
+
+- 코드는 `common/habit` (`HabitService`, 일정 글 `HabitScheduleText`), 봇 `bot/habit` (`/hb`, `HabitReminderJob`), MCP `HabitTools`.
+- 일정: 요일마다 시각 하나 (`월수금 19:00`, 요일을 안 주면 매일). 하루 여러 번은 습관을 나눠 등록한다 (나중에 늘릴 수 있게 `habit_schedules` 를 요일 · 시각 줄로 둔다).
+- 알림: 할 시각(기본) 또는 N분 전에 `✅ 완료` · `⏭ 오늘은 쉼` 버튼과 함께. 이미 완료했으면 보내지 않고, 봇이 늦게 떠서 2시간이 지난 알림은 보내지 않는다.
+  알림에 답장하면 그 글을 코멘트로 달고, 안 했으면 완료로 남긴다.
+- 기록: 해야 하는 날마다 완료 · 쉼을 남긴다. 못한 날은 저장하지 않고 계산한다 (날이 지났는데 기록이 없음). 쉼은 못한 것과 따로 센다 (연속이 끊기지 않는다).
+- 그 주 안에 채우기: 매일 하는 습관이 아니면 놓친 날을 그 주(월요일 시작) 남은 날에 해서 채울 수 있다. 완료는 오늘 할 몫이 먼저, 없거나 이미 했으면 이번 주에 놓친 가장 이른 날을 채운다.
+- 저녁 정리: 매일 `toy.habit.recap-time` (기본 19:00) 에 그 시각까지 안 한 오늘 습관과 이번 주에 채울 수 있는 습관을 완료 버튼과 함께 보낸다 (없으면 보내지 않는다).
 
 ## 가계부: 결제 알림 수신
 

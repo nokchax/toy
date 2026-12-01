@@ -1,0 +1,52 @@
+package com.nokchax.toy.common.habit
+
+import com.nokchax.toy.common.exception.BotException
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.Test
+import java.time.DayOfWeek.FRIDAY
+import java.time.DayOfWeek.MONDAY
+import java.time.DayOfWeek.SATURDAY
+import java.time.DayOfWeek.SUNDAY
+import java.time.DayOfWeek.THURSDAY
+import java.time.DayOfWeek.TUESDAY
+import java.time.DayOfWeek.WEDNESDAY
+import java.time.LocalTime
+
+class HabitScheduleTextTest {
+    private fun byDay(text: String) = HabitScheduleText.parse(text).flatMap { s -> s.days.map { it to s.time } }.toMap()
+
+    @Test
+    fun `요일을 안 주면 매일, 묶음 · 범위 · 평일 · 주말을 읽는다`() {
+        assertThat(byDay("08:00")).hasSize(7).containsEntry(SUNDAY, LocalTime.of(8, 0))
+        assertThat(byDay("월수금 19:00").keys).containsExactlyInAnyOrder(MONDAY, WEDNESDAY, FRIDAY)
+        assertThat(byDay("월-금 7:30, 토,일 9시")).containsEntry(TUESDAY, LocalTime.of(7, 30)).containsEntry(SATURDAY, LocalTime.of(9, 0)).hasSize(7)
+        assertThat(byDay("평일 21:00 주말 10시30분")).containsEntry(THURSDAY, LocalTime.of(21, 0)).containsEntry(SUNDAY, LocalTime.of(10, 30))
+    }
+
+    @Test
+    fun `모르는 글 · 겹치는 요일 · 이상한 시각은 거절한다`() {
+        assertThatThrownBy { HabitScheduleText.parse("아침에") }.isInstanceOf(BotException::class.java)
+        assertThatThrownBy { HabitScheduleText.parse("월수금 19:00 그리고") }.hasMessageContaining("[그리고]")
+        assertThatThrownBy { HabitScheduleText.parse("월수 19:00 수 20:00") }.hasMessageContaining("같은 요일")
+        assertThatThrownBy { HabitScheduleText.parse("25:00") }.hasMessageContaining("시각")
+    }
+
+    @Test
+    fun `같은 시각끼리 묶어 쓴다`() {
+        val schedule = byDay("월수금 19:00 토 10:00")
+        assertThat(HabitScheduleText.format(schedule)).isEqualTo("월수금 19:00 · 토 10:00")
+        assertThat(HabitScheduleText.format(byDay("평일 21:00"))).isEqualTo("평일 21:00")
+        assertThat(HabitScheduleText.format(byDay("7:05"))).isEqualTo("매일 07:05")
+    }
+
+    @Test
+    fun `알림 글`() {
+        assertThat(HabitScheduleText.reminder("제시간")).isZero()
+        assertThat(HabitScheduleText.reminder("10분전")).isEqualTo(10)
+        assertThat(HabitScheduleText.reminder("1시간 30분 전")).isEqualTo(90)
+        assertThat(HabitScheduleText.reminder("없음")).isNull()
+        assertThatThrownBy { HabitScheduleText.reminder("조금 전") }.isInstanceOf(BotException::class.java)
+        assertThat(HabitScheduleText.reminderText(90)).isEqualTo("1시간 30분 전 알림")
+    }
+}

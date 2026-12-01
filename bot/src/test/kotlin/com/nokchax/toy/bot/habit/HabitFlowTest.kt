@@ -1,0 +1,169 @@
+package com.nokchax.toy.bot.habit
+
+import com.nokchax.toy.bot.command.BotRequest
+import com.nokchax.toy.bot.command.CommandDispatcher
+import com.nokchax.toy.bot.command.TextResponse
+import com.nokchax.toy.bot.ledger.LedgerAnswerHandler
+import com.nokchax.toy.bot.telegram.TelegramSender
+import com.nokchax.toy.common.domain.habit.HabitCheckRepository
+import com.nokchax.toy.common.domain.habit.HabitCheckStatus
+import com.nokchax.toy.common.domain.habit.HabitRecapRepository
+import com.nokchax.toy.common.domain.habit.HabitRepository
+import com.nokchax.toy.common.domain.habit.HabitScheduleRepository
+import com.nokchax.toy.common.exception.BotException
+import com.nokchax.toy.common.habit.HabitDayStatus
+import com.nokchax.toy.common.habit.HabitScheduleText
+import com.nokchax.toy.common.habit.HabitService
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.test.context.ActiveProfiles
+import org.springframework.test.context.bean.override.mockito.MockitoBean
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
+
+/** 습관: 등록 · 완료(미리 · 그 주 안에 채우기) · 쉼 · 되돌리기 · 기록, 알림 · 답장 코멘트 · 저녁 정리, /hb 명령 */
+@SpringBootTest
+@ActiveProfiles("test")
+class HabitFlowTest(
+    @Autowired private val habitService: HabitService,
+    @Autowired private val dispatcher: CommandDispatcher,
+    @Autowired private val answerHandler: LedgerAnswerHandler,
+    @Autowired private val habitRepository: HabitRepository,
+    @Autowired private val scheduleRepository: HabitScheduleRepository,
+    @Autowired private val checkRepository: HabitCheckRepository,
+    @Autowired private val recapRepository: HabitRecapRepository,
+) {
+    @MockitoBean
+    private lateinit var sender: TelegramSender
+
+    private val chatId = 100L
+    private val seoul = ZoneId.of("Asia/Seoul")
+
+    // 2026-11-30 월 ~ 12-06 일
+    private val mon = LocalDate.of(2026, 11, 30)
+    private val tue = mon.plusDays(1)
+    private val wed = mon.plusDays(2)
+    private val fri = mon.plusDays(4)
+
+    private fun at(date: LocalDate, time: String) = date.atTime(LocalTime.parse(time)).atZone(seoul)
+
+    private fun send(text: String) = dispatcher.dispatch(BotRequest.parse(text, chatId)!!) as TextResponse
+
+    @BeforeEach
+    fun setUp() {
+        checkRepository.deleteAll()
+        scheduleRepository.deleteAll()
+        habitRepository.deleteAll()
+        recapRepository.deleteAll()
+    }
+
+    @Test
+    fun `매일이 아닌 습관은 놓친 날을 그 주 남은 날에 채우고, 할 시각 전에도 완료할 수 있다`() {
+        habitService.add(chatId, "독서", HabitScheduleText.parse("월수금 21:00"), 0, mon)
+
+        // 화요일: 할 날이 아니니 월요일 몫을 채운다
+        val filled = habitService.done(chatId, "독서", tue, "30쪽", at(tue, "22:00"))
+        assertThat(filled.dueOn).isEqualTo(mon)
+        assertThat(filled.madeUp).isTrue()
+        assertThat(HabitFormats.checked(filled)).contains("11/30(월) 몫을 12/1(화) 에 채웠다옹", "💬 30쪽")
+        assertThatThrownBy { habitService.done(chatId, "독서", tue, null, at(tue, "22:10")) }.isInstanceOf(BotException::class.java).hasMessageContaining("이번 주에 채울 날도 없다옹")
+
+        // 수요일 아침 (21:00 전): 오늘 몫
+        assertThat(habitService.done(chatId, "독", wed, null, at(wed, "07:00")).dueOn).isEqualTo(wed)
+
+        val history = habitService.history(chatId, "독서", mon, mon.plusDays(6), wed)
+        assertThat(history.days.map { it.status }).containsExactly(
+            HabitDayStatus.MADE_UP,
+            HabitDayStatus.OFF,
+            HabitDayStatus.DONE,
+            HabitDayStatus.OFF,
+            HabitDayStatus.UPCOMING,
+            HabitDayStatus.OFF,
+            HabitDayStatus.OFF,
+        )
+        assertThat(history).extracting("done", "counted", "rate", "streak").containsExactly(2, 2, 100, 2)
+
+        // 다음 주 월요일에는 지난주를 채우지 않는다
+        assertThat(habitService.today(chatId, fri.plusDays(3)).fillable).isEmpty()
+    }
+
+    @Test
+    fun `매일 하는 습관은 채우지 않고, 쉼 · 되돌리기 · 코멘트를 남긴다`() {
+        habitService.add(chatId, "약", HabitScheduleText.parse("08:00"), 0, mon)
+
+        habitService.done(chatId, "약", tue, null, at(tue, "08:05"))
+        assertThatThrownBy { habitService.done(chatId, "약", tue, null, at(tue, "09:00")) }.hasMessageContaining("이미 남겼다옹")
+        assertThat(habitService.undo(chatId, "약", tue).status).isEqualTo(HabitCheckStatus.PENDING)
+        assertThat(habitService.skip(chatId, "약", tue, at(tue, "09:00")).status).isEqualTo(HabitCheckStatus.SKIPPED)
+        assertThat(habitService.comment(chatId, "약", tue, "감기").comment).isEqualTo("감기")
+
+        val history = habitService.history(chatId, "약", mon, wed, wed)
+        assertThat(history.days.map { it.status }).containsExactly(HabitDayStatus.MISSED, HabitDayStatus.SKIPPED, HabitDayStatus.PENDING)
+        assertThat(history.rate).isZero()
+        assertThat(habitService.today(chatId, wed).fillable).isEmpty()
+    }
+
+    @Test
+    fun `알림은 그 시각에 한 번, 미리 완료하면 보내지 않고, 답장은 코멘트 · 완료가 된다`() {
+        habitService.add(chatId, "운동", HabitScheduleText.parse("월수금 19:00"), 10, mon)
+        habitService.add(chatId, "약", HabitScheduleText.parse("08:00"), 0, mon)
+        habitService.done(chatId, "약", wed, null, at(wed, "07:30"))
+
+        assertThat(habitService.dueReminders(at(wed, "18:49"))).isEmpty()
+        val due = habitService.dueReminders(at(wed, "18:50")).single()
+        assertThat(due.name).isEqualTo("운동")
+        habitService.reminded(due.habitId, due.dueOn, 901, at(wed, "18:50"))
+        assertThat(habitService.dueReminders(at(wed, "18:51"))).isEmpty()
+        // 너무 늦으면 보내지 않는다
+        assertThat(habitService.dueReminders(at(fri, "21:00"))).isEmpty()
+
+        val reply = answerHandler.handle(chatId, 901, "스쿼트 50개")
+        assertThat(reply.reply).contains("✅ 운동 완료다옹", "💬 스쿼트 50개")
+        assertThat(checkRepository.findAll().single { it.reminderMessageId == 901 }.status).isEqualTo(HabitCheckStatus.DONE)
+    }
+
+    @Test
+    fun `저녁 정리는 시각이 지난 안 한 습관과 이번 주에 채울 날을 하루 한 번`() {
+        habitService.add(chatId, "운동", HabitScheduleText.parse("월수금 07:00"), 0, mon)
+        habitService.add(chatId, "독서", HabitScheduleText.parse("금 21:00"), 0, mon)
+        val now = at(fri, "19:00")
+
+        assertThat(habitService.recapChats(at(fri, "18:59"), LocalTime.of(19, 0))).isEmpty()
+        assertThat(habitService.recapChats(now, LocalTime.of(19, 0))).containsExactly(chatId)
+        val recap = habitService.recap(chatId, now)
+        assertThat(recap.due.map { it.habit.name }).containsExactly("운동")
+        assertThat(recap.fillable.map { it.dueOn }).containsExactly(mon, wed)
+        assertThat(HabitFormats.recap(recap)).contains("🌙 오늘 아직 안 한 습관", "07:00 운동", "📅 이번 주에 놓친 습관", "운동 (11/30(월))")
+        assertThat(HabitFormats.todayButtons(recap).flatten().map { it.callback }).containsExactly("/hb done ${recap.due.single().habit.id}")
+
+        habitService.recapped(chatId, fri)
+        assertThat(habitService.recapChats(at(fri, "20:00"), LocalTime.of(19, 0))).isEmpty()
+    }
+
+    @Test
+    fun `봇 명령으로 등록 · 바꾸기 · 완료 · 기록 · 지우기`() {
+        assertThat(send("/hb add 운동 월수금 19:00 알림 10분전").text).contains("✅ 등록했다옹", "운동 · 월수금 19:00 · 10분 전 알림")
+        assertThat(send("/hb add 약 매일 08:00").text).contains("매일 08:00 · 제시간 알림")
+        assertThat(send("/hb add 산책 저녁에").text).contains("처럼 줘라옹")
+        assertThat(send("/hb list").text).contains("💪 습관 2개", "운동 · 월수금 19:00")
+        assertThat(send("/hb edit 운동 알림 없음").text).contains("알림 없음")
+        assertThat(send("/hb edit 운동 일정 화목 07:00").text).contains("화목 07:00")
+
+        assertThat(send("/hb done 약 물이랑").text).contains("✅ 약 완료다옹", "💬 물이랑")
+        assertThat(send("/hb").text).contains("✅", "약")
+        assertThat(send("/hb stat 약").text).contains("💪 약 · 매일 08:00", "월화수목금토일", "연속 1")
+
+        val delete = send("/hb del 운동")
+        assertThat(delete.text).contains("모두 지울까옹")
+        val id = habitRepository.findAll().single { it.name == "운동" }.id
+        assertThat(delete.buttons.flatten().map { it.callback }).contains("/hb delok $id")
+        assertThat(send("/hb delok $id").text).contains("운동 습관을 지웠다옹")
+        assertThat(habitRepository.findAll().map { it.name }).containsExactly("약")
+    }
+}

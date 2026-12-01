@@ -1,11 +1,13 @@
 package com.nokchax.toy.bot.ledger
 
 import com.nokchax.toy.bot.command.Button
+import com.nokchax.toy.bot.habit.HabitFormats
 import com.nokchax.toy.bot.telegram.SendException
 import com.nokchax.toy.common.domain.ledger.Category
 import com.nokchax.toy.common.domain.ledger.ChatDirection
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
 import com.nokchax.toy.common.exception.BotException
+import com.nokchax.toy.common.habit.HabitService
 import com.nokchax.toy.common.ledger.ChatLine
 import com.nokchax.toy.common.ledger.LedgerCategoryService
 import com.nokchax.toy.common.ledger.LedgerChatService
@@ -46,17 +48,24 @@ class LedgerAnswerHandler(
     private val interpreter: AnswerInterpreter,
     private val router: MessageRouter,
     private val agent: ClaudeAgent,
+    private val habitService: HabitService,
     private val clock: Clock,
 ) {
     private val log = KotlinLogging.logger {}
 
     fun handle(chatId: Long, replyToMessageId: Int?, text: String): AnswerOutcome = try {
-        agentOutcome(chatId, replyToMessageId, text)
+        habitReply(chatId, replyToMessageId, text)
+            ?: agentOutcome(chatId, replyToMessageId, text)
             ?: (if (router.enabled) routed(chatId, replyToMessageId, text) else null)
             ?: byRules(chatId, replyToMessageId, text)
     } catch (e: BotException) {
         AnswerOutcome(e.message ?: "기록하지 못했다옹")
     }
+
+    /** 습관 알림에 답장: 코멘트로 달고 (안 했으면 완료로). 습관 알림이 아니면 null */
+    private fun habitReply(chatId: Long, replyToMessageId: Int?, text: String): AnswerOutcome? = replyToMessageId
+        ?.let { habitService.replyToReminder(chatId, it, text, ZonedDateTime.now(clock)) }
+        ?.let { AnswerOutcome(HabitFormats.checked(it)) }
 
     /** 상주 Claude Code 세션(claude-agent)에 맡긴다. 쓸 수 없으면 null (API 라우터 → 규칙으로 처리) */
     private fun agentOutcome(chatId: Long, replyToMessageId: Int?, text: String): AnswerOutcome? {
