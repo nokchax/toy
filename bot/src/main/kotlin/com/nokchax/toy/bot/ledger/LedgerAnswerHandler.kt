@@ -239,6 +239,13 @@ class LedgerAnswerHandler(
         )
     }
 
+    /** /lg add: 글을 직접 기록으로만 읽는다 (질문의 답 · 다른 처리로 보내지 않는다) */
+    fun addManual(chatId: Long, text: String): AnswerOutcome = manual(chatId, text) {
+        AnswerOutcome(
+            if (interpreter.enabled) "지출로 읽지 못했다옹. 가게 · 금액을 함께 적어줘라옹 (예: /lg add 점심 김치찌개 9000원)" else "직접 기록을 읽으려면 Anthropic API 키가 필요하다옹",
+        )
+    }
+
     /** 직접 기록. 지출로 읽지 못하면 notExpense 의 답 */
     private fun manual(chatId: Long, text: String, notExpense: () -> AnswerOutcome): AnswerOutcome {
         if (!interpreter.enabled) return notExpense()
@@ -308,6 +315,7 @@ class LedgerAnswerHandler(
         /** Claude 에 넘기는 최근 결제 수 */
         private const val RECENT_PAYMENTS = 15
         private const val MAX_SEARCH_DAYS = 90
+
         /** 요일도 넘긴다 ("다음 주 금요일" 같은 일정 날짜를 셈할 때) */
         private val AGENT_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd(E) HH:mm", Locale.KOREAN)
         private const val AGENT_REPLY_LENGTH = 300

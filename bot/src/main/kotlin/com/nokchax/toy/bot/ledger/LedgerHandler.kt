@@ -6,6 +6,8 @@ import com.nokchax.toy.bot.command.CommandHandler
 import com.nokchax.toy.bot.command.SubCommand
 import com.nokchax.toy.bot.command.TextResponse
 import com.nokchax.toy.common.domain.ledger.Category
+import com.nokchax.toy.common.domain.ledger.LedgerParseStatus
+import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
 import com.nokchax.toy.common.exception.botError
 import com.nokchax.toy.common.ledger.LedgerCategoryService
 import com.nokchax.toy.common.ledger.LedgerIngestService
@@ -151,6 +153,46 @@ class LedgerHandler(
         return TextResponse("${LedgerFormats.paymentItems(payment)}\n↩️ 되돌렸다옹 (다시 묻는다옹)", LedgerFormats.itemButtons(payment.transactionId))
     }
 
+    @SubCommand("add", aliases = ["a"], usage = "/ledger add <글>", description = "카드 알림 없는 지출 직접 기록 (예: /lg add 점심 김치찌개 9000원)")
+    fun addManual(request: BotRequest): TextResponse {
+        val outcome = answerHandler.addManual(request.chatId, request.rest(0, "/ledger add <글> (예: /lg add 점심 김치찌개 9000원)"))
+        return TextResponse(outcome.reply, outcome.buttons)
+    }
+
+    @SubCommand("cancel", usage = "/ledger cancel <결제 id>", description = "취소로 표시 (합계에서 빠짐. 카드 취소 문자가 안 왔을 때)")
+    fun cancel(request: BotRequest): TextResponse {
+        val transactionId = request.longArg(0, "/ledger cancel <결제 id>")
+        val payment = itemService.cancel(request.chatId, transactionId, ZonedDateTime.now(clock))
+        return TextResponse("${LedgerFormats.paymentItems(payment)}\n🚫 취소로 표시했다옹", LedgerFormats.canceledButtons(transactionId))
+    }
+
+    @SubCommand("uncancel", usage = "/ledger uncancel <결제 id>", description = "취소 표시 되돌리기")
+    fun uncancel(request: BotRequest): TextResponse {
+        val transactionId = request.longArg(0, "/ledger uncancel <결제 id>")
+        val payment = itemService.restore(request.chatId, transactionId)
+        return TextResponse("${LedgerFormats.paymentItems(payment)}\n↩️ 취소를 되돌렸다옹 (다시 물으려면 /lg reask $transactionId)", LedgerFormats.itemButtons(transactionId))
+    }
+
+    @SubCommand("reask", usage = "/ledger reask <결제 id>", description = "그 결제를 다시 묻기 (답했거나 건너뛴 것도)")
+    fun reask(request: BotRequest): String {
+        val question = questionService.reask(request.chatId, request.longArg(0, "/ledger reask <결제 id>"), ZonedDateTime.now(clock))
+        return "❓ ${LedgerFormats.payment(question)} 다시 묻는다옹 (질문 #${question.id})"
+    }
+
+    @SubCommand("q", aliases = ["questions"], usage = "/ledger q [ASKED|ANSWERED|SKIPPED|WAITING|CANCELED]", description = "질문과 답 최근 20건")
+    fun questions(request: BotRequest): TextResponse {
+        val status = request.arg(0)?.let { enumArg<LedgerQuestionStatus>(it, "/ledger q [ASKED|ANSWERED|SKIPPED|WAITING|CANCELED]") }
+        return TextResponse(LedgerFormats.questionList(questionService.questions(request.chatId, status), status, LIST_LIMIT))
+    }
+
+    @SubCommand("raw", usage = "/ledger raw [FAILED|IGNORED|PARSED|PENDING|DISMISSED]", description = "폰에서 받은 알림 원문 최근 10건 (파서가 못 읽은 것은 FAILED)")
+    fun raw(request: BotRequest): TextResponse {
+        val status = request.arg(0)?.let { enumArg<LedgerParseStatus>(it, "/ledger raw [FAILED|IGNORED|PARSED|PENDING|DISMISSED]") }
+        return TextResponse(LedgerFormats.rawMessages(queryService.rawMessages(request.chatId, status), status, RAW_LIMIT))
+    }
+
+    private inline fun <reified T : Enum<T>> enumArg(text: String, usage: String): T = enumValues<T>().firstOrNull { it.name.equals(text, ignoreCase = true) } ?: botError(usage)
+
     @SubCommand("agentok", usage = "/ledger agentok <확인 id>", description = "Claude 가 하려는 작업 실행 (버튼)")
     fun agentApprove(request: BotRequest): TextResponse = agentDecision(request, approve = true)
 
@@ -165,6 +207,9 @@ class LedgerHandler(
     private fun closed(question: QuestionView) = TextResponse(LedgerFormats.closed(question), LedgerFormats.closedButtons(question))
 
     companion object {
+        private const val LIST_LIMIT = 20
+        private const val RAW_LIMIT = 10
+
         /** null → 이번 달, last · 지난달 → 지난달, 2026-11, 11 (이번 달보다 뒤면 작년) */
         fun parseMonth(arg: String?, current: YearMonth): YearMonth? = when (arg?.lowercase()) {
             null, "this", "이번달" -> current

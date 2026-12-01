@@ -3,6 +3,7 @@ package com.nokchax.toy.bot.ledger
 import com.nokchax.toy.bot.command.Button
 import com.nokchax.toy.bot.command.buttons
 import com.nokchax.toy.common.domain.ledger.Category
+import com.nokchax.toy.common.domain.ledger.LedgerParseStatus
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
 import com.nokchax.toy.common.function.ellipsis
 import com.nokchax.toy.common.ledger.DeletedPayment
@@ -11,6 +12,7 @@ import com.nokchax.toy.common.ledger.ManualResult
 import com.nokchax.toy.common.ledger.PaymentInfo
 import com.nokchax.toy.common.ledger.PaymentItems
 import com.nokchax.toy.common.ledger.QuestionView
+import com.nokchax.toy.common.ledger.RawMessageView
 import com.nokchax.toy.common.ledger.TransactionView
 import java.math.BigDecimal
 import java.text.DecimalFormat
@@ -254,4 +256,30 @@ object LedgerFormats {
         questions.forEach { append("\n#${it.id} ${it.paidAt.format(TIME)} ${payment(it)}") }
         append("\n\n질문 메시지에 답장하면 그 결제에 기록한다옹\n결제 목록은 /lg list")
     }
+
+    /** 질문 목록 (최근 것부터, 상태 · 답 포함) */
+    fun questionList(questions: List<QuestionView>, status: LedgerQuestionStatus?, limit: Int): String = buildString {
+        append("❓ 질문${status?.let { " ($it)" } ?: ""} 최근 ${minOf(limit, questions.size)}건")
+        if (questions.isEmpty()) append("\n없다옹")
+        questions.take(limit).forEach { q ->
+            append("\n#${q.id} ${q.paidAt.format(TIME)} ${payment(q)} · ${q.status}")
+            q.answer?.let { append("\n   └ ").append(it.ellipsis(CHOICE_LENGTH * 2)) }
+        }
+    }
+
+    /** 폰에서 받은 알림 원문 (최근 것부터) */
+    fun rawMessages(list: List<RawMessageView>, status: LedgerParseStatus?, limit: Int): String = buildString {
+        append("📨 알림 원문${status?.let { " ($it)" } ?: ""} 최근 ${minOf(limit, list.size)}건")
+        if (list.isEmpty()) append("\n없다옹")
+        list.take(limit).forEach { m ->
+            append("\n\n#${m.id} ${m.receivedAt.format(TIME)} ${m.sender ?: "-"} · ${m.parseStatus}")
+            m.parseError?.let { append(" (").append(it.ellipsis(CHOICE_LENGTH * 2)).append(')') }
+            append("\n").append(m.body.replace('\n', ' ').ellipsis(RAW_BODY_LENGTH))
+        }
+    }
+
+    /** 취소로 표시한 결제: 되돌리기 버튼 */
+    fun canceledButtons(transactionId: Long): List<List<Button>> = buttons(listOf(Button("↩️ 취소 되돌리기", "/lg uncancel $transactionId")))
+
+    private const val RAW_BODY_LENGTH = 120
 }

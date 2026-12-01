@@ -175,6 +175,34 @@ class LedgerTools(
         @McpToolParam(description = "결제 id (ledger_transactions 의 id)") transactionId: Long,
     ): QuestionView = questionService.reask(chatId, transactionId, ZonedDateTime.now(clock))
 
+    @McpTool(name = "ledger_skip_question", description = "답을 기다리는 질문을 건너뛴다 (품목 없이 둔다). ledger_reask 로 다시 물을 수 있다")
+    fun skipQuestion(
+        @McpToolParam(description = "질문 id (ledger_questions 의 id)") questionId: Long,
+    ): QuestionView = questionService.skip(chatId, questionId)
+
+    @McpTool(name = "ledger_never_ask", description = "그 질문의 가게는 앞으로 묻지 않는다 (지금 질문도 건너뜀). 교통 · 구독처럼 늘 같은 결제에 쓴다. 사람이 부탁했을 때만 부른다")
+    fun neverAsk(
+        @McpToolParam(description = "질문 id (ledger_questions 의 id)") questionId: Long,
+    ): QuestionView = questionService.neverAsk(chatId, questionId)
+
+    @McpTool(name = "ledger_add_category", description = "분류 추가 (대분류만, 또는 대분류 > 소분류). 바뀐 분류 목록을 돌려준다")
+    fun addCategory(
+        @McpToolParam(description = "대분류 (예: 식비)") major: String,
+        @McpToolParam(description = "소분류 (예: 배달). 없으면 대분류만", required = false) minor: String?,
+    ): List<String> {
+        categoryService.add(chatId, major, minor)
+        return categoryService.list(chatId).map { it.label }
+    }
+
+    @McpTool(
+        name = "ledger_delete_category",
+        description = "분류 삭제. 그 분류의 품목 · 결제는 옮긴다 (소분류 → 같은 대분류의 '기타' 또는 대분류, 대분류 → '기타'). 사람이 지워 달라고 했을 때만 부른다. 옮긴 분류를 돌려준다",
+    )
+    fun deleteCategory(
+        @McpToolParam(description = "대분류") major: String,
+        @McpToolParam(description = "소분류. 없으면 대분류 전체", required = false) minor: String?,
+    ): String = categoryService.remove(chatId, major, minor).label
+
     @McpTool(name = "reprocess_ledger", description = "결제로 만들지 못한 원문(PENDING · FAILED · IGNORED)을 지금 파서로 다시 처리한다. 파서를 고쳐 배포한 뒤 부른다")
     fun reprocess(): ReprocessResult = ingestService.reprocess(chatId)
 
