@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head(${'캘린더 ' + title + ' · Sandbox'})}"></head>
+<body>
+<header th:replace="~{fragments :: topnav('calendar')}"></header>
+
+<main class="wrap">
+  <div class="eyebrow">
+    <a th:href="@{/calendar(month=${prevMonth})}" aria-label="이전 달">‹</a>
+    <span th:text="${title}">2026년 12월</span>
+    <a th:href="@{/calendar(month=${nextMonth})}" aria-label="다음 달">›</a>
+    <a th:if="${thisMonth != null}" class="today-link" th:href="@{/calendar}">오늘</a>
+  </div>
+  <div class="hero" th:text="${page.count} + '개'">0개</div>
+  <div class="hero-sub">이 달 일정</div>
+  <p th:if="${error != null}" class="notice bad" th:text="${error}">일정을 불러오지 못했어요.</p>
+
+  <div class="cal" role="grid" aria-label="달력">
+    <div class="cal-head" role="row">
+      <span th:each="w, s : ${page.weekdays}" th:text="${w}" th:classappend="${s.first} ? 'sun' : (${s.last} ? 'sat' : '')" role="columnheader">일</span>
+    </div>
+    <div class="cal-week" role="row" th:each="week : ${page.weeks}">
+      <a role="gridcell" th:each="c : ${week}" class="cal-day"
+         th:href="${c.count > 0 and c.inMonth} ? '#' + ${c.anchor} : null"
+         th:classappend="${c.weekday} + (${c.inMonth} ? '' : ' out') + (${c.today} ? ' today' : '') + (${c.count > 0} ? ' has' : '')">
+        <span class="num" th:text="${c.day}">1</span>
+        <span class="ev" th:each="t : ${c.titles}" th:text="${t}">치과</span>
+        <span class="ev more" th:if="${c.more > 0}" th:text="'+' + ${c.more}">+1</span>
+        <span class="dots" th:if="${c.count > 0}" aria-hidden="true"><i th:each="i : ${#numbers.sequence(1, c.count > 3 ? 3 : c.count)}"></i></span>
+      </a>
+    </div>
+  </div>
+
+  <h2>일정</h2>
+  <p th:if="${#lists.isEmpty(page.agenda) and error == null}" class="empty">이 달 일정이 없어요.</p>
+  <th:block th:each="d : ${page.agenda}">
+    <div class="day" th:id="${d.anchor}" th:classappend="${d.today} ? 'today'" th:text="${d.label} + (${d.today} ? ' · 오늘' : '')">12월 2일 수요일</div>
+    <div class="item" th:each="r : ${d.rows}">
+      <span class="avatar" th:classappend="${r.allDay} ? 'all-day'" aria-hidden="true" th:text="${r.initial}">치</span>
+      <div class="body">
+        <div class="name" th:text="${r.title}">치과</div>
+        <div class="desc"><span class="time" th:text="${r.time}">15:00–16:00</span><span th:text="${r.sub}">강남</span></div>
+        <div class="memo" th:if="${r.memo != null}" th:text="${r.memo}">메모</div>
+      </div>
+    </div>
+  </th:block>
+
+  <p class="foot">일정 추가 · 변경은 텔레그램 봇 <code>/cal</code> 이나 "내일 3시 치과" 처럼 말로 한다</p>
+</main>
+</body>
+</html>

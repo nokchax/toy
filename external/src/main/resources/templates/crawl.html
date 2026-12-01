@@ -5,7 +5,7 @@
 <header th:replace="~{fragments :: topnav('crawl')}"></header>
 
 <main class="wrap">
-  <a class="back" th:href="@{/}">‹ 크롤 목록</a>
+  <a class="back" th:href="@{/crawls}">‹ 크롤 목록</a>
   <div style="display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap">
     <h1 class="title" th:text="${crawl.name}">이름</h1>
     <span th:if="${crawl.active}" class="pill good">켜짐</span>

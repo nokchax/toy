@@ -64,7 +64,7 @@ class SecurityConfig {
     @Bean
     fun securityFilterChain(http: HttpSecurity, naverUserService: NaverUserService): SecurityFilterChain = http
         .authorizeHttpRequests {
-            it.requestMatchers("/health", "/login", "/style.css").permitAll()
+            it.requestMatchers("/health", "/login", "/style.css", "/swipe.js").permitAll()
             it.anyRequest().authenticated()
         }
         .oauth2Login {

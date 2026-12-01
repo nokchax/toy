@@ -27,8 +27,12 @@ class PageController(
 ) {
     private val chatId = toyProperties.ownerChatId
 
+    /** 첫 화면은 가계부 */
     @GetMapping("/")
-    fun index(model: Model): String {
+    fun home() = "redirect:/ledger"
+
+    @GetMapping("/crawls")
+    fun crawls(model: Model): String {
         val crawls = crawlService.list(chatId)
         model.addAttribute("rows", crawls.map { CrawlRow.of(it) })
         model.addAttribute("activeCount", crawls.count { it.active })

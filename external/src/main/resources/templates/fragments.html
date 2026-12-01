@@ -9,12 +9,14 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&amp;display=swap">
   <link rel="stylesheet" th:href="@{/style.css}">
+  <script th:src="@{/swipe.js}" defer></script>
 </head>
 <body>
 <header th:fragment="topnav(active)" class="wrap topnav">
   <nav aria-label="메뉴">
-    <a th:href="@{/}" th:classappend="${active == 'crawl'} ? 'active'">크롤</a>
     <a th:href="@{/ledger}" th:classappend="${active == 'ledger'} ? 'active'">가계부</a>
+    <a th:href="@{/calendar}" th:classappend="${active == 'calendar'} ? 'active'">캘린더</a>
+    <a th:href="@{/crawls}" th:classappend="${active == 'crawl'} ? 'active'">크롤</a>
   </nav>
   <form th:action="@{/logout}" method="post"><button type="submit" class="link-button">로그아웃</button></form>
 </header>
