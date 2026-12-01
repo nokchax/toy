@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('습관 · Sandbox')}"></head>
+<body>
+<header th:replace="~{fragments :: topnav('habit')}"></header>
+
+<main class="wrap">
+  <div class="eyebrow">
+    <span>오늘 한 습관</span>
+    <a class="today-link" th:href="@{/habits/new}">＋ 습관 추가</a>
+  </div>
+  <div class="hero" th:text="${doneToday} + ' / ' + ${dueToday}">0 / 0</div>
+  <div class="hero-sub" th:text="${#lists.size(cards)} + '개 습관 · 최근 26주'">0개 습관</div>
+  <p th:if="${notice != null}" class="notice" th:text="${notice}">저장했어요</p>
+
+  <p th:if="${#lists.isEmpty(cards)}" class="empty">습관이 없어요. 위의 <b>＋ 습관 추가</b>나 텔레그램 <code>/hb add 운동 월수금 19:00</code> 으로 등록하세요.</p>
+
+  <section class="habit" th:each="c : ${cards}">
+    <div class="habit-head">
+      <div class="body">
+        <div class="name" th:text="${c.name}">운동</div>
+        <div class="desc" th:text="${c.schedule} + ' · ' + ${c.reminder}">월수금 19:00 · 제시간 알림</div>
+      </div>
+      <a class="edit" th:href="@{/habits/{id}/edit(id=${c.id})}" aria-label="수정">수정</a>
+    </div>
+    <div class="habit-stats">
+      <span class="pill" th:classappend="${c.today?.name() == 'DONE' or c.today?.name() == 'MADE_UP'} ? 'good' : ''" th:text="${c.todayText}">오늘 할 차례</span>
+      <span>달성 <b th:text="${c.rate}">80%</b></span>
+      <span>연속 <b th:text="${c.streak}">3</b></span>
+      <span>최장 <b th:text="${c.bestStreak}">7</b></span>
+    </div>
+    <div class="grass-wrap">
+      <div class="grass-days" aria-hidden="true"><span>월</span><span></span><span>수</span><span></span><span>금</span><span></span><span>일</span></div>
+      <div class="grass-scroll">
+        <div class="grass-months" aria-hidden="true"><span th:each="m : ${c.monthLabels}" th:text="${m}"></span></div>
+        <div class="grass" role="img" th:aria-label="${c.name} + ' 기록'">
+          <th:block th:each="week : ${c.weeks}"><span th:each="cell : ${week}" th:class="${cell.css}" th:title="${cell.info}" th:data-info="${cell.info}"></span></th:block>
+        </div>
+      </div>
+    </div>
+    <div class="grass-info faint">칸을 누르면 그날 기록이 보여요</div>
+  </section>
+
+  <div class="grass-legend faint" th:unless="${#lists.isEmpty(cards)}">
+    <span><i class="g-done"></i>완료</span><span><i class="g-made"></i>그 주에 채움</span><span><i class="g-skip"></i>쉼</span><span><i class="g-miss"></i>못함</span><span><i class="g-off"></i>하는 날 아님</span>
+  </div>
+  <p class="foot">완료 · 코멘트는 텔레그램 알림 버튼 · 답장, <code>/hb done</code>, 또는 "운동 했어" 처럼 말로 한다</p>
+</main>
+<script th:src="@{/habits.js}" defer></script>
+</body>
+</html>

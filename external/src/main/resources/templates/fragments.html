@@ -16,6 +16,7 @@
   <nav aria-label="메뉴">
     <a th:href="@{/ledger}" th:classappend="${active == 'ledger'} ? 'active'">가계부</a>
     <a th:href="@{/calendar}" th:classappend="${active == 'calendar'} ? 'active'">캘린더</a>
+    <a th:href="@{/habits}" th:classappend="${active == 'habit'} ? 'active'">습관</a>
     <a th:href="@{/crawls}" th:classappend="${active == 'crawl'} ? 'active'">크롤</a>
   </nav>
   <form th:action="@{/logout}" method="post"><button type="submit" class="link-button">로그아웃</button></form>
