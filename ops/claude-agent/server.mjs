@@ -119,8 +119,8 @@ class Session {
       this.waiter = null
       const usage = ev.usage ?? {}
       // usage 는 이 턴의 모델 호출을 모두 더한 값. contextTokens 는 마지막 호출의 입력 (세션 교체 기준)
-      log('INFO', `턴 끝 (${ev.subtype})`, {
-        chatId: String(this.chatId), tools, durationMs: Date.now() - started, turn: this.turns,
+      log('INFO', '턴 끝', {
+        chatId: String(this.chatId), turnResult: ev.subtype, tools, elapsedTime: Date.now() - started, turn: this.turns,
         inputTokens: usage.input_tokens, cacheCreationTokens: usage.cache_creation_input_tokens, cacheReadTokens: usage.cache_read_input_tokens,
         outputTokens: usage.output_tokens, contextTokens: this.contextTokens,
       })

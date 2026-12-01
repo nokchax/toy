@@ -27,7 +27,7 @@ class LogSearchServiceTest {
                                 "process" to mapOf("pid" to 1),
                                 "message" to "MCP 도구 ledger_reask 거절",
                                 "transactionId" to "7",
-                                "http" to mapOf("request" to mapOf("body" to mapOf("content" to "가".repeat(600)))),
+                                "requestBody" to "가".repeat(600),
                                 "error" to mapOf("stack_trace" to "e".repeat(2000)),
                             ),
                         ),
@@ -61,11 +61,11 @@ class LogSearchServiceTest {
         assertThat(warn.level).isEqualTo("WARN")
         assertThat(warn.logger).isEqualTo("McpToolLogAspect")
         assertThat(warn.fields).containsEntry("transactionId", "7").doesNotContainKeys("process.pid", "log.level", "error.stack_trace")
-        assertThat(warn.fields["http.request.body.content"].toString()).startsWith("가".repeat(500)).contains("600자 중 앞부분")
+        assertThat(warn.fields["requestBody"].toString()).startsWith("가".repeat(500)).contains("600자 중 앞부분")
         assertThat(warn.error).hasSizeLessThan(1600)
 
         val full = service.search(LogCondition(full = true)).entries.last()
-        assertThat(full.fields["http.request.body.content"]).isEqualTo("가".repeat(600))
+        assertThat(full.fields["requestBody"]).isEqualTo("가".repeat(600))
         assertThat(full.error).hasSize(2000)
     }
 

@@ -77,18 +77,19 @@ class TelegramBot(
         val chatId = message?.chatId ?: query?.message?.chatId
         withLogFields(LogFields.CHAT_ID to chatId) {
             log.atInfo {
-                this.message = "텔레그램 받음 (${if (query != null) {
-                    "버튼"
-                } else if (message?.hasPhoto() == true) {
-                    "사진"
-                } else {
-                    "글"
-                }})"
+                this.message = "텔레그램 받음"
                 payload = listOfNotNull(
-                    (message?.text ?: message?.caption ?: query?.data)?.let { "telegram.text" to it },
-                    (message?.messageId ?: query?.message?.messageId)?.let { "telegram.message_id" to it },
-                    message?.replyToMessage?.messageId?.let { "telegram.reply_to" to it },
-                    message?.photo?.maxByOrNull { it.fileSize ?: 0 }?.let { "telegram.photo_bytes" to it.fileSize },
+                    "telegramType" to if (query != null) {
+                        "버튼"
+                    } else if (message?.hasPhoto() == true) {
+                        "사진"
+                    } else {
+                        "글"
+                    },
+                    (message?.text ?: message?.caption ?: query?.data)?.let { "telegramText" to it },
+                    (message?.messageId ?: query?.message?.messageId)?.let { "telegramMessageId" to it },
+                    message?.replyToMessage?.messageId?.let { "telegramReplyTo" to it },
+                    message?.photo?.maxByOrNull { it.fileSize ?: 0 }?.let { "telegramPhotoBytes" to it.fileSize },
                 ).toMap()
             }
             // 최근 대화 (일반 글을 Claude 가 처리 방법을 고를 때 넘긴다). 버튼은 누른 봇 메시지에 답장한 것으로 남긴다

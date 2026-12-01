@@ -1,8 +1,14 @@
 package com.nokchax.toy.internal
 
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
+import com.nokchax.toy.common.logging.RequestLogFilter
+import com.nokchax.toy.internal.mcp.McpToolLogAspect
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
+import org.slf4j.LoggerFactory
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.system.CapturedOutput
 import org.springframework.boot.test.system.OutputCaptureExtension
@@ -98,6 +104,9 @@ class InternalApplicationTest {
 
     @Test
     fun `MCP 도구를 부르면 도구 이름 · 결과를 로그로 남긴다`(output: CapturedOutput) {
+        val events = ListAppender<ILoggingEvent>().apply { start() }
+        val loggers = listOf(McpToolLogAspect::class.java, RequestLogFilter::class.java).map { LoggerFactory.getLogger(it) as Logger }
+        loggers.forEach { it.addAppender(events) }
         val init = mcp(
             """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}""",
         )
@@ -109,7 +118,18 @@ class InternalApplicationTest {
 
         assertThat(ok.body()).contains("식비")
         assertThat(rejected.body()).contains("없는 결제")
-        assertThat(output.out).contains("MCP 도구 ledger_categories 성공", "MCP 도구 ledger_reask 거절", "요청 받음 POST /mcp", "POST /mcp → 200")
+        loggers.forEach { it.detachAppender(events) }
+        // 콘솔에는 고정 메시지만, 도구 이름 · 결과 · 요청 값은 필드(MDC · key-value)로
+        assertThat(output.out).contains("MCP 도구 성공", "MCP 도구 거절", RequestLogFilter.MESSAGE)
+        fun fields(event: ILoggingEvent) = event.keyValuePairs.orEmpty().associate { it.key to it.value }
+        val success = events.list.single { it.formattedMessage == "MCP 도구 성공" }
+        assertThat(success.mdcPropertyMap).containsEntry("tool", "ledger_categories")
+        assertThat(fields(success)).containsKeys("elapsedTime", "mcpResult")
+        val reject = events.list.single { it.formattedMessage == "MCP 도구 거절" }
+        assertThat(reject.mdcPropertyMap).containsEntry("tool", "ledger_reask").containsEntry("transactionId", "999")
+        assertThat(fields(reject)["mcpError"].toString()).contains("없는 결제")
+        val requests = events.list.filter { it.formattedMessage == RequestLogFilter.MESSAGE }.map { fields(it) }
+        assertThat(requests).anySatisfy { assertThat(it).containsEntry("requestMethod", "POST").containsEntry("requestUri", "/mcp").containsEntry("responseStatus", 200).containsKey("requestBody") }
     }
 
     @Test

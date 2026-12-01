@@ -1,9 +1,51 @@
 package com.nokchax.toy.common.logging
 
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
+import jakarta.servlet.http.HttpServletResponse
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.slf4j.LoggerFactory
+import org.springframework.mock.web.MockHttpServletRequest
+import org.springframework.mock.web.MockHttpServletResponse
 
 class RequestLogFilterTest {
+    @Test
+    fun `요청 하나에 한 줄, 메시지는 고정이고 값은 camelCase 필드로 남긴다`() {
+        val logger = LoggerFactory.getLogger(RequestLogFilter::class.java) as Logger
+        val appender = ListAppender<ILoggingEvent>().apply { start() }
+        logger.addAppender(appender)
+        try {
+            val request = MockHttpServletRequest("POST", "/mcp").apply {
+                queryString = "days=30&key=secret"
+                remoteAddr = "127.0.0.1"
+                addHeader("Authorization", "Bearer secret")
+                contentType = "application/json"
+                setContent("{\"a\":1}".toByteArray())
+            }
+            val response = MockHttpServletResponse()
+            RequestLogFilter(skip = { false }).doFilter(request, response) { req, res ->
+                req.inputStream.readAllBytes()
+                (res as HttpServletResponse).status = 201
+                res.contentType = "application/json"
+                res.writer.write("{\"ok\":true}")
+            }
+
+            val event = appender.list.single()
+            val fields = event.keyValuePairs.associate { it.key to it.value }
+            assertThat(event.formattedMessage).isEqualTo(RequestLogFilter.MESSAGE)
+            assertThat(fields).containsEntry("requestMethod", "POST").containsEntry("requestUri", "/mcp")
+                .containsEntry("requestParam", "days=30&key=***").containsEntry("requestIp", "127.0.0.1")
+                .containsEntry("requestBody", "{\"a\":1}").containsEntry("responseStatus", 201).containsEntry("responseBody", "{\"ok\":true}")
+                .containsKey("elapsedTime")
+            assertThat(fields["requestHeader"] as String).contains("\"authorization\":\"***\"").doesNotContain("secret")
+            assertThat(response.contentAsString).isEqualTo("{\"ok\":true}")
+        } finally {
+            logger.detachAppender(appender)
+        }
+    }
+
     @Test
     fun `키 · 쿠키 헤더와 로그인 쿼리 값은 가린다`() {
         val headers = RequestLogFilter.headers(listOf("X-Api-Key", "Authorization", "Cookie", "Content-Type")) { listOf("secret-value") }
@@ -11,6 +53,16 @@ class RequestLogFilterTest {
         assertThat(headers).containsEntry("x-api-key", "***").containsEntry("authorization", "***").containsEntry("cookie", "***").containsEntry("content-type", "secret-value")
         assertThat(RequestLogFilter.maskQuery("code=abc&state=xyz&days=30&flag")).isEqualTo("code=***&state=***&days=30&flag")
         assertThat(RequestLogFilter.maskQuery(null)).isNull()
+    }
+
+    @Test
+    fun `헤더는 JSON 글 하나로 합치고, IP 는 프록시가 넘긴 첫 주소를 쓴다`() {
+        val json = RequestLogFilter.jsonObject(linkedMapOf("content-type" to "application/json", "user-agent" to "a \"b\"\\c\nd"))
+
+        assertThat(json).isEqualTo("{\"content-type\":\"application/json\",\"user-agent\":\"a \\\"b\\\"\\\\c\\nd\"}")
+        assertThat(RequestLogFilter.jsonObject(emptyMap())).isNull()
+        assertThat(RequestLogFilter.clientIp("203.0.113.7, 10.0.0.1", "127.0.0.1")).isEqualTo("203.0.113.7")
+        assertThat(RequestLogFilter.clientIp(null, "127.0.0.1")).isEqualTo("127.0.0.1")
     }
 
     @Test

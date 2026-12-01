@@ -107,8 +107,8 @@ class LedgerAnswerHandler(
             return null
         }
         log.atInfo {
-            message = "일반 글 처리 방법: ${decision.action}"
-            payload = mapOf("route.action" to decision.action.name, "route.reason" to decision.reason)
+            message = "일반 글 처리 방법 고름"
+            payload = mapOf("routeAction" to decision.action.name, "routeReason" to decision.reason)
         }
         return withLogFields(LogFields.TRANSACTION_ID to decision.transactionId, LogFields.QUESTION_ID to decision.questionId) {
             execute(chatId, text, context, decision)
@@ -174,8 +174,8 @@ class LedgerAnswerHandler(
     /** 처리하지 못함: 요청 · 살펴본 것 · 판단 · 결과를 정리해 답하고, 개선할 수 있게 로그로 남긴다 */
     private fun unhandled(context: RouteContext, decision: RouteDecision, failure: String?): AnswerOutcome {
         log.atWarn {
-            message = "일반 글을 처리하지 못함 (${decision.action})"
-            payload = listOfNotNull("route.action" to decision.action.name, "route.reason" to decision.reason, failure?.let { "route.failure" to it }).toMap()
+            message = "일반 글을 처리하지 못함"
+            payload = listOfNotNull("routeAction" to decision.action.name, "routeReason" to decision.reason, failure?.let { "routeFailure" to it }).toMap()
         }
         return AnswerOutcome(LedgerFormats.unhandled(context, decision, failure))
     }
