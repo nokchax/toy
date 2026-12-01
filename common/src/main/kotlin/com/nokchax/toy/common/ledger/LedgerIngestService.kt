@@ -198,6 +198,8 @@ class LedgerIngestService(
                 installmentMonths = payment.installmentMonths,
             ),
         )
+        // 이 가게의 분류를 기억하고 있으면 처음부터 그 분류로 (답하면 답 기준으로 다시 정한다)
+        merchant.category?.let { transaction.categorize(it) }
         orderService.scheduleFor(transaction)
         tagService.autoTag(transaction)
         questionService.createFor(transaction, merchant, ZonedDateTime.now(clock))

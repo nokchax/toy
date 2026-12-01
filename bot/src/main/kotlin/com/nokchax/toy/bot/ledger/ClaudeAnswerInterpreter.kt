@@ -86,6 +86,16 @@ class ClaudeAnswerInterpreter(
 
     override fun revise(payment: PaymentInfo, current: List<ItemView>, request: String, categories: List<Category>): List<NewItem> = claude.call("ledger.revise", reviseParams(payment, current, request, categories)).items.map { it.toNewItem() }
 
+    override fun guessCategory(merchant: String, categories: List<Category>): String? = claude.call("ledger.guess-category", guessParams(merchant, categories))
+        .takeIf { it.confident && it.category.isNotBlank() }
+        ?.category
+
+    internal fun guessParams(merchant: String, categories: List<Category>) = claude.params(
+        GUESS_SYSTEM,
+        listOf(ContentBlockParam.ofText(categoryBlock(categories) + "<merchant>\n$merchant\n</merchant>")),
+        GuessOutput::class.java,
+    )
+
     /** 지금 품목: "- 마른오징어 ×1 | 81580원 | 식비 > 식재료 | " (이름 | 금액 | 분류 | 메모) */
     private fun itemsBlock(items: List<ItemView>) = items.joinToString("\n", "<items>\n", "\n</items>\n") {
         "- ${it.name} ×${it.quantity} | ${it.amount?.toPlainString()?.let { a -> "${a}원" } ?: "금액 모름"} | ${it.category.label} | ${it.memo ?: ""}"
@@ -184,6 +194,14 @@ class ClaudeAnswerInterpreter(
             $RULES
         """.trimIndent()
 
+        private val GUESS_SYSTEM = """
+            카드 결제 알림에 찍힌 가게 이름(<merchant>)만 보고 가계부 분류를 하나 고른다. 사람은 무엇을 샀는지 답하지 않았다.
+            - category 는 <categories> 목록의 한 줄을 그대로 쓴다 (예: "교통/차량 > 주유").
+            - 이름에 업종이 드러나면 (주유소, 약국, 편의점, 카페, 병원, 마트, 택시 등) 그 업종으로 고르고 confident=true.
+            - 잘 알려진 상호라 업종이 분명하면 (스타벅스, 쿠팡이츠, 넷플릭스 등) confident=true.
+            - 이름만으로 업종을 알 수 없거나 (사람 이름, 결제 대행, 여러 업종을 파는 곳) 애매하면 confident=false, category 는 빈 문자열.
+        """.trimIndent()
+
         private val MANUAL_IMAGE_SYSTEM = """
             사람이 가계부 봇에게 질문 없이 사진을 보냈다. 카드 알림이 오지 않은 지출(현금 등)의 영수증 · 주문 화면일 수 있다.
             영수증 · 주문 화면이면 expense=true, merchant 에 가게 이름, amount 에 결제한 총액(원, 할인 반영), items 에 품목을 넣는다.
@@ -199,6 +217,12 @@ class ClaudeAnswerInterpreter(
 /** 구조화된 출력 스키마. SDK 가 이 클래스에서 JSON 스키마를 만든다 */
 data class ItemsOutput(
     val items: List<ItemOutput>,
+)
+
+data class GuessOutput(
+    /** <categories> 의 한 줄. 모르면 빈 문자열 */
+    val category: String,
+    val confident: Boolean,
 )
 
 data class ManualOutput(

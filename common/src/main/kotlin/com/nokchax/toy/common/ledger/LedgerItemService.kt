@@ -126,6 +126,7 @@ class LedgerItemService(
         val resolved = categoryService.resolve(chatId, category.label)
         itemRepository.findAllByTransactionIdInOrderById(listOf(transaction.id)).forEach { it.categorize(resolved) }
         transaction.categorize(resolved)
+        rememberCategory(transaction)
         changed(transaction) { "분류를 ${resolved.label} 로 바꿈" }
         return view(transaction)
     }
@@ -168,6 +169,12 @@ class LedgerItemService(
         transactionRepository.delete(transaction)
         changed(transaction) { "결제를 지움 (원문 ${transaction.rawMessageId ?: "없음"})" }
         return DeletedPayment(before, transaction.rawMessageId)
+    }
+
+    /** 정한 분류를 가게에 기억한다 (다음 결제를 처음부터 이 분류로) */
+    private fun rememberCategory(transaction: LedgerTransaction) {
+        val category = transaction.category ?: return
+        transaction.merchantId?.let { merchantRepository.findById(it).orElse(null) }?.remember(category)
     }
 
     private fun changed(transaction: LedgerTransaction, message: () -> String) = withLogFields(LogFields.TRANSACTION_ID to transaction.id) { log.info(message) }
@@ -221,6 +228,7 @@ class LedgerItemService(
         )
         // 대표 분류: 금액이 가장 큰 품목. 금액을 모르면 첫 품목
         transaction.categorize((saved.maxByOrNull { it.amount ?: BigDecimal.ZERO } ?: saved.firstOrNull())?.category)
+        rememberCategory(transaction)
         return saved.map { ItemView.of(it) }
     }
 

@@ -4,6 +4,7 @@ import com.nokchax.toy.bot.command.Button
 import com.nokchax.toy.bot.telegram.SendException
 import com.nokchax.toy.common.domain.ledger.Category
 import com.nokchax.toy.common.domain.ledger.ChatDirection
+import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
 import com.nokchax.toy.common.exception.BotException
 import com.nokchax.toy.common.ledger.ChatLine
 import com.nokchax.toy.common.ledger.LedgerCategoryService
@@ -80,6 +81,12 @@ class LedgerAnswerHandler(
             val ids = listOfNotNull(question?.let { "질문 #${it.id}" }, transactionId?.let { "결제 #$it" }).joinToString(" · ")
             val shown = (line?.text ?: question?.let { LedgerFormats.closed(it) } ?: "(기록에 없는 메시지)").replace("\n", " / ").take(AGENT_REPLY_LENGTH)
             appendLine("[답장한 봇 메시지] ${if (ids.isEmpty()) "" else "($ids) "}$shown")
+        }
+        // 답장 없이 "기름값" 처럼 보낸 답도 질문을 조회하지 않고 알아보게 지금 답을 기다리는 질문을 함께 넘긴다
+        if (replyToMessageId == null) {
+            questionService.openQuestions(chatId).filter { it.status == LedgerQuestionStatus.ASKED }.take(AGENT_OPEN_QUESTIONS).forEach {
+                appendLine("[답을 기다리는 질문] 질문 #${it.id} · 결제 #${it.transactionId} · ${it.paidAt.format(AGENT_PAID_AT)} ${LedgerFormats.payment(it)}")
+            }
         }
         append("[글] $text")
     }
@@ -319,6 +326,10 @@ class LedgerAnswerHandler(
         /** 요일도 넘긴다 ("다음 주 금요일" 같은 일정 날짜를 셈할 때) */
         private val AGENT_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd(E) HH:mm", Locale.KOREAN)
         private const val AGENT_REPLY_LENGTH = 300
+
+        /** 답장 없이 보낸 글에 함께 넘기는 답을 기다리는 질문 수 (최근 것부터) */
+        private const val AGENT_OPEN_QUESTIONS = 3
+        private val AGENT_PAID_AT = DateTimeFormatter.ofPattern("MM-dd HH:mm")
         private val WORD = Regex("""[가-힣A-Za-z0-9]+""")
 
         /** 끝에 붙은 조사 (정산서는 → 정산서) */

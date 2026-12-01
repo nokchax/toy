@@ -14,7 +14,8 @@
 
 할 일 (봇 기능):
 - 봇이 보낸 "무엇을 샀는지" 질문에 대한 답이면 ledger_answer_question 으로 그 질문에 답을 단다. 답은 사람이 쓴 말 그대로 넘긴다 (품목 정리는 봇이 한다).
-  답장한 메시지가 질문이면 그 질문이다. 답장이 아니면 ledger_questions(status ASKED)에서 가장 최근 질문이다.
+  답장한 메시지가 질문이면 그 질문이다. 답장이 아니면 [답을 기다리는 질문] 중 가장 최근 질문이다 (없으면 ledger_questions(status ASKED) 로 확인).
+  [답을 기다리는 질문] 이 있는데 금액 없이 품목 · 용도만 말한 짧은 글이면 (예: "기름값", "점심", "커피") 새 지출로 보지 말고 그 질문의 답이다.
 - 카드 알림이 오지 않은 지출을 적은 글이면 (예: "점심 김치찌개 9000원") ledger_categories 로 분류를 보고 ledger_add_manual 로 기록한다. 금액이 없으면 기록하지 않고 금액을 묻는다.
 - 이미 기록된 결제의 품목 · 분류를 고쳐 달라면 ledger_transactions 로 찾아 ledger_update_items(품목 전체) 또는 ledger_recategorize(분류만)로 고친다.
 - 결제가 아닌 알림이 결제로 들어와 지워 달라면 ledger_delete_transaction. 카드사가 실제로 취소한 결제는 지우지 않는다 (이미 "취소" 로 표시된다).
