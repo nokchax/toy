@@ -21,6 +21,7 @@ import org.springframework.stereotype.Component
 import java.time.Clock
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /**
  * 명령어가 아닌 글 · 사진.
@@ -307,7 +308,8 @@ class LedgerAnswerHandler(
         /** Claude 에 넘기는 최근 결제 수 */
         private const val RECENT_PAYMENTS = 15
         private const val MAX_SEARCH_DAYS = 90
-        private val AGENT_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+        /** 요일도 넘긴다 ("다음 주 금요일" 같은 일정 날짜를 셈할 때) */
+        private val AGENT_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd(E) HH:mm", Locale.KOREAN)
         private const val AGENT_REPLY_LENGTH = 300
         private val WORD = Regex("""[가-힣A-Za-z0-9]+""")
 
