@@ -1,4 +1,4 @@
-package com.nokchax.toy.internal.calendar
+package com.nokchax.toy.common.calendar
 
 import com.nokchax.toy.common.exception.botError
 import org.springframework.http.MediaType

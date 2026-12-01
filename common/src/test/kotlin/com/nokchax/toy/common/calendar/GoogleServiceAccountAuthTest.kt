@@ -1,4 +1,4 @@
-package com.nokchax.toy.internal.calendar
+package com.nokchax.toy.common.calendar
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test

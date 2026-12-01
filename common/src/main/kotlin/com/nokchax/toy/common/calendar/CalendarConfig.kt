@@ -1,8 +1,10 @@
-package com.nokchax.toy.internal.calendar
+package com.nokchax.toy.common.calendar
 
 import com.nokchax.toy.common.apilog.ApiCallLogInterceptor
 import com.nokchax.toy.common.apilog.ApiCallLogService
 import com.nokchax.toy.common.domain.apilog.ApiProvider
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass
+import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.http.HttpMethod
@@ -16,7 +18,13 @@ import java.net.http.HttpClient
 import java.time.Clock
 import java.time.Duration
 
+/**
+ * 구글 캘린더 (internal 의 MCP calendar_*, bot 의 /cal). RestClient 가 없는 앱(crawler)에서는 뜨지 않는다.
+ * 설정은 직접 등록한다 (앱의 @ConfigurationPropertiesScan 에 기대지 않는다).
+ */
 @Configuration
+@ConditionalOnClass(name = ["org.springframework.web.client.RestClient"])
+@EnableConfigurationProperties(CalendarProperties::class)
 class CalendarConfig {
     /**
      * 요청마다 서비스 계정 토큰을 붙이고, 호출은 api_call_logs 에 남긴다 (토큰 발급 호출은 남기지 않는다).
@@ -36,6 +44,9 @@ class CalendarConfig {
             .build()
         return HttpServiceProxyFactory.builderFor(RestClientAdapter.create(restClient)).build().createClient(GoogleCalendarApi::class.java)
     }
+
+    @Bean
+    fun calendarService(api: GoogleCalendarApi, properties: CalendarProperties, clock: Clock) = CalendarService(api, properties, clock)
 
     private fun requestFactory() = JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()).apply {
         setReadTimeout(Duration.ofSeconds(20))

@@ -1,4 +1,4 @@
-package com.nokchax.toy.internal.calendar
+package com.nokchax.toy.common.calendar
 
 import org.springframework.boot.context.properties.ConfigurationProperties
 

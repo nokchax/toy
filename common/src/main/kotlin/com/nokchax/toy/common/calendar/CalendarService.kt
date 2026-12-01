@@ -1,7 +1,6 @@
-package com.nokchax.toy.internal.calendar
+package com.nokchax.toy.common.calendar
 
 import com.nokchax.toy.common.exception.botError
-import org.springframework.stereotype.Service
 import org.springframework.web.client.HttpClientErrorException
 import java.time.Clock
 import java.time.Duration
@@ -17,8 +16,8 @@ import java.time.temporal.ChronoUnit
  * 구글 캘린더 일정 조회 · 등록 · 수정 · 삭제 (설정한 캘린더 하나). 시각은 모두 한국 시간이다.
  * 시각 글: "2026-12-02T15:00" (또는 "2026-12-02 15:00") 은 그 시각, "2026-12-02" 는 하루 종일.
  * 하루 종일 일정의 끝 날짜는 그 날을 포함한다 (구글은 다음 날로 받으므로 여기서 바꾼다).
+ * 빈은 CalendarConfig 가 만든다 (RestClient 가 있는 앱에서만).
  */
-@Service
 class CalendarService(
     private val api: GoogleCalendarApi,
     private val properties: CalendarProperties,
@@ -73,6 +72,29 @@ class CalendarService(
         if (existing.status == "cancelled") botError("이미 지운 일정이다옹 ($eventId)")
         call(eventId) { api.delete(calendarId, eventId) }
         return view(existing)
+    }
+
+    fun get(eventId: String): CalendarEventView {
+        check()
+        val event = call(eventId) { api.get(calendarId, eventId) }
+        if (event.status == "cancelled") botError("없는 일정이다옹 ($eventId)")
+        return view(event)
+    }
+
+    /**
+     * 명령어로 적은 일정 id 를 찾는다. 목록에는 id 앞 [SHORT_ID] 글자만 보여 주므로,
+     * 짧으면 지난 30일 ~ 앞으로 61일 일정에서 그 글자로 시작하는 것을 찾는다.
+     */
+    fun resolve(ref: String): String {
+        val text = ref.trim()
+        if (text.length > SHORT_ID) return text
+        val today = LocalDate.now(clock.withZone(ZONE))
+        val found = list(today.minusDays(30).toString(), today.plusDays(61).toString(), null).filter { it.id.startsWith(text) }.distinctBy { it.id }
+        return when (found.size) {
+            1 -> found.single().id
+            0 -> botError("[$text] 로 시작하는 일정이 없다옹 (지난 30일 ~ 앞으로 61일)")
+            else -> botError("[$text] 로 시작하는 일정이 여럿이다옹: ${found.joinToString { it.title }}")
+        }
     }
 
     private fun check() {
@@ -169,6 +191,9 @@ class CalendarService(
         private const val DEFAULT_DAYS = 7L
         private const val MAX_DAYS = 92L
         private const val MAX_RESULTS = 250
+
+        /** 명령어 목록에 보여 주는 id 앞글자 수 */
+        const val SHORT_ID = 6
 
         /** 구글은 초까지 있어야 받는다 (OffsetDateTime.toString 은 0초를 뺀다) */
         private fun rfc3339(time: LocalDateTime): String = time.atZone(ZONE).format(RFC3339)

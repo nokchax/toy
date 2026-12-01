@@ -1,4 +1,4 @@
-package com.nokchax.toy.internal.calendar
+package com.nokchax.toy.common.calendar
 
 import com.fasterxml.jackson.annotation.JsonInclude
 import org.springframework.web.bind.annotation.PathVariable
