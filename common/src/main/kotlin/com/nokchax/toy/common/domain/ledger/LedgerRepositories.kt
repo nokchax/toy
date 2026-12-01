@@ -147,6 +147,37 @@ interface LedgerItemRepository : JpaRepository<LedgerItem, Long> {
     fun deleteAllByTransactionId(transactionId: Long): Int
 }
 
+interface LedgerTagRepository : JpaRepository<LedgerTag, Long> {
+    fun findByChatIdAndName(chatId: Long, name: String): LedgerTag?
+
+    fun findAllByChatIdOrderByIdDesc(chatId: Long): List<LedgerTag>
+
+    /** 그날을 기간에 넣은 태그 (새 결제에 자동으로 붙인다) */
+    fun findAllByChatIdAndStartsOnLessThanEqualAndEndsOnGreaterThanEqual(chatId: Long, startsOn: LocalDate, endsOn: LocalDate): List<LedgerTag>
+}
+
+interface LedgerTransactionTagRepository : JpaRepository<LedgerTransactionTag, Long> {
+    fun findAllByTagId(tagId: Long): List<LedgerTransactionTag>
+
+    fun findAllByTagIdIn(tagIds: Collection<Long>): List<LedgerTransactionTag>
+
+    fun findAllByTransactionIdIn(transactionIds: Collection<Long>): List<LedgerTransactionTag>
+
+    fun existsByTagIdAndTransactionId(tagId: Long, transactionId: Long): Boolean
+
+    @Modifying
+    @Query("DELETE FROM LedgerTransactionTag t WHERE t.tagId = :tagId AND t.transactionId = :transactionId")
+    fun deleteLink(tagId: Long, transactionId: Long): Int
+
+    @Modifying
+    @Query("DELETE FROM LedgerTransactionTag t WHERE t.tagId = :tagId")
+    fun deleteAllByTagId(tagId: Long): Int
+
+    @Modifying
+    @Query("DELETE FROM LedgerTransactionTag t WHERE t.transactionId = :transactionId")
+    fun deleteAllByTransactionId(transactionId: Long): Int
+}
+
 interface LedgerOrderRepository : JpaRepository<LedgerOrder, Long> {
     /** 이미 결제와 맞춘 주문 id (다시 맞추지 않는다) */
     @Query("SELECT o.externalId FROM LedgerOrder o WHERE o.chatId = :chatId AND o.source = :source AND o.externalId IN :externalIds")

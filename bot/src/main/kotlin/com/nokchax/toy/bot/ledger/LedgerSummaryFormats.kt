@@ -64,7 +64,7 @@ object LedgerSummaryFormats {
      * "식비 210,000원 66% ███████"
      * "  배달 120,000원 · 외식 60,000원"
      */
-    private fun categories(title: String, shares: List<CategoryShare>): String = buildString {
+    fun categories(title: String, shares: List<CategoryShare>): String = buildString {
         if (shares.isEmpty()) return@buildString
         append("\n\n$title")
         shares.forEach { share ->

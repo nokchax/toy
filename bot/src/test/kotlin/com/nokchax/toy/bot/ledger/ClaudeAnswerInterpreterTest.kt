@@ -83,7 +83,7 @@ class ClaudeAnswerInterpreterTest {
         val payment = TransactionView(
             id = 7, paidAt = now.minusHours(1), amount = BigDecimal("2026"), currency = "KRW", amountKrw = BigDecimal("2026"), fxRate = null,
             merchant = "정산서", paymentMethod = "법인카드", installmentMonths = 0, canceledAt = now, rawMessageId = 10,
-            questionStatus = LedgerQuestionStatus.SKIPPED, answer = null, source = LedgerTransactionSource.NOTIFICATION, category = null, items = emptyList(),
+            questionStatus = LedgerQuestionStatus.SKIPPED, answer = null, source = LedgerTransactionSource.NOTIFICATION, category = null, items = emptyList(), tags = listOf("공주여행"),
         )
         val context = RouteContext(
             text = "방금 것 그냥 삭제해줘",
@@ -96,7 +96,7 @@ class ClaudeAnswerInterpreterTest {
 
         val body = ClaudeMessageRouter(claude).routeParams(context).toString()
 
-        assertThat(body).contains("<reply_to>답장 아님</reply_to>", "결제 #7 · 11-30 15:10 · 정산서 2,026원", "카드 취소됨", "[11-30 15:20] 봇 메시지#469 (결제 #7): 💳 정산서 2,026원 / 뭘 샀는지", "<message>\n방금 것 그냥 삭제해줘\n</message>", "FIND_DELETE")
+        assertThat(body).contains("<reply_to>답장 아님</reply_to>", "결제 #7 · 11-30 15:10 · 정산서 2,026원 · 태그 #공주여행", "카드 취소됨", "[11-30 15:20] 봇 메시지#469 (결제 #7): 💳 정산서 2,026원 / 뭘 샀는지", "<message>\n방금 것 그냥 삭제해줘\n</message>", "FIND_DELETE")
     }
 
     @Test

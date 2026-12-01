@@ -81,6 +81,7 @@ object LedgerFormats {
     fun paymentItems(p: PaymentItems): String = buildString {
         append(interpreted(p.payment, p.answer, p.items))
         if (p.items.isEmpty()) p.category?.let { append(" (${it.label})") }
+        if (p.tags.isNotEmpty()) append("\n${LedgerTagFormats.labels(p.tags).trim()}")
     }
 
     /** 품목을 보여 준 메시지 아래 버튼 */
@@ -184,6 +185,7 @@ object LedgerFormats {
     fun manual(result: ManualResult): String = buildString {
         append("${result.merchant} ${result.amount.money("KRW")}")
         result.items.forEach { append("\n${item(it)}") }
+        if (result.tags.isNotEmpty()) append("\n${LedgerTagFormats.labels(result.tags).trim()} 태그를 붙였다옹")
     }
 
     /** 텔레그램 메시지 한도(4096자) 안에 들어가게 보여 줄 결제 수 */
@@ -208,6 +210,7 @@ object LedgerFormats {
             append("\n${it.paidAt.format(TIME)} ${it.merchant ?: "(가맹점 모름)"} ${it.amount.money(it.currency)}")
             if (it.currency != "KRW") it.amountKrw?.let { krw -> append(" (≈${krw.money("KRW")})") }
             if (it.canceledAt != null) append(" (취소)")
+            append(LedgerTagFormats.labels(it.tags))
             when {
                 it.items.isNotEmpty() -> append(" → ${it.items.joinToString(", ") { item -> item.name }.ellipsis(30)} (${it.category?.label ?: "-"})")
                 it.questionStatus == LedgerQuestionStatus.ANSWERED -> append(" → ${it.answer?.ellipsis(30)}")

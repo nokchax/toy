@@ -9,9 +9,11 @@ import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
 import com.nokchax.toy.common.domain.ledger.LedgerQuestion
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
+import com.nokchax.toy.common.domain.ledger.LedgerTagRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransaction
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
+import com.nokchax.toy.common.domain.ledger.LedgerTransactionTagRepository
 import com.nokchax.toy.common.exception.BotException
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -20,6 +22,8 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.test.context.ActiveProfiles
 import java.math.BigDecimal
+import java.time.Clock
+import java.time.LocalDate
 import java.time.ZonedDateTime
 
 @SpringBootTest
@@ -30,6 +34,9 @@ class LedgerToolsTest(
     @Autowired private val transactionRepository: LedgerTransactionRepository,
     @Autowired private val itemRepository: LedgerItemRepository,
     @Autowired private val questionRepository: LedgerQuestionRepository,
+    @Autowired private val tagRepository: LedgerTagRepository,
+    @Autowired private val transactionTagRepository: LedgerTransactionTagRepository,
+    @Autowired private val clock: Clock,
 ) {
     @Test
     fun `분류 목록에서 고른 이름으로 결제와 품목의 분류를 바꾸고, 없는 분류는 거절한다`() {
@@ -164,6 +171,39 @@ class LedgerToolsTest(
         cleanUp()
     }
 
+    @Test
+    fun `기간 태그는 그 기간 결제와 새로 기록한 결제에 붙고, 뗀 결제는 합계에서 빠지며, 태그를 지워도 결제는 남는다`() {
+        val saved = payment()
+        val today = LocalDate.now(clock)
+
+        val tag = tools.createTag("#공주여행", today.minusDays(1).toString(), today.plusDays(1).toString())
+        assertThat(tag.name).isEqualTo("공주여행")
+        assertThat(tag.added).isEqualTo(1)
+
+        val manual = tools.addManual("공산성 매점", BigDecimal("3000"), listOf(LedgerTools.ItemInput("생수", null, BigDecimal("3000"), "식비 > 외식", null)))
+        assertThat(manual.tags).containsExactly("공주여행")
+
+        val report = tools.tagReport("공주여행")
+        assertThat(report.total.amount).isEqualByComparingTo("21100")
+        assertThat(report.payments.map { it.merchant }).containsExactly("맥스 스토어", "공산성 매점")
+        assertThat(report.categories.map { it.major }).containsExactly("미분류", "식비")
+        assertThat(tools.transactions(7).map { it.tags }).containsOnly(listOf("공주여행"))
+
+        tools.untagTransaction(saved.id, "공주여행")
+        assertThat(tools.tagReport("공주여행").total.amount).isEqualByComparingTo("3000")
+        assertThatThrownBy { tools.untagTransaction(saved.id, "공주여행") }.hasMessageContaining("태그가 없다")
+        assertThat(tools.tagTransaction(saved.id, "출장").added).isEqualTo(1)
+        assertThat(tools.tags().map { it.name to it.total.amount.toInt() }).containsExactly("출장" to 18100, "공주여행" to 3000)
+        assertThatThrownBy { tools.createTag("공주 여행", null, null) }.hasMessageContaining("띄어쓰기")
+
+        assertThat(tools.deleteTag("공주여행")).isEqualTo(1)
+        tools.deleteTransaction(saved.id)
+        assertThat(tools.tags().single().total.count).isZero()
+        assertThat(transactionTagRepository.findAll()).isEmpty()
+        assertThat(transactionRepository.findAll().map { it.amount.toInt() }).containsExactly(3000)
+        cleanUp()
+    }
+
     private fun payment(): LedgerTransaction {
         cleanUp()
         val merchant = merchantRepository.save(LedgerMerchant(100L, "맥스 스토어", "맥스 스토어"))
@@ -171,6 +211,8 @@ class LedgerToolsTest(
     }
 
     private fun cleanUp() {
+        transactionTagRepository.deleteAll()
+        tagRepository.deleteAll()
         questionRepository.deleteAll()
         itemRepository.deleteAll()
         transactionRepository.deleteAll()

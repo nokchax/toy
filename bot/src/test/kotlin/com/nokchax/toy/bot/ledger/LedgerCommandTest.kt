@@ -11,9 +11,11 @@ import com.nokchax.toy.common.domain.ledger.LedgerQuestionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerRawMessage
 import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
 import com.nokchax.toy.common.domain.ledger.LedgerRawSource
+import com.nokchax.toy.common.domain.ledger.LedgerTagRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransaction
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
+import com.nokchax.toy.common.domain.ledger.LedgerTransactionTagRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -24,7 +26,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean
 import java.math.BigDecimal
 import java.time.ZonedDateTime
 
-/** MCP 도구와 짝인 가계부 명령: 취소 표시 · 되돌리기, 다시 묻기, 질문 · 원문 목록 */
+/** MCP 도구와 짝인 가계부 명령: 취소 표시 · 되돌리기, 다시 묻기, 질문 · 원문 목록, 태그 */
 @SpringBootTest
 @ActiveProfiles("test")
 class LedgerCommandTest(
@@ -34,6 +36,8 @@ class LedgerCommandTest(
     @Autowired private val questionRepository: LedgerQuestionRepository,
     @Autowired private val itemRepository: LedgerItemRepository,
     @Autowired private val rawMessageRepository: LedgerRawMessageRepository,
+    @Autowired private val tagRepository: LedgerTagRepository,
+    @Autowired private val transactionTagRepository: LedgerTransactionTagRepository,
 ) {
     @MockitoBean
     private lateinit var sender: TelegramSender
@@ -42,6 +46,8 @@ class LedgerCommandTest(
 
     @BeforeEach
     fun setUp() {
+        transactionTagRepository.deleteAll()
+        tagRepository.deleteAll()
         itemRepository.deleteAll()
         questionRepository.deleteAll()
         transactionRepository.deleteAll()
@@ -80,6 +86,22 @@ class LedgerCommandTest(
 
         assertThat(send("/lg raw").text).contains("📨 알림 원문 최근 1건", "신한카드 · PENDING", "신한카드 승인 12,000원 스타벅스")
         assertThat(send("/lg raw failed").text).contains("(FAILED) 최근 0건")
+    }
+
+    @Test
+    fun `태그는 기간으로 붙이고, 보고서 · 목록 · 결제 목록에 보이고, 떼고 지워도 결제는 남는다`() {
+        val id = payment()
+
+        assertThat(send("/lg tag 공주여행 오늘").text).contains("🔖 공주여행", "이미 있던 결제 1건에 붙였고")
+        assertThat(send("/lg tag 공주여행").text).contains("합계 9,000원 (1건)", "#$id", "김밥천국 9,000원")
+        assertThat(send("/lg list").text).contains("김밥천국 9,000원 🔖공주여행")
+        assertThat(send("/lg tag").text).contains("🔖 태그 1개", "공주여행 (", "9,000원 (1건)")
+        assertThat(send("/lg tag rm $id 공주여행").text).contains("뗐다옹", "붙은 결제 0건")
+        assertThat(send("/lg tag add $id #공주여행").text).contains("붙였다옹", "붙은 결제 1건")
+        assertThat(send("/lg tag del 공주여행").text).contains("결제 1건은 그대로")
+        assertThat(transactionRepository.findAll()).hasSize(1)
+        assertThat(send("/lg tag 공주여행").text).contains("없는 태그")
+        assertThat(send("/lg tag 공주여행 어느날").text).startsWith("/ledger tag <태그> <기간>")
     }
 
     @Test

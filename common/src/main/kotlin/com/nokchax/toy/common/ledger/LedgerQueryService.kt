@@ -21,6 +21,7 @@ class LedgerQueryService(
     private val transactionRepository: LedgerTransactionRepository,
     private val questionRepository: LedgerQuestionRepository,
     private val itemRepository: LedgerItemRepository,
+    private val tagService: LedgerTagService,
 ) {
 
     /** 최근 원문 100개. status 를 주면 그 상태만 */
@@ -39,6 +40,7 @@ class LedgerQueryService(
         val merchants = merchantRepository.findAllById(transactions.mapNotNull { it.merchantId }.toSet()).associateBy { it.id }
         val questions = questionRepository.findAllByTransactionIdIn(transactions.map { it.id }).associateBy { it.transactionId }
         val items = itemRepository.findAllByTransactionIdInOrderById(transactions.map { it.id }).groupBy { it.transactionId }
+        val tags = tagService.namesOf(transactions.map { it.id })
         return transactions.map {
             TransactionView(
                 id = it.id,
@@ -57,6 +59,7 @@ class LedgerQueryService(
                 source = it.source,
                 category = it.category,
                 items = items[it.id].orEmpty().map { item -> ItemView.of(item) },
+                tags = tags[it.id].orEmpty(),
             )
         }
     }
@@ -96,4 +99,6 @@ data class TransactionView(
     val category: Category?,
     /** 답 · 수동 입력을 해석한 품목 */
     val items: List<ItemView>,
+    /** 붙은 태그 이름 */
+    val tags: List<String>,
 )

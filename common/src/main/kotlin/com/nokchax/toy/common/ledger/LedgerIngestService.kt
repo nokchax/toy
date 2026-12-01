@@ -36,6 +36,7 @@ class LedgerIngestService(
     private val questionService: LedgerQuestionService,
     private val orderService: LedgerOrderService,
     private val fxService: LedgerFxService,
+    private val tagService: LedgerTagService,
     transactionManager: PlatformTransactionManager,
     private val clock: Clock,
 ) {
@@ -198,6 +199,7 @@ class LedgerIngestService(
             ),
         )
         orderService.scheduleFor(transaction)
+        tagService.autoTag(transaction)
         questionService.createFor(transaction, merchant, ZonedDateTime.now(clock))
     }
 
