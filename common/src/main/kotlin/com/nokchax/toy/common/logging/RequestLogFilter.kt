@@ -10,7 +10,7 @@ import org.springframework.web.util.ContentCachingResponseWrapper
 
 /**
  * 웹 요청 로그 (internal · external). 요청마다 requestId 를 붙이고, 끝날 때 한 줄을 남긴다.
- * 메시지는 [MESSAGE] 로 고정하고 값은 모두 JSON 필드(camelCase)로 넣는다:
+ * 메시지는 콘솔에서 읽기 쉬운 요약([summary], "POST /mcp → 200 (12ms)"), 값은 모두 JSON 필드(camelCase)로 넣는다:
  * requestMethod · requestUri · requestParam · requestIp · requestHeader · requestBody · responseStatus · responseHeader · responseBody · elapsedTime(ms).
  * 헤더는 필드 하나에 JSON 문자열로 넣는다 (헤더마다 OpenSearch 필드가 생기지 않게).
  * 키 · 쿠키 헤더와 로그인 쿼리 값은 가리고, 본문은 [MAX_LOG_BODY_BYTES] 까지만 남긴다.
@@ -34,9 +34,10 @@ class RequestLogFilter(
                 chain.doFilter(cachedRequest, cachedResponse ?: response)
             } finally {
                 val current = cachedResponse ?: response
+                val elapsed = (System.nanoTime() - started) / 1_000_000
                 try {
                     log.atInfo {
-                        message = MESSAGE
+                        message = summary(request.method, request.requestURI, current.status, elapsed)
                         payload = fields(
                             "requestMethod" to request.method,
                             "requestUri" to request.requestURI,
@@ -47,7 +48,7 @@ class RequestLogFilter(
                             "responseStatus" to current.status,
                             "responseHeader" to jsonObject(headers(current.headerNames.distinct()) { current.getHeaders(it).toList() }),
                             "responseBody" to cachedResponse?.let { body(it.contentAsByteArray, it.contentType) },
-                            "elapsedTime" to (System.nanoTime() - started) / 1_000_000,
+                            "elapsedTime" to elapsed,
                         )
                     }
                 } finally {
@@ -58,7 +59,9 @@ class RequestLogFilter(
     }
 
     companion object {
-        const val MESSAGE = "http request"
+        /** "POST /mcp → 200 (12ms)". 같은 값은 필드에도 있다 */
+        internal fun summary(method: String, uri: String, status: Int, elapsedMs: Long) = "$method $uri → $status (${elapsedMs}ms)"
+
         private val SECRET_HEADERS = setOf("authorization", "x-api-key", "cookie", "set-cookie", "proxy-authorization")
         private val SECRET_QUERY = setOf("code", "state", "token", "access_token", "key", "api_key", "password", "secret")
         private val TEXT_TYPES = listOf("json", "text/plain", "xml", "x-www-form-urlencoded", "javascript")

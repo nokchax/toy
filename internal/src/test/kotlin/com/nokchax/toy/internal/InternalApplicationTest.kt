@@ -119,8 +119,8 @@ class InternalApplicationTest {
         assertThat(ok.body()).contains("식비")
         assertThat(rejected.body()).contains("없는 결제")
         loggers.forEach { it.detachAppender(events) }
-        // 콘솔에는 고정 메시지만, 도구 이름 · 결과 · 요청 값은 필드(MDC · key-value)로
-        assertThat(output.out).contains("MCP 도구 성공", "MCP 도구 거절", RequestLogFilter.MESSAGE)
+        // 콘솔에는 메시지(요청은 요약)만, 도구 이름 · 결과 · 요청 값은 필드(MDC · key-value)로
+        assertThat(output.out).contains("MCP 도구 성공", "MCP 도구 거절", "POST /mcp → 200 (")
         fun fields(event: ILoggingEvent) = event.keyValuePairs.orEmpty().associate { it.key to it.value }
         val success = events.list.single { it.formattedMessage == "MCP 도구 성공" }
         assertThat(success.mdcPropertyMap).containsEntry("tool", "ledger_categories")
@@ -128,7 +128,7 @@ class InternalApplicationTest {
         val reject = events.list.single { it.formattedMessage == "MCP 도구 거절" }
         assertThat(reject.mdcPropertyMap).containsEntry("tool", "ledger_reask").containsEntry("transactionId", "999")
         assertThat(fields(reject)["mcpError"].toString()).contains("없는 결제")
-        val requests = events.list.filter { it.formattedMessage == RequestLogFilter.MESSAGE }.map { fields(it) }
+        val requests = events.list.filter { it.loggerName == RequestLogFilter::class.java.name }.map { fields(it) }
         assertThat(requests).anySatisfy { assertThat(it).containsEntry("requestMethod", "POST").containsEntry("requestUri", "/mcp").containsEntry("responseStatus", 200).containsKey("requestBody") }
     }
 

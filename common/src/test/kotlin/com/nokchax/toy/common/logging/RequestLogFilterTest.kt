@@ -12,7 +12,7 @@ import org.springframework.mock.web.MockHttpServletResponse
 
 class RequestLogFilterTest {
     @Test
-    fun `요청 하나에 한 줄, 메시지는 고정이고 값은 camelCase 필드로 남긴다`() {
+    fun `요청 하나에 한 줄, 메시지는 요약이고 값은 camelCase 필드로 남긴다`() {
         val logger = LoggerFactory.getLogger(RequestLogFilter::class.java) as Logger
         val appender = ListAppender<ILoggingEvent>().apply { start() }
         logger.addAppender(appender)
@@ -34,7 +34,7 @@ class RequestLogFilterTest {
 
             val event = appender.list.single()
             val fields = event.keyValuePairs.associate { it.key to it.value }
-            assertThat(event.formattedMessage).isEqualTo(RequestLogFilter.MESSAGE)
+            assertThat(event.formattedMessage).matches("POST /mcp → 201 \\(\\d+ms\\)")
             assertThat(fields).containsEntry("requestMethod", "POST").containsEntry("requestUri", "/mcp")
                 .containsEntry("requestParam", "days=30&key=***").containsEntry("requestIp", "127.0.0.1")
                 .containsEntry("requestBody", "{\"a\":1}").containsEntry("responseStatus", 201).containsEntry("responseBody", "{\"ok\":true}")
