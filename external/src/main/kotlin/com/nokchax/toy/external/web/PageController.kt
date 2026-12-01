@@ -22,6 +22,7 @@ import java.time.format.DateTimeFormatter
 @Controller
 class PageController(
     private val crawlService: CrawlService,
+    private val calendarEvents: CalendarEvents,
     private val clock: Clock,
     toyProperties: ToyProperties,
 ) {
@@ -33,6 +34,7 @@ class PageController(
 
     @GetMapping("/crawls")
     fun crawls(model: Model): String {
+        calendarEvents.prefetch()
         val crawls = crawlService.list(chatId)
         model.addAttribute("rows", crawls.map { CrawlRow.of(it) })
         model.addAttribute("activeCount", crawls.count { it.active })

@@ -30,6 +30,7 @@ import kotlin.math.roundToInt
 class LedgerPageController(
     private val summaryService: LedgerSummaryService,
     private val queryService: LedgerQueryService,
+    private val calendarEvents: CalendarEvents,
     private val clock: Clock,
     toyProperties: ToyProperties,
 ) {
@@ -37,6 +38,8 @@ class LedgerPageController(
 
     @GetMapping("/ledger")
     fun ledger(@RequestParam(required = false) month: String?, model: Model): String {
+        // 캘린더 탭으로 밀어 넘길 때 바로 보이게 이번 달 일정을 뒤에서 받아 둔다
+        calendarEvents.prefetch()
         val current = YearMonth.now(clock)
         val selected = month?.let { runCatching { YearMonth.parse(it) }.getOrNull() }?.takeIf { !it.isAfter(current) } ?: current
         val report = summaryService.monthReport(chatId, selected)
