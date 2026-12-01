@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('테마 · Sandbox')}"></head>
+<body>
+<header th:replace="~{fragments :: topnav('theme')}"></header>
+
+<main class="wrap">
+  <div class="eyebrow">테마</div>
+  <div class="hero" id="theme-name">인디고</div>
+  <div class="hero-sub">카드를 누르면 바로 바뀌어요. 이 브라우저에만 저장돼요.</div>
+
+  <div class="segmented mode-pick" role="radiogroup" aria-label="밝기">
+    <label><input type="radio" name="mode" value="">기기 설정</label>
+    <label><input type="radio" name="mode" value="light">밝게</label>
+    <label><input type="radio" name="mode" value="dark">어둡게</label>
+  </div>
+
+  <div class="theme-grid">
+    <button type="button" class="theme-card" th:each="t : ${themes}" th:data-theme="${t.key}" th:data-name="${t.name}" th:aria-label="${t.name} + ' 테마로 바꾸기'">
+      <div class="theme-card-head">
+        <span class="theme-name" th:text="${t.name}">인디고</span>
+        <span class="theme-check" aria-hidden="true">✓ 사용 중</span>
+      </div>
+      <div class="theme-desc" th:text="${t.description}">차분한 남보라</div>
+
+      <!-- 미리보기: 실제 화면의 조각 -->
+      <div class="theme-sample" aria-hidden="true">
+        <div class="sample-hero">1,284,500원</div>
+        <div class="stack"><span class="c1" style="width: 42%"></span><span class="c2" style="width: 24%"></span><span class="c3" style="width: 16%"></span><span class="c4" style="width: 10%"></span><span class="c5" style="width: 8%"></span></div>
+        <div class="item">
+          <span class="avatar">스</span>
+          <div class="body">
+            <div class="head"><span class="name">아이스 아메리카노</span><span class="tag">카페</span></div>
+            <div class="desc"><span class="time">08:42</span><span>스타벅스</span></div>
+          </div>
+          <div class="end"><div class="amount">4,500원</div></div>
+        </div>
+        <div class="sample-row">
+          <div class="grass sample-grass"><span class="g-done"></span><span class="g-done"></span><span class="g-off"></span><span class="g-made"></span><span class="g-miss"></span><span class="g-done"></span><span class="g-skip"></span><span class="g-done"></span><span class="g-off"></span><span class="g-done"></span><span class="g-done"></span><span class="g-today"></span><span class="g-next"></span><span class="g-off"></span></div>
+          <span class="sample-button">완료</span>
+        </div>
+      </div>
+    </button>
+  </div>
+
+  <p class="foot">기기 설정이면 휴대폰이 어두운 모드일 때 어둡게 보여요</p>
+</main>
+<script th:src="@{/theme.js}" defer></script>
+</body>
+</html>
