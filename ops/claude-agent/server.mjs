@@ -42,6 +42,7 @@ const AUTO_TOOLS = [
   'ledger_tags', 'ledger_tag_report', 'ledger_create_tag', 'ledger_tag_transaction', 'ledger_untag_transaction', 'ledger_delete_tag',
   'list_crawls', 'get_crawl', 'crawl_history', 'crawl_values', 'preview_crawl',
   'calendar_list', 'calendar_add', 'calendar_update', 'calendar_delete',
+  'habit_list', 'habit_today', 'habit_history', 'habit_add', 'habit_update', 'habit_check',
   'app_logs',
 ].map((t) => `mcp__toy__${t}`)
 
