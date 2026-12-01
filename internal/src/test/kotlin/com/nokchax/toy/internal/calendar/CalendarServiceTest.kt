@@ -57,8 +57,8 @@ class CalendarServiceTest {
         val added = service.add("치과", "2026-12-02T15:00", null, "강남", null)
 
         val stored = api.events.getValue(added.id)
-        assertThat(stored.start).isEqualTo(GoogleEventTime(dateTime = "2026-12-02T15:00+09:00", timeZone = "Asia/Seoul"))
-        assertThat(stored.end!!.dateTime).isEqualTo("2026-12-02T16:00+09:00")
+        assertThat(stored.start).isEqualTo(GoogleEventTime(dateTime = "2026-12-02T15:00:00+09:00", timeZone = "Asia/Seoul"))
+        assertThat(stored.end!!.dateTime).isEqualTo("2026-12-02T16:00:00+09:00")
         assertThat(stored.description).isNull()
         assertThat(added).isEqualTo(CalendarEventView(added.id, "치과", "2026-12-02 15:00", "2026-12-02 16:00", false, "강남", null))
         assertThat(api.calls).containsExactly("insert me@example.com")
@@ -88,7 +88,7 @@ class CalendarServiceTest {
 
         val events = service.list(null, null, " ")
 
-        assertThat(api.lastList).containsExactly("me@example.com", "2026-12-01T00:00+09:00", "2026-12-08T00:00+09:00", null)
+        assertThat(api.lastList).containsExactly("me@example.com", "2026-11-30T15:00:00Z", "2026-12-07T15:00:00Z", null)
         assertThat(events.map { it.title }).containsExactly("치과")
         assertThatThrownBy { service.list("2026-12-01", "2027-06-01", null) }.hasMessageContaining("92일")
     }
@@ -103,7 +103,7 @@ class CalendarServiceTest {
         assertThat(moved.end).isEqualTo("2026-12-03 11:30")
         assertThat(moved.memo).isEmpty()
         // 시각 → 시각이어도 date 는 null 로 넘겨 남은 값을 지운다
-        assertThat(api.lastPatch["start"]).isEqualTo(mapOf("date" to null, "dateTime" to "2026-12-03T10:00+09:00", "timeZone" to "Asia/Seoul"))
+        assertThat(api.lastPatch["start"]).isEqualTo(mapOf("date" to null, "dateTime" to "2026-12-03T10:00:00+09:00", "timeZone" to "Asia/Seoul"))
     }
 
     @Test
