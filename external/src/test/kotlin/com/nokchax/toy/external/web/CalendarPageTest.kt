@@ -37,6 +37,6 @@ class CalendarPageTest(
 
         val body = owner("/calendar?month=2026-12").getContentAsString(Charsets.UTF_8)
 
-        assertThat(body).contains("2개", "월세 입금 필요", "11:30–12:30", "공주 여행", "12/4–12/5 · 공주", "id=\"d-2026-12-04\"")
+        assertThat(body).contains("2개", "월세 입금 필요", "11:30–12:30", "공주 여행", "12/4–12/5 · 공주", "<section class=\"agenda-day\" id=\"d-2026-12-04\">", "href=\"#d-2026-12-04\"")
     }
 }
