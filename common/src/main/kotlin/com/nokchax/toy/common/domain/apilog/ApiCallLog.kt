@@ -60,6 +60,7 @@ class ApiCallLog(
 
 enum class ApiProvider {
     ANTHROPIC,
+    GOOGLE_CALENDAR,
 }
 
 enum class ApiCallStatus {

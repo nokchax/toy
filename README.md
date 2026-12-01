@@ -114,7 +114,7 @@ GET    /api/ledger/month?month=2026-11         한 달 결산 (없으면 이번 
 POST   /api/ledger/reprocess                   PARSED 가 아닌 원문을 지금 파서로 다시 처리
 ```
 
-MCP 도구 (Streamable HTTP, `POST /mcp`): `list_crawls` · `get_crawl` · `crawl_history` · `preview_crawl` · `register_crawl` · `run_crawl` · `set_crawl_active` · `change_crawl_cron` · `change_crawl_fetch_method` · `set_crawl_track_value` · `crawl_values` · `add_crawl_filter` · `remove_crawl_filter` · 가계부 `ledger_raw_messages` · `ledger_transactions` · `ledger_questions` · `ledger_summary` · `ledger_month_report` · `reprocess_ledger` · 고치기 `ledger_categories` · `ledger_recategorize` · `ledger_update_items` · `ledger_cancel_transaction` · `ledger_restore_transaction` · `ledger_delete_transaction` · `ledger_restore_deleted` · `ledger_reask` · 로그 `app_logs` (OpenSearch 검색: 앱 · 레벨 · 결제 id · 요청 id · 검색어 · 기간) · 주문내역 준비 `order_browser_login` · `order_browser_close` · `order_browser_open` (페이지가 부른 데이터 요청 주소 포함) · `order_browser_get` (그 주소를 GET 으로 읽기)
+MCP 도구 (Streamable HTTP, `POST /mcp`): `list_crawls` · `get_crawl` · `crawl_history` · `preview_crawl` · `register_crawl` · `run_crawl` · `set_crawl_active` · `change_crawl_cron` · `change_crawl_fetch_method` · `set_crawl_track_value` · `crawl_values` · `add_crawl_filter` · `remove_crawl_filter` · 가계부 `ledger_raw_messages` · `ledger_transactions` · `ledger_questions` · `ledger_summary` · `ledger_month_report` · `reprocess_ledger` · 고치기 `ledger_categories` · `ledger_recategorize` · `ledger_update_items` · `ledger_cancel_transaction` · `ledger_restore_transaction` · `ledger_delete_transaction` · `ledger_restore_deleted` · `ledger_reask` · 로그 `app_logs` (OpenSearch 검색: 앱 · 레벨 · 결제 id · 요청 id · 검색어 · 기간) · 구글 캘린더 `calendar_list` · `calendar_add` · `calendar_update` · `calendar_delete` · 주문내역 준비 `order_browser_login` · `order_browser_close` · `order_browser_open` (페이지가 부른 데이터 요청 주소 포함) · `order_browser_get` (그 주소를 GET 으로 읽기)
 
 ```sh
 # Claude Code 에 등록 (로컬 실행 기준)
@@ -127,6 +127,31 @@ claude mcp add --transport http toy http://<NAS 내부망 IP>:8090/mcp --header 
 - 내부망 안에서도 평문 HTTP 라 API 키가 그대로 오간다. 집 밖에서 쓰려면 VPN(Tailscale 등)을 따로 둔다.
 
 인터널 · 익스터널은 `TOY_OWNER_CHAT_ID` 의 크롤을 다룬다. 봇에서 쓰는 내 chat id 와 같게 두면 봇 · API · 웹이 같은 크롤을 본다.
+
+## 구글 캘린더
+
+봇에 "내일 3시 치과 잡아줘", "이번 주 일정 뭐 있어?", "치과 4시로 옮겨줘", "치과 지워줘" 처럼 쓰면 claude-agent 가 MCP `calendar_*` 도구로 처리한다.
+
+- 캘린더 하나(기본 캘린더)만 다룬다. DB 에는 저장하지 않고 구글 캘린더가 원본이다.
+- 시각은 한국 시간. 날짜만 말하면 하루 종일 일정. 끝을 말하지 않으면 1시간.
+- 알림은 넣지 않는다 → 캘린더의 기본 알림이 그대로 온다.
+- 조회 · 등록 · 고치기는 바로 하고, 지우기는 봇이 ▶ 실행 버튼으로 묻는다.
+- 호출은 `api_call_logs` 에 남는다 (provider `GOOGLE_CALENDAR`, operation `events.list` 등. 토큰 발급 호출은 남기지 않는다).
+- 인증: 서비스 계정 (JWT → access token, 1시간 캐시). 개인 OAuth 와 달리 refresh token 만료가 없다.
+
+설정 (한 번):
+
+1. Google Cloud 콘솔에서 프로젝트를 고르고 **Google Calendar API** 를 사용 설정한다.
+2. IAM → 서비스 계정 만들기 (역할 없음) → 키 → JSON 키 추가 → 내려받기.
+3. 구글 캘린더 웹 → 내 캘린더 설정 → 특정 사용자와 공유 → 서비스 계정 이메일(`...@...iam.gserviceaccount.com`)을 **일정 변경** 권한으로 추가.
+4. NAS `.env` 에 넣고 internal 을 배포(재시작)한다.
+
+```sh
+TOY_GOOGLE_CALENDAR_ID=<기본 캘린더면 구글 계정 이메일>
+TOY_GOOGLE_SERVICE_ACCOUNT_KEY=<base64 < key.json | tr -d '\n' 의 결과>
+```
+
+둘 중 하나라도 비어 있으면 internal 은 그대로 뜨고 캘린더 도구만 "설정이 없다" 고 거절한다. 내려받은 키 파일은 넣은 뒤 지운다.
 
 ## 가계부: 결제 알림 수신
 

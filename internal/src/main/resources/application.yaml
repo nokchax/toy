@@ -24,3 +24,9 @@ toy:
     api-key: ${TOY_INTERNAL_API_KEY:}
     # NAS: compose 가 http://opensearch:9200 을 넣는다 (logs 네트워크). 로컬은 비워 둔다
     logs-url: ${TOY_LOGS_OPENSEARCH_URL:}
+  # 구글 캘린더 (MCP calendar_*). 비어 있으면 캘린더 도구가 설정이 없다고 거절한다 (README 의 구글 캘린더 참고)
+  calendar:
+    # 쓸 캘린더 id. 기본 캘린더면 구글 계정 이메일
+    calendar-id: ${TOY_GOOGLE_CALENDAR_ID:}
+    # 서비스 계정 키 JSON 을 base64 한 줄로 (base64 < key.json | tr -d '\n')
+    service-account-key: ${TOY_GOOGLE_SERVICE_ACCOUNT_KEY:}
