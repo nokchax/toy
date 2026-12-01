@@ -99,6 +99,17 @@ class LedgerTools(
     }
 
     @McpTool(
+        name = "ledger_edit_payment",
+        description = "결제 하나의 가게(사용처) · 결제수단을 고친다. 넘긴 것만 바꾼다. 가게는 그 이름의 가게로 옮기고 (없으면 새로), 분류가 없는 결제면 그 가게가 기억한 분류가 들어간다. " +
+            "무엇을 샀는지(품목 · 용도)는 여기가 아니라 ledger_update_items 로 고친다. 사람이 바꿔 달라고 했을 때만 부른다. 바꾼 뒤 결제 · 품목을 돌려준다",
+    )
+    fun editPayment(
+        @McpToolParam(description = "결제 id (ledger_transactions 의 id)") transactionId: Long,
+        @McpToolParam(description = "새 가게 이름 (예: \"풍덕천주유소\"). 안 바꾸면 비운다", required = false) merchant: String?,
+        @McpToolParam(description = "새 결제수단 (예: \"현금\", \"신한카드(1234)\", 32자까지). 안 바꾸면 비우고, \"\" 를 주면 지운다", required = false) paymentMethod: String?,
+    ): PaymentItems = itemService.editPayment(chatId, transactionId, merchant, paymentMethod)
+
+    @McpTool(
         name = "ledger_update_items",
         description = "결제 하나의 품목을 통째로 바꾼다 (이름 · 수량 · 금액 · 분류 · 메모). 이름 · 개당 금액 · 분류 · 메모가 같은 품목은 한 줄로 합쳐진다. " +
             "대표 분류는 금액이 가장 큰 품목의 분류. 사람이 고쳐 달라고 했을 때만 부른다. 바꾼 뒤 결제 · 품목을 돌려준다",

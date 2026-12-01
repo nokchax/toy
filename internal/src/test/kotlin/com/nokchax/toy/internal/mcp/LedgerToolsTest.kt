@@ -204,6 +204,27 @@ class LedgerToolsTest(
         cleanUp()
     }
 
+    @Test
+    fun `가게 · 결제수단을 고치면 그 이름의 가게로 옮기고, 그 가게가 기억한 분류가 들어간다`() {
+        val saved = payment()
+        val station = merchantRepository.save(LedgerMerchant(100L, "풍덕천주유소", "풍덕천주유소").apply { remember(Category("교통/차량", "주유")) })
+
+        val changed = tools.editPayment(saved.id, " 풍덕천주유소 ", "현금")
+
+        assertThat(changed.payment.merchant).isEqualTo("풍덕천주유소")
+        assertThat(changed.payment.paymentMethod).isEqualTo("현금")
+        assertThat(changed.category).isEqualTo(Category("교통/차량", "주유"))
+        assertThat(transactionRepository.findById(saved.id).orElseThrow().merchantId).isEqualTo(station.id)
+
+        // 결제수단만, "" 는 지우기. 새 가게는 만든다
+        assertThat(tools.editPayment(saved.id, null, "").payment.paymentMethod).isNull()
+        assertThat(tools.editPayment(saved.id, "손세차장", null).payment.merchant).isEqualTo("손세차장")
+        assertThat(merchantRepository.findAll().map { it.rawName }).contains("손세차장")
+        assertThatThrownBy { tools.editPayment(saved.id, null, null) }.isInstanceOf(BotException::class.java).hasMessageContaining("바꿀 가게나 결제수단")
+        assertThatThrownBy { tools.editPayment(saved.id, null, "가".repeat(33)) }.isInstanceOf(BotException::class.java).hasMessageContaining("32자")
+        cleanUp()
+    }
+
     private fun payment(): LedgerTransaction {
         cleanUp()
         val merchant = merchantRepository.save(LedgerMerchant(100L, "맥스 스토어", "맥스 스토어"))

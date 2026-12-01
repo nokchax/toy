@@ -36,8 +36,7 @@ class LedgerTransaction(
     @Column(nullable = false, length = 3)
     val currency: String,
 
-    @Column(length = PAYMENT_METHOD_LENGTH)
-    val paymentMethod: String?,
+    paymentMethod: String?,
 
     @Column(nullable = false)
     val installmentMonths: Int,
@@ -49,6 +48,15 @@ class LedgerTransaction(
 
     fun changeMerchant(merchantId: Long) {
         this.merchantId = merchantId
+    }
+
+    /** 결제수단 ("신한카드(1234)"). 알림에서 온 값이지만 사람이 고칠 수 있다. null 이면 모름 */
+    @Column(length = PAYMENT_METHOD_LENGTH)
+    var paymentMethod: String? = paymentMethod
+        protected set
+
+    fun changePaymentMethod(paymentMethod: String?) {
+        this.paymentMethod = paymentMethod
     }
 
     var canceledAt: ZonedDateTime? = null

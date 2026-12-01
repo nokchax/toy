@@ -131,6 +131,34 @@ class LedgerItemService(
         return view(transaction)
     }
 
+    /**
+     * 결제의 가게 · 결제수단을 고친다 (알림에서 잘못 읽었거나 사람이 바꾸고 싶을 때). 넘긴 것만 바꾼다.
+     * 가게는 그 이름의 가게로 옮긴다 (없으면 만든다). 분류가 없는 결제면 그 가게가 기억한 분류를 넣는다.
+     * 결제수단을 "" 로 넘기면 지운다 (모름).
+     */
+    @Transactional
+    fun editPayment(chatId: Long, transactionId: Long, merchant: String?, paymentMethod: String?): PaymentItems {
+        if (merchant == null && paymentMethod == null) botError("바꿀 가게나 결제수단을 줘라옹")
+        val transaction = transaction(chatId, transactionId)
+        val changes = mutableListOf<String>()
+        merchant?.let { name ->
+            val trimmed = name.trim().ifEmpty { botError("가게 이름이 비었다옹") }
+            val target = merchantRepository.findByChatIdAndRawName(chatId, trimmed.ellipsis(LedgerMerchant.RAW_NAME_LENGTH))
+                ?: merchantRepository.save(LedgerMerchant(chatId, trimmed.ellipsis(LedgerMerchant.RAW_NAME_LENGTH), trimmed.ellipsis(LedgerMerchant.DISPLAY_NAME_LENGTH)))
+            transaction.changeMerchant(target.id)
+            if (transaction.category == null) target.category?.let { transaction.categorize(it) }
+            changes += "가게를 ${target.displayName} 로"
+        }
+        paymentMethod?.let { method ->
+            val trimmed = method.trim().ifEmpty { null }
+            if (trimmed != null && trimmed.length > LedgerTransaction.PAYMENT_METHOD_LENGTH) botError("결제수단은 ${LedgerTransaction.PAYMENT_METHOD_LENGTH}자까지다옹")
+            transaction.changePaymentMethod(trimmed)
+            changes += "결제수단을 ${trimmed ?: "(없음)"} 로"
+        }
+        changed(transaction) { "${changes.joinToString(", ")} 바꿈" }
+        return view(transaction)
+    }
+
     /** 잘못 들어온 결제를 취소로 표시한다 (지우지 않는다. 합계에서 빠지고, 답하지 않은 질문은 닫는다) */
     @Transactional
     fun cancel(chatId: Long, transactionId: Long, now: ZonedDateTime): PaymentItems {

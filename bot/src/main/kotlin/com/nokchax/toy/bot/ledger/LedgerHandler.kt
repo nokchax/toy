@@ -131,6 +131,21 @@ class LedgerHandler(
         return TextResponse("${LedgerFormats.paymentItems(payment)}\n🏷 분류를 바꿨다옹", LedgerFormats.itemButtons(transactionId))
     }
 
+    @SubCommand("edit", aliases = ["e"], usage = EDIT_USAGE, description = "결제의 가게 · 결제수단 고치기 (결제수단 - 는 지우기)")
+    fun edit(request: BotRequest): TextResponse {
+        val transactionId = request.longArg(0, EDIT_USAGE)
+        val value = request.rest(2, EDIT_USAGE)
+        val (payment, done) = when (request.arg(1, EDIT_USAGE).lowercase()) {
+            "가게", "사용처", "shop", "merchant" -> itemService.editPayment(request.chatId, transactionId, value, null).let { it to "가게를 고쳤다옹: ${it.payment.merchant}" }
+
+            "수단", "결제수단", "pay", "method" -> itemService.editPayment(request.chatId, transactionId, null, value.takeIf { it != "-" } ?: "")
+                .let { it to (it.payment.paymentMethod?.let { method -> "결제수단을 고쳤다옹: $method" } ?: "결제수단을 지웠다옹") }
+
+            else -> botError(EDIT_USAGE)
+        }
+        return TextResponse("${LedgerFormats.paymentItems(payment)}\n✏️ $done", LedgerFormats.itemButtons(transactionId))
+    }
+
     @SubCommand("items", usage = "/ledger items <결제 id>", description = "결제 품목 보기")
     fun items(request: BotRequest): TextResponse {
         val payment = itemService.paymentItems(request.chatId, request.longArg(0, "/ledger items <결제 id>"))
@@ -249,6 +264,7 @@ class LedgerHandler(
     companion object {
         private const val LIST_LIMIT = 20
         private const val RAW_LIMIT = 10
+        private const val EDIT_USAGE = "/ledger edit <결제 id> 가게|수단 <값> (예: /lg edit 11 가게 풍덕천주유소, /lg edit 11 수단 현금)"
 
         /** null → 이번 달, last · 지난달 → 지난달, 2026-11, 11 (이번 달보다 뒤면 작년) */
         fun parseMonth(arg: String?, current: YearMonth): YearMonth? = when (arg?.lowercase()) {
