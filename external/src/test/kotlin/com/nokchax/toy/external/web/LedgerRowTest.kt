@@ -32,6 +32,7 @@ class LedgerRowTest {
         source = LedgerTransactionSource.NOTIFICATION,
         category = category,
         items = items,
+        tags = emptyList(),
     )
 
     @Test

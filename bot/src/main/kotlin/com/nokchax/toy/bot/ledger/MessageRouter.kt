@@ -97,6 +97,7 @@ class ClaudeMessageRouter(
             append("결제 #${view.id} · ${view.paidAt.format(TIME)} · ${view.merchant ?: "(가맹점 모름)"} ${money(view)}")
             view.category?.let { append(" · 분류 ${it.label}") }
             if (view.items.isNotEmpty()) append(" · 품목 ${view.items.take(3).joinToString(", ") { it.name }}${if (view.items.size > 3) " 외 ${view.items.size - 3}개" else ""}")
+            if (view.tags.isNotEmpty()) append(" · 태그 ${view.tags.joinToString(" ") { "#$it" }}")
             view.questionStatus?.let { append(" · 질문 $it") }
             if (view.canceledAt != null) append(" · 카드 취소됨")
         }

@@ -1,5 +1,6 @@
 package com.nokchax.toy.bot.ledger
 
+import com.nokchax.toy.bot.calendar.CalendarArgs
 import com.nokchax.toy.bot.command.BotCommand
 import com.nokchax.toy.bot.command.BotRequest
 import com.nokchax.toy.bot.command.CommandHandler
@@ -15,9 +16,11 @@ import com.nokchax.toy.common.ledger.LedgerItemService
 import com.nokchax.toy.common.ledger.LedgerQueryService
 import com.nokchax.toy.common.ledger.LedgerQuestionService
 import com.nokchax.toy.common.ledger.LedgerSummaryService
+import com.nokchax.toy.common.ledger.LedgerTagService
 import com.nokchax.toy.common.ledger.QuestionView
 import org.springframework.stereotype.Component
 import java.time.Clock
+import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
@@ -36,6 +39,7 @@ class LedgerHandler(
     private val summaryService: LedgerSummaryService,
     private val ingestService: LedgerIngestService,
     private val answerHandler: LedgerAnswerHandler,
+    private val tagService: LedgerTagService,
     private val clock: Clock,
 ) : CommandHandler {
 
@@ -189,6 +193,42 @@ class LedgerHandler(
     fun raw(request: BotRequest): TextResponse {
         val status = request.arg(0)?.let { enumArg<LedgerParseStatus>(it, "/ledger raw [FAILED|IGNORED|PARSED|PENDING|DISMISSED]") }
         return TextResponse(LedgerFormats.rawMessages(queryService.rawMessages(request.chatId, status), status, RAW_LIMIT))
+    }
+
+    /**
+     * 태그. 띄어쓰기 없는 이름만 (예: 공주여행).
+     * /lg tag · /lg tag 공주여행 · /lg tag 공주여행 12/5~12/7 · /lg tag add|rm <결제 id> 공주여행 · /lg tag del 공주여행
+     */
+    @SubCommand("tag", aliases = ["t"], usage = "/ledger tag [이름 [기간]|add|rm|del]", description = "태그 (여행처럼 결제 묶어 보기)")
+    fun tag(request: BotRequest): TextResponse {
+        val chatId = request.chatId
+        val pairUsage = "/ledger tag add <결제 id> <태그>\n/ledger tag rm <결제 id> <태그>"
+        return when (request.arg(0)?.lowercase()) {
+            null, "list", "ls" -> TextResponse(LedgerTagFormats.list(tagService.list(chatId)))
+
+            "add", "a" -> {
+                val tag = tagService.attach(chatId, request.longArg(1, pairUsage), request.arg(2, pairUsage))
+                TextResponse(LedgerTagFormats.changed(tag, if (tag.added > 0) "붙였다옹" else "이미 붙어 있다옹"))
+            }
+
+            "rm", "remove" -> TextResponse(LedgerTagFormats.changed(tagService.detach(chatId, request.longArg(1, pairUsage), request.arg(2, pairUsage)), "뗐다옹"))
+
+            "del", "delete" -> {
+                val name = request.arg(1, "/ledger tag del <태그>")
+                val detached = tagService.delete(chatId, name)
+                TextResponse("🔖 $name 태그를 지웠다옹 (결제 ${detached}건은 그대로, 태그만 뗌)")
+            }
+
+            else -> {
+                val name = request.arg(0, "/ledger tag <태그>")
+                if (request.arg(1) == null) return TextResponse(LedgerTagFormats.report(tagService.report(chatId, name)))
+                // "12/5 ~ 12/7" 처럼 띄어 써도 된다
+                val period = request.rest(1, "/ledger tag <태그> <기간>").replace(" ", "")
+                val (from, to) = CalendarArgs.dates(period, LocalDate.now(clock), future = false) ?: botError("/ledger tag <태그> <기간> (예: 12/5~12/7, 2026-12-05, 오늘)")
+                val tag = tagService.create(chatId, name, from, to)
+                TextResponse(LedgerTagFormats.changed(tag, "기간을 정했다옹. 이미 있던 결제 ${tag.added}건에 붙였고, 새로 들어오는 결제에도 붙인다옹"))
+            }
+        }
     }
 
     private inline fun <reified T : Enum<T>> enumArg(text: String, usage: String): T = enumValues<T>().firstOrNull { it.name.equals(text, ignoreCase = true) } ?: botError(usage)

@@ -39,6 +39,7 @@ class LedgerItemService(
     private val questionService: LedgerQuestionService,
     private val orderRepository: LedgerOrderRepository,
     private val rawMessageRepository: LedgerRawMessageRepository,
+    private val tagService: LedgerTagService,
 ) {
     private val log = KotlinLogging.logger {}
 
@@ -100,8 +101,9 @@ class LedgerItemService(
             ),
         )
         val saved = replaceItems(transaction, items, LedgerItemSource.MANUAL)
+        val tags = tagService.autoTag(transaction)
         withLogFields(LogFields.TRANSACTION_ID to transaction.id) { log.info { "수동 결제 만듦 (품목 ${saved.size}개)" } }
-        return ManualResult(transaction.id, merchant.displayName, amount, saved)
+        return ManualResult(transaction.id, merchant.displayName, amount, saved, tags)
     }
 
     /** 결제와 그 품목 (분류 바꾸기 화면) */
@@ -161,6 +163,7 @@ class LedgerItemService(
         itemRepository.deleteAllByTransactionId(transaction.id)
         questionRepository.findByTransactionId(transaction.id)?.let { questionRepository.delete(it) }
         orderRepository.findByTransactionId(transaction.id)?.let { orderRepository.delete(it) }
+        tagService.detachAll(transaction.id)
         transaction.rawMessageId?.let { rawMessageRepository.findById(it).orElse(null) }?.dismiss("사람이 결제 아님으로 지움 (결제 #${transaction.id})")
         transactionRepository.delete(transaction)
         changed(transaction) { "결제를 지움 (원문 ${transaction.rawMessageId ?: "없음"})" }
@@ -187,6 +190,7 @@ class LedgerItemService(
         items = itemRepository.findAllByTransactionIdInOrderById(listOf(transaction.id)).map { ItemView.of(it) },
         canceledAt = transaction.canceledAt,
         rawMessageId = transaction.rawMessageId,
+        tags = tagService.namesOf(listOf(transaction.id))[transaction.id].orEmpty(),
     )
 
     private fun replaceItems(transaction: LedgerTransaction, items: List<NewItem>, source: LedgerItemSource): List<ItemView> {
@@ -289,6 +293,8 @@ data class PaymentItems(
     val canceledAt: ZonedDateTime?,
     /** 알림에서 만든 결제면 원문 id. 직접 적은 결제는 null (지우면 되돌릴 수 없다) */
     val rawMessageId: Long?,
+    /** 붙은 태그 이름 */
+    val tags: List<String>,
 )
 
 data class ManualResult(
@@ -296,6 +302,8 @@ data class ManualResult(
     val merchant: String,
     val amount: BigDecimal,
     val items: List<ItemView>,
+    /** 기간이 맞아 자동으로 붙은 태그 */
+    val tags: List<String>,
 )
 
 /** 지운 결제. 원문이 있으면(알림에서 만든 결제) 그 원문으로 되돌릴 수 있다 */
