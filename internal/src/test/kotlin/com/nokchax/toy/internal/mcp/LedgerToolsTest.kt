@@ -151,6 +151,19 @@ class LedgerToolsTest(
         cleanUp()
     }
 
+    @Test
+    fun `분류를 더하고 지우면 품목은 옮기고, 다시 물은 질문은 건너뛸 수 있다`() {
+        assertThat(tools.addCategory("취미", "보드게임")).contains("취미", "취미 > 보드게임")
+        assertThat(tools.deleteCategory("취미", "보드게임")).isEqualTo("취미")
+        assertThat(tools.deleteCategory("취미", null)).isEqualTo("기타")
+        assertThatThrownBy { tools.deleteCategory("취미", null) }.isInstanceOf(BotException::class.java)
+
+        val saved = payment()
+        val question = tools.reask(saved.id)
+        assertThat(tools.skipQuestion(question.id).status).isEqualTo(LedgerQuestionStatus.SKIPPED)
+        cleanUp()
+    }
+
     private fun payment(): LedgerTransaction {
         cleanUp()
         val merchant = merchantRepository.save(LedgerMerchant(100L, "맥스 스토어", "맥스 스토어"))

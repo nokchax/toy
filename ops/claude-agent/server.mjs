@@ -38,7 +38,7 @@ const LOG_MAX_BYTES = 20 * 1024 * 1024
 const AUTO_TOOLS = [
   'ledger_raw_messages', 'ledger_transactions', 'ledger_questions', 'ledger_summary', 'ledger_month_report', 'ledger_categories',
   'ledger_answer_question', 'ledger_add_manual', 'ledger_update_items', 'ledger_recategorize', 'ledger_reask',
-  'ledger_restore_transaction', 'ledger_restore_deleted',
+  'ledger_restore_transaction', 'ledger_restore_deleted', 'ledger_skip_question', 'ledger_add_category',
   'list_crawls', 'get_crawl', 'crawl_history', 'crawl_values', 'preview_crawl',
   'calendar_list', 'calendar_add', 'calendar_update', 'calendar_delete',
   'app_logs',

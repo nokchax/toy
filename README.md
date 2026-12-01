@@ -76,6 +76,11 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 /lg list [일수]                                  이번 달 결제 · 합계 · 분류별 소계 · 품목 (일수를 주면 최근 며칠)
 /lg cat                                         분류 목록 (대분류 > 소분류)
 /lg cat add <대분류> [소분류] · del <대분류> [소분류]  분류 추가 · 삭제 (지운 분류의 품목은 옮긴다)
+/lg add <글>                                    카드 알림 없는 지출 직접 기록 (/lg add 점심 김치찌개 9000원)
+/lg cancel · uncancel <결제 id>                  취소로 표시 · 되돌리기 (카드 취소 문자가 안 왔을 때)
+/lg reask <결제 id>                              그 결제를 다시 묻기
+/lg q [ASKED|ANSWERED|SKIPPED…]                  질문과 답 최근 20건
+/lg raw [FAILED|IGNORED…]                        폰에서 받은 알림 원문 최근 10건
 질문 메시지에 답장 · 그냥 글 보내기                  그 결제에 답 기록 (답장 안 하면 가장 최근 질문)
 영수증 · 주문 화면 사진 보내기                      사진에서 품목을 읽어 그 결제에 기록 (질문이 없으면 수동 결제로)
 
@@ -87,7 +92,7 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 ```
 
 - 일정 id 는 목록에 보이는 앞 6글자(`[6p6l5s]`)를 쓴다 (지난 30일 ~ 앞으로 61일 일정에서 찾는다).
-- MCP 도구와 명령어는 짝으로 둔다: 캘린더 `calendar_*` ↔ `/cal`. 운영 전용 도구(`order_browser_*`, `reprocess_ledger`)는 명령어가 없다.
+- MCP 도구와 명령어는 짝으로 둔다 (크롤 `/cr` ↔ `*_crawl*`, 가계부 `/lg` ↔ `ledger_*`, 캘린더 `/cal` ↔ `calendar_*`). 짝이 없는 것: 운영 전용 도구(`order_browser_*`, `reprocess_ledger`, `app_logs`)와 버튼 전용 명령(`/lg agentok` 등).
 
 - 필터는 번호 순서대로 **모두** 통과해야 남는다 (AND). OR 은 `regex "a|b"`.
 - 알림 모드: `new` 처음 보는 항목 · `changed` 결과가 바뀌면 · `always` 실행할 때마다.
@@ -123,7 +128,7 @@ GET    /api/ledger/month?month=2026-11         한 달 결산 (없으면 이번 
 POST   /api/ledger/reprocess                   PARSED 가 아닌 원문을 지금 파서로 다시 처리
 ```
 
-MCP 도구 (Streamable HTTP, `POST /mcp`): `list_crawls` · `get_crawl` · `crawl_history` · `preview_crawl` · `register_crawl` · `run_crawl` · `set_crawl_active` · `change_crawl_cron` · `change_crawl_fetch_method` · `set_crawl_track_value` · `crawl_values` · `add_crawl_filter` · `remove_crawl_filter` · 가계부 `ledger_raw_messages` · `ledger_transactions` · `ledger_questions` · `ledger_summary` · `ledger_month_report` · `reprocess_ledger` · 고치기 `ledger_categories` · `ledger_recategorize` · `ledger_update_items` · `ledger_cancel_transaction` · `ledger_restore_transaction` · `ledger_delete_transaction` · `ledger_restore_deleted` · `ledger_reask` · 로그 `app_logs` (OpenSearch 검색: 앱 · 레벨 · 결제 id · 요청 id · 검색어 · 기간) · 구글 캘린더 `calendar_list` · `calendar_add` · `calendar_update` · `calendar_delete` · 주문내역 준비 `order_browser_login` · `order_browser_close` · `order_browser_open` (페이지가 부른 데이터 요청 주소 포함) · `order_browser_get` (그 주소를 GET 으로 읽기)
+MCP 도구 (Streamable HTTP, `POST /mcp`): `list_crawls` · `get_crawl` · `crawl_history` · `preview_crawl` · `register_crawl` · `run_crawl` · `set_crawl_active` · `change_crawl_cron` · `change_crawl_fetch_method` · `set_crawl_track_value` · `crawl_values` · `add_crawl_filter` · `remove_crawl_filter` · `change_crawl_notify_mode` · `delete_crawl` · 가계부 `ledger_raw_messages` · `ledger_transactions` · `ledger_questions` · `ledger_summary` · `ledger_month_report` · `reprocess_ledger` · 고치기 `ledger_categories` · `ledger_recategorize` · `ledger_update_items` · `ledger_cancel_transaction` · `ledger_restore_transaction` · `ledger_delete_transaction` · `ledger_restore_deleted` · `ledger_reask` · `ledger_skip_question` · `ledger_never_ask` · `ledger_add_category` · `ledger_delete_category` · 로그 `app_logs` (OpenSearch 검색: 앱 · 레벨 · 결제 id · 요청 id · 검색어 · 기간) · 구글 캘린더 `calendar_list` · `calendar_add` · `calendar_update` · `calendar_delete` · 주문내역 준비 `order_browser_login` · `order_browser_close` · `order_browser_open` (페이지가 부른 데이터 요청 주소 포함) · `order_browser_get` (그 주소를 GET 으로 읽기)
 
 ```sh
 # Claude Code 에 등록 (로컬 실행 기준)

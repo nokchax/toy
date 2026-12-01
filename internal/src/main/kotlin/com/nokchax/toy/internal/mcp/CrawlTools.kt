@@ -124,4 +124,13 @@ class CrawlTools(
         @McpToolParam(description = "크롤 id") id: Long,
         @McpToolParam(description = "필터 번호 (get_crawl 의 filters[].seq)") seq: Int,
     ): CrawlView = crawlService.removeFilter(chatId, id, seq)
+
+    @McpTool(name = "change_crawl_notify_mode", description = "알림 모드 변경: NEW_ITEMS(처음 보는 항목) · CHANGED(결과가 바뀌면) · ALWAYS(실행할 때마다)")
+    fun changeCrawlNotifyMode(
+        @McpToolParam(description = "크롤 id") id: Long,
+        @McpToolParam(description = "NEW_ITEMS / CHANGED / ALWAYS") notifyMode: NotifyMode,
+    ): CrawlView = crawlService.changeMode(chatId, id, notifyMode)
+
+    @McpTool(name = "delete_crawl", description = "크롤을 지운다 (실행 기록 · 본 항목 · 값 추이까지). 되돌릴 수 없다. 사람이 지워 달라고 했을 때만 부른다")
+    fun deleteCrawl(@McpToolParam(description = "크롤 id") id: Long): String = "${crawlService.delete(chatId, id)} 을(를) 지웠다옹"
 }
