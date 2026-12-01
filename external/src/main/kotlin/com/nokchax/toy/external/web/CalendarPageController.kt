@@ -1,7 +1,6 @@
 package com.nokchax.toy.external.web
 
 import com.nokchax.toy.common.calendar.CalendarEventView
-import com.nokchax.toy.common.calendar.CalendarService
 import com.nokchax.toy.common.exception.BotException
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Controller
@@ -24,17 +23,15 @@ private val log = KotlinLogging.logger {}
 /** 캘린더 화면 (읽기 전용): 한 달 달력 + 날짜별 일정. 일정 등록 · 수정은 텔레그램 /cal 이나 그냥 말로 한다 */
 @Controller
 class CalendarPageController(
-    private val calendarService: CalendarService,
+    private val calendarEvents: CalendarEvents,
     private val clock: Clock,
 ) {
     @GetMapping("/calendar")
     fun calendar(@RequestParam(required = false) month: String?, model: Model): String {
         val today = LocalDate.now(clock)
         val selected = month?.let { runCatching { YearMonth.parse(it) }.getOrNull() } ?: YearMonth.from(today)
-        val (first, last) = CalendarMonth.gridRange(selected)
-
         val events = try {
-            calendarService.list(first.toString(), last.toString(), null)
+            calendarEvents.of(selected)
         } catch (e: BotException) {
             model.addAttribute("error", e.message)
             emptyList()
@@ -44,6 +41,9 @@ class CalendarPageController(
             emptyList()
         }
         val page = CalendarMonth.of(selected, events, today)
+        // 앞뒤 달로 넘길 때 바로 보이게
+        calendarEvents.prefetch(selected.minusMonths(1))
+        calendarEvents.prefetch(selected.plusMonths(1))
 
         model.addAttribute("title", "${selected.year}년 ${selected.monthValue}월")
         model.addAttribute("prevMonth", selected.minusMonths(1).toString())
