@@ -40,7 +40,7 @@ const AUTO_TOOLS = [
   'ledger_answer_question', 'ledger_add_manual', 'ledger_update_items', 'ledger_recategorize', 'ledger_reask',
   'ledger_restore_transaction', 'ledger_restore_deleted',
   'list_crawls', 'get_crawl', 'crawl_history', 'crawl_values', 'preview_crawl',
-  'calendar_list', 'calendar_add', 'calendar_update',
+  'calendar_list', 'calendar_add', 'calendar_update', 'calendar_delete',
   'app_logs',
 ].map((t) => `mcp__toy__${t}`)
 

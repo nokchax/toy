@@ -100,15 +100,13 @@ class CalendarHandlerTest {
     }
 
     @Test
-    fun `지우기는 한 번 묻고 버튼으로 지운다`() {
+    fun `지우기는 묻지 않고 바로 지운다 (목록 버튼은 전체 id)`() {
         handler.add(request("/cal add 12/2 15:00 치과"))
+        handler.add(request("/cal add 12/3 10:00 회의"))
 
-        val confirm = handler.delete(request("/cal del ev1abc"))
-        assertThat(confirm.text).startsWith("이 일정을 지울까옹?")
-        assertThat(confirm.buttons.flatten().map { it.callback }).containsExactly("/cal delok ev1abcdefghijklmnopqrstu", "/cal 2026-12-02")
-        assertThat(api.events).hasSize(1)
-
-        assertThat(handler.deleteConfirmed(request("/cal delok ev1abcdefghijklmnopqrstu")).text).startsWith("🗑 지웠다옹\n12/2(수) 15:00~16:00 치과")
+        assertThat(handler.delete(request("/cal del ev1abc")).text).startsWith("🗑 지웠다옹\n12/2(수) 15:00~16:00 치과")
+        assertThat(handler.delete(request("/cal del ev2abcdefghijklmnopqrstu")).text).contains("회의")
         assertThat(api.events).isEmpty()
+        assertThatThrownBy { handler.delete(request("/cal del ev2abcdefghijklmnopqrstu")) }.hasMessageContaining("없는 일정")
     }
 }
