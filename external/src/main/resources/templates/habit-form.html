@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head(${form.id == null ? '습관 추가 · Sandbox' : '습관 수정 · Sandbox'})}"></head>
+<body>
+<header th:replace="~{fragments :: topnav('habit')}"></header>
+
+<main class="wrap">
+  <a class="back" th:href="@{/habits}">‹ 습관</a>
+  <h1 class="title" th:text="${form.id == null} ? '습관 추가' : '습관 수정'">습관 추가</h1>
+  <p th:if="${error != null}" class="notice bad" th:text="${error}">이미 있는 습관이다옹</p>
+
+  <form class="habit-form" method="post" th:action="${form.id == null} ? @{/habits} : @{/habits/{id}(id=${form.id})}">
+    <label class="field">
+      <span class="label">이름</span>
+      <input type="text" name="name" th:value="${form.name}" maxlength="32" required placeholder="운동 (띄어쓰기 없이)" pattern="\S+" autocomplete="off">
+    </label>
+
+    <div class="field">
+      <span class="label">언제</span>
+      <div class="segmented">
+        <label><input type="radio" name="mode" value="same" id="mode-same" th:checked="${form.mode == 'same'}">같은 시각</label>
+        <label><input type="radio" name="mode" value="each" id="mode-each" th:checked="${form.mode == 'each'}">요일마다 다른 시각</label>
+      </div>
+
+      <div class="mode-same">
+        <div class="day-picks">
+          <label th:each="d : ${days}"><input type="checkbox" name="days" th:value="${d.key}" th:checked="${#sets.contains(form.days, d.key)}"><span th:text="${d.label}">월</span></label>
+        </div>
+        <div class="hint">요일을 고르지 않으면 매일이에요</div>
+        <input type="time" name="time" th:value="${form.time}">
+      </div>
+
+      <div class="mode-each">
+        <label class="day-time" th:each="d : ${days}">
+          <span th:text="${d.label}">월</span>
+          <input type="time" th:name="'time_' + ${d.key}" th:value="${form.times[d.key]}">
+        </label>
+        <div class="hint">비워 둔 요일은 하지 않는 날이에요</div>
+      </div>
+    </div>
+
+    <label class="field">
+      <span class="label">알림</span>
+      <select name="reminder">
+        <option th:each="r : ${reminders}" th:value="${r.value}" th:text="${r.label}" th:selected="${r.value == form.reminder}">제시간 알림</option>
+      </select>
+    </label>
+
+    <button type="submit" class="primary" th:text="${form.id == null} ? '추가' : '저장'">추가</button>
+  </form>
+
+  <form th:if="${form.id != null}" class="danger-zone" method="post" th:action="@{/habits/{id}/delete(id=${form.id})}"
+        onsubmit="return confirm('이 습관과 기록을 모두 지울까요?')">
+    <button type="submit" class="link-button bad">습관과 기록 지우기</button>
+  </form>
+</main>
+</body>
+</html>

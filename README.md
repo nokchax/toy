@@ -14,7 +14,7 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 | `bot` | 텔레그램 메시지 수신 · 명령 처리 · 발송. **텔레그램으로 보내는 유일한 앱** | 없음 |
 | `crawler` | 주기 크롤 실행. 결과와 알림을 DB 에 저장 | 없음 |
 | `internal` | 크롤 REST API (`/api/crawls`) · MCP 서버 (`/mcp`). API 키 필요, 외부 비공개 | 8090 |
-| `external` | 가계부(`/ledger`, 첫 화면: 한 달 합계 · 월별 막대 · 분류별 · 결제 목록) · 캘린더(`/calendar`: 한 달 달력 · 날짜별 일정) · 크롤(`/crawls` 목록 · 상세) 웹 페이지 (로그인 필요, 휴대폰에서 좌우로 밀어 탭 이동), 결제 알림 수신 `/hook/notifications` (키 필요). 리버스 프록시로 외부 공개 | 8080 |
+| `external` | 가계부(`/ledger`, 첫 화면: 한 달 합계 · 월별 막대 · 분류별 · 결제 목록) · 캘린더(`/calendar`: 한 달 달력 · 날짜별 일정) · 습관(`/habits`: 습관별 26주 잔디 · 달성률 · 연속, 등록 · 수정 · 삭제 폼) · 크롤(`/crawls` 목록 · 상세) 웹 페이지 (로그인 필요, 휴대폰에서 좌우로 밀어 탭 이동), 결제 알림 수신 `/hook/notifications` (키 필요). 리버스 프록시로 외부 공개 | 8080 |
 | `browser` | 계속 떠 있는 원격 브라우저 (`selenium/standalone-chromium`). 앱이 아니라 compose 서비스 | 4444 (127.0.0.1) |
 
 ## 흐름
@@ -49,7 +49,7 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 | `bot` | 앱 | 텔레그램 수신 (`TelegramBot`), 명령어 (`@BotCommand` / `@SubCommand`), 발송 (`TelegramSender`, `NotificationDispatcher`), 가계부 질문 (`LedgerQuestionDispatcher`, `LedgerHandler`, `LedgerAnswerHandler`), 답 해석 (`LedgerInterpretJob`, `ClaudeAnswerInterpreter`) |
 | `crawler` | 앱 | `CrawlScheduler` |
 | `internal` | 앱 | `CrawlApiController` · `LedgerApiController` (REST), `CrawlTools` · `LedgerTools` (MCP 도구), `ApiKeyFilter` |
-| `external` | 앱 | `PageController` · `LedgerPageController` · `CalendarPageController` + Thymeleaf 템플릿, `swipe.js` (좌우로 밀어 탭 이동), `ValueChart` (값 추이 SVG) · `MonthlyChart` (월별 합계 SVG), `SecurityConfig` (네이버 로그인, 허용한 회원 id 만) · `LoginController`, `HookController` · `HookKeyFilter` (결제 알림 수신) |
+| `external` | 앱 | `PageController` · `LedgerPageController` · `CalendarPageController` · `HabitPageController` + Thymeleaf 템플릿, `swipe.js` (좌우로 밀어 탭 이동), `ValueChart` (값 추이 SVG) · `MonthlyChart` (월별 합계 SVG), `SecurityConfig` (네이버 로그인, 허용한 회원 id 만) · `LoginController`, `HookController` · `HookKeyFilter` (결제 알림 수신) |
 
 크롤 엔진 · 서비스는 `crawl-core` 를 bot · crawler · internal 이 함께 쓴다 (봇의 `/cr test` · `/cr run` 은 봇이 직접 가져온다).
 
@@ -190,6 +190,7 @@ TOY_GOOGLE_SERVICE_ACCOUNT_KEY=<base64 < key.json | tr -d '\n' 의 결과>
 - 기록: 해야 하는 날마다 완료 · 쉼을 남긴다. 못한 날은 저장하지 않고 계산한다 (날이 지났는데 기록이 없음). 쉼은 못한 것과 따로 센다 (연속이 끊기지 않는다).
 - 그 주 안에 채우기: 매일 하는 습관이 아니면 놓친 날을 그 주(월요일 시작) 남은 날에 해서 채울 수 있다. 완료는 오늘 할 몫이 먼저, 없거나 이미 했으면 이번 주에 놓친 가장 이른 날을 채운다.
 - 저녁 정리: 매일 `toy.habit.recap-time` (기본 19:00) 에 그 시각까지 안 한 오늘 습관과 이번 주에 채울 수 있는 습관을 완료 버튼과 함께 보낸다 (없으면 보내지 않는다).
+- 웹 `/habits`: 습관마다 최근 26주 잔디 (칸을 누르면 그날 상태 · 코멘트), 오늘 상태 · 달성률 · 연속, 등록 · 수정 · 삭제 폼 (요일 고르기 또는 요일마다 다른 시각, 알림 기본 제시간).
 
 ## 가계부: 결제 알림 수신
 
