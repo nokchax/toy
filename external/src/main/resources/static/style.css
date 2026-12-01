@@ -221,7 +221,14 @@ a.cal-day[href]:hover { background: var(--soft); }
 .cal-day .dots { display: none; justify-content: center; gap: 3px; }
 .cal-day .dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
 .day.today { color: var(--accent); font-weight: 600; }
-.day[id] { scroll-margin-top: 16px; }
+/* 달력에서 누른 날: 그 날 일정 묶음을 강조 (주소의 #d-날짜 = :target), 달력 칸도 표시 */
+.agenda-day { margin: 0 -12px; padding: 2px 12px 6px; border-radius: 14px; scroll-margin-top: 16px; transition: background-color .3s ease; }
+.agenda-day:target { background: var(--accent-bg); animation: picked-day 1.2s ease-out; }
+.agenda-day:target .day { color: var(--accent); font-weight: 700; }
+.agenda-day:target .avatar { background: var(--bg); }
+@keyframes picked-day { 0%, 30% { box-shadow: 0 0 0 2px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) { .agenda-day:target { animation: none; } }
+.cal-day.picked { background: var(--accent-bg); border-radius: 10px; }
 .avatar.all-day { background: var(--accent); color: var(--bg); }
 .item .memo { font-size: 13px; color: var(--faint); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

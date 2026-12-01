@@ -33,8 +33,8 @@
 
   <h2>일정</h2>
   <p th:if="${#lists.isEmpty(page.agenda) and error == null}" class="empty">이 달 일정이 없어요.</p>
-  <th:block th:each="d : ${page.agenda}">
-    <div class="day" th:id="${d.anchor}" th:classappend="${d.today} ? 'today'" th:text="${d.label} + (${d.today} ? ' · 오늘' : '')">12월 2일 수요일</div>
+  <section class="agenda-day" th:each="d : ${page.agenda}" th:id="${d.anchor}">
+    <div class="day" th:classappend="${d.today} ? 'today'" th:text="${d.label} + (${d.today} ? ' · 오늘' : '')">12월 2일 수요일</div>
     <div class="item" th:each="r : ${d.rows}">
       <span class="avatar" th:classappend="${r.allDay} ? 'all-day'" aria-hidden="true" th:text="${r.initial}">치</span>
       <div class="body">
@@ -43,9 +43,17 @@
         <div class="memo" th:if="${r.memo != null}" th:text="${r.memo}">메모</div>
       </div>
     </div>
-  </th:block>
+  </section>
 
   <p class="foot">일정 추가 · 변경은 텔레그램 봇 <code>/cal</code> 이나 "내일 3시 치과" 처럼 말로 한다</p>
 </main>
+<script>
+  // 달력에서 누른 날: 그 날 일정 묶음은 CSS :target 으로 강조하고, 달력 칸도 표시한다
+  (() => {
+    const mark = () => document.querySelectorAll('.cal-day').forEach((c) => c.classList.toggle('picked', !!location.hash && c.getAttribute('href') === location.hash));
+    window.addEventListener('hashchange', mark);
+    mark();
+  })();
+</script>
 </body>
 </html>
