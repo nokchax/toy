@@ -60,14 +60,28 @@ class CalendarEvents(
 
     private fun age(loaded: Loaded): Duration = Duration.between(loaded.at, clock.instant())
 
-    private fun load(month: YearMonth): CompletableFuture<List<CalendarEventView>> = loading.computeIfAbsent(month) {
+    /**
+     * 받는 중이면 그것, 아니면 새로 받기 시작한다.
+     * 맵을 고치는 람다(computeIfAbsent) 안에서 받기를 시작하지 않는다: 금방 끝나면 같은 맵을 지우다 Recursive update 가 난다.
+     */
+    private fun load(month: YearMonth): CompletableFuture<List<CalendarEventView>> {
+        loading[month]?.let { return it }
+        val started = CompletableFuture<List<CalendarEventView>>()
+        loading.putIfAbsent(month, started)?.let { return it }
         val (first, last) = CalendarMonth.gridRange(month)
-        CompletableFuture.supplyAsync({ calendarService.list(first.toString(), last.toString(), null) }, executor)
-            .whenComplete { events, error ->
-                if (events != null) loaded[month] = Loaded(clock.instant(), events)
-                error?.let { log.debug { "calendar load failed: ${it.message}" } }
-                loading.remove(month)
+        executor.execute {
+            try {
+                val events = calendarService.list(first.toString(), last.toString(), null)
+                loaded[month] = Loaded(clock.instant(), events)
+                loading.remove(month, started)
+                started.complete(events)
+            } catch (e: Throwable) {
+                log.debug { "calendar load failed: ${e.message}" }
+                loading.remove(month, started)
+                started.completeExceptionally(e)
             }
+        }
+        return started
     }
 
     @PreDestroy
