@@ -1,9 +1,11 @@
 package com.nokchax.toy.common.calendar
 
 import com.nokchax.toy.common.exception.botError
+import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.web.client.HttpClientErrorException
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
@@ -11,11 +13,15 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.time.temporal.ChronoUnit
+import java.util.concurrent.ConcurrentHashMap
+
+private val log = KotlinLogging.logger {}
 
 /**
  * 구글 캘린더 일정 조회 · 등록 · 수정 · 삭제 (설정한 캘린더 하나). 시각은 모두 한국 시간이다.
  * 시각 글: "2026-12-02T15:00" (또는 "2026-12-02 15:00") 은 그 시각, "2026-12-02" 는 하루 종일.
  * 하루 종일 일정의 끝 날짜는 그 날을 포함한다 (구글은 다음 날로 받으므로 여기서 바꾼다).
+ * 목록에는 구글 공개 공휴일 캘린더의 공휴일 · 기념일도 섞는다 (holiday 가 있는 것, 읽기만). 공휴일은 한 해씩 하루 동안 기억한다.
  * 빈은 CalendarConfig 가 만든다 (RestClient 가 있는 앱에서만).
  */
 class CalendarService(
@@ -24,18 +30,64 @@ class CalendarService(
     private val clock: Clock,
 ) {
     private val calendarId get() = properties.calendarId.ifBlank { botError("구글 캘린더 설정이 없다옹") }
+    private val holidayYears = ConcurrentHashMap<Int, Holidays>()
 
-    fun list(from: String?, to: String?, query: String?): List<CalendarEventView> {
+    /** 공휴일 · 기념일을 섞으려면 holidays = true (검색어가 있으면 제목으로 거른다) */
+    fun list(from: String?, to: String?, query: String?, holidays: Boolean = true): List<CalendarEventView> {
         check()
         val start = from?.let { date(it) } ?: LocalDate.now(clock.withZone(ZONE))
         val end = to?.let { date(it) } ?: start.plusDays(DEFAULT_DAYS - 1)
         if (end.isBefore(start)) botError("끝 날짜($end)가 시작 날짜($start)보다 앞이다옹")
         if (ChronoUnit.DAYS.between(start, end) >= MAX_DAYS) botError("한 번에 ${MAX_DAYS}일까지만 볼 수 있다옹")
 
-        return call(null) {
-            api.list(calendarId, utc(start.atStartOfDay()), utc(end.plusDays(1).atStartOfDay()), query?.ifBlank { null }, true, "startTime", MAX_RESULTS, ZONE.id)
+        val q = query?.trim()?.ifBlank { null }
+        val events = call(null) {
+            api.list(calendarId, utc(start.atStartOfDay()), utc(end.plusDays(1).atStartOfDay()), q, true, "startTime", MAX_RESULTS, ZONE.id)
         }.items.filter { it.status != "cancelled" }.map { view(it) }
+        if (!holidays) return events
+        val found = holidays(start, end).filter { q == null || it.title.contains(q, ignoreCase = true) }
+        // 같은 날이면 공휴일을 앞에 (일정 시작 글은 날짜가 앞이라 글자 순이 시각 순이다)
+        return (found + events).sortedWith(compareBy({ it.start.take(10) }, { it.holiday == null }, { it.start }))
     }
+
+    /** start ~ end 에 걸친 공휴일 · 기념일. 불러오지 못하면 빈 목록 (일정 조회는 막지 않는다) */
+    fun holidays(start: LocalDate, end: LocalDate): List<CalendarEventView> = (start.year..end.year)
+        .flatMap { holidaysOf(it) }
+        .filter { !LocalDate.parse(it.start).isAfter(end) && !LocalDate.parse(it.end).isBefore(start) }
+
+    private fun holidaysOf(year: Int): List<CalendarEventView> {
+        if (properties.holidayCalendarId.isBlank()) return emptyList()
+        val cached = holidayYears[year]
+        val now = clock.instant()
+        if (cached != null && now.isBefore(cached.until)) return cached.events
+        return try {
+            loadHolidays(year).also { holidayYears[year] = Holidays(now.plus(HOLIDAY_TTL), it) }
+        } catch (e: RuntimeException) {
+            log.warn(e) { "holidays $year: failed to load" }
+            // 실패해도 잠시 뒤에 다시 부른다 (매 조회마다 부르지 않게)
+            (cached?.events ?: emptyList()).also { holidayYears[year] = Holidays(now.plus(HOLIDAY_RETRY), it) }
+        }
+    }
+
+    /** 공휴일 캘린더의 하루 종일 일정들. 법정 공휴일 캘린더에도 있거나 설명이 "공휴일" 이면 PUBLIC, 나머지는 OBSERVANCE */
+    private fun loadHolidays(year: Int): List<CalendarEventView> {
+        val from = utc(LocalDate.of(year, 1, 1).atStartOfDay())
+        val to = utc(LocalDate.of(year + 1, 1, 1).atStartOfDay())
+        fun load(id: String) = api.list(id, from, to, null, true, "startTime", MAX_RESULTS, ZONE.id).items.filter { it.status != "cancelled" && it.start?.date != null }
+        val official = properties.officialHolidayCalendarId.takeIf { it.isNotBlank() }?.let { id ->
+            runCatching { load(id) }.onFailure { log.warn(it) { "official holidays $year: failed to load" } }.getOrNull()
+        }.orEmpty().map { view(it).copy(holiday = HolidayKind.PUBLIC) }
+        val officialKeys = official.map { it.start to it.title }.toSet()
+        val all = load(properties.holidayCalendarId).map { e ->
+            val v = view(e)
+            val public = (v.start to v.title) in officialKeys || e.description?.trim()?.let { it.startsWith("공휴일") || it.startsWith("Public holiday") } == true
+            v.copy(holiday = if (public) HolidayKind.PUBLIC else HolidayKind.OBSERVANCE, memo = null)
+        }
+        val allKeys = all.map { it.start to it.title }.toSet()
+        return (all + official.filter { (it.start to it.title) !in allKeys }.map { it.copy(memo = null) }).sortedBy { it.start }
+    }
+
+    private class Holidays(val until: Instant, val events: List<CalendarEventView>)
 
     fun add(title: String, start: String, end: String?, location: String?, memo: String?): CalendarEventView {
         check()
@@ -89,7 +141,7 @@ class CalendarService(
         val text = ref.trim()
         if (text.length > SHORT_ID) return text
         val today = LocalDate.now(clock.withZone(ZONE))
-        val found = list(today.minusDays(30).toString(), today.plusDays(61).toString(), null).filter { it.id.startsWith(text) }.distinctBy { it.id }
+        val found = list(today.minusDays(30).toString(), today.plusDays(61).toString(), null, holidays = false).filter { it.id.startsWith(text) }.distinctBy { it.id }
         return when (found.size) {
             1 -> found.single().id
             0 -> botError("[$text] 로 시작하는 일정이 없다옹 (지난 30일 ~ 앞으로 61일)")
@@ -191,6 +243,8 @@ class CalendarService(
         private const val DEFAULT_DAYS = 7L
         private const val MAX_DAYS = 92L
         private const val MAX_RESULTS = 250
+        private val HOLIDAY_TTL: Duration = Duration.ofDays(1)
+        private val HOLIDAY_RETRY: Duration = Duration.ofMinutes(10)
 
         /** 명령어 목록에 보여 주는 id 앞글자 수 */
         const val SHORT_ID = 6
@@ -227,4 +281,9 @@ data class CalendarEventView(
     val allDay: Boolean,
     val location: String?,
     val memo: String?,
+    /** 공휴일 캘린더에서 온 것 (고치거나 지울 수 없다). 내 일정이면 null */
+    val holiday: HolidayKind? = null,
 )
+
+/** PUBLIC = 쉬는 공휴일(대체공휴일 포함), OBSERVANCE = 쉬지 않는 기념일 */
+enum class HolidayKind { PUBLIC, OBSERVANCE }

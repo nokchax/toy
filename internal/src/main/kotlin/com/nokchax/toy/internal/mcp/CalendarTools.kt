@@ -6,7 +6,7 @@ import org.springframework.ai.mcp.annotation.McpTool
 import org.springframework.ai.mcp.annotation.McpToolParam
 import org.springframework.stereotype.Component
 
-/** 구글 캘린더 MCP 도구: 설정한 캘린더(기본 캘린더) 하나의 일정 조회 · 등록 · 수정 · 삭제. 알림은 캘린더 기본 알림을 쓴다 */
+/** 구글 캘린더 MCP 도구: 설정한 캘린더(기본 캘린더) 하나의 일정 조회 · 등록 · 수정 · 삭제 (조회에는 공휴일 · 기념일도). 알림은 캘린더 기본 알림을 쓴다 */
 @Component
 class CalendarTools(
     private val calendarService: CalendarService,
@@ -14,7 +14,8 @@ class CalendarTools(
     @McpTool(
         name = "calendar_list",
         description = "구글 캘린더 일정 목록 (한국 시간, 시작 순, 반복 일정은 회차마다). 시각은 \"yyyy-MM-dd HH:mm\", 하루 종일이면 \"yyyy-MM-dd\"(끝은 포함하는 마지막 날). " +
-            "고치거나 지울 일정의 id 도 여기서 찾는다",
+            "고치거나 지울 일정의 id 도 여기서 찾는다. 대한민국 공휴일 · 기념일도 섞여 나온다: holiday 가 PUBLIC(쉬는 공휴일 · 대체공휴일) · OBSERVANCE(쉬지 않는 기념일)인 것은 " +
+            "구글 공휴일 캘린더라 고치거나 지울 수 없다",
     )
     fun list(
         @McpToolParam(description = "시작 날짜 yyyy-MM-dd. 없으면 오늘", required = false) from: String?,

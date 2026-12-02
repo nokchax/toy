@@ -4,6 +4,7 @@ import com.nokchax.toy.bot.command.Button
 import com.nokchax.toy.bot.command.buttons
 import com.nokchax.toy.common.calendar.CalendarEventView
 import com.nokchax.toy.common.calendar.CalendarService
+import com.nokchax.toy.common.calendar.HolidayKind
 import com.nokchax.toy.common.function.ellipsis
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -22,13 +23,21 @@ object CalendarFormats {
         val header = "📅 ${from.format(DAY)}${if (to != from) " ~ ${to.format(DAY)}" else ""}${query?.let { " \"$it\"" } ?: ""}"
         if (events.isEmpty()) return "$header\n일정이 없다옹"
         val days = events.groupBy { startDate(it) }.entries.joinToString("\n\n") { (day, dayEvents) ->
-            "${day.format(DAY)}\n" + dayEvents.joinToString("\n") { "- ${timePart(it)} ${it.title} ${shortId(it)}" }
+            "${day.format(DAY)}\n" + dayEvents.joinToString("\n") { "- ${line(it)}" }
         }
         return "$header\n\n$days"
     }
 
-    /** 일정마다 🗑 버튼 (앞에서부터 몇 개만) */
+    /** 일정: "15:00~16:00 치과 [6p6l5s]", 공휴일: "🎌 기독탄신일", 기념일: "🎗 어버이날 (기념일)" */
+    private fun line(event: CalendarEventView): String = when (event.holiday) {
+        HolidayKind.PUBLIC -> "🎌 ${event.title}"
+        HolidayKind.OBSERVANCE -> "🎗 ${event.title} (기념일)"
+        null -> "${timePart(event)} ${event.title} ${shortId(event)}"
+    }
+
+    /** 일정마다 🗑 버튼 (앞에서부터 몇 개만, 공휴일은 빼고) */
     fun listButtons(events: List<CalendarEventView>): List<List<Button>> = events
+        .filter { it.holiday == null }
         .mapNotNull { e -> "/cal del ${e.id}".takeIf { it.toByteArray().size <= 64 }?.let { Button("🗑 ${startDate(e).format(DAY)} ${e.title.ellipsis(BUTTON_TITLE_LENGTH)}", it) } }
         .take(MAX_DELETE_BUTTONS)
         .chunked(2)

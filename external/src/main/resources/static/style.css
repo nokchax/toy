@@ -294,6 +294,9 @@ a.cal-day[href]:hover { background: var(--soft); }
 .cal-day.today .num { background: var(--accent); color: var(--on-accent); font-weight: 700; }
 .cal-day .ev { font-size: 11px; line-height: 16px; padding: 0 4px; border-radius: 4px; background: var(--accent-bg); color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cal-day .ev.more { background: none; color: var(--faint); }
+.cal-day .hol { font-size: 10px; line-height: 14px; text-align: center; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hol.public { color: var(--bad); }
+.day .hol { margin-left: 8px; font-weight: 400; }
 .cal-day .dots { display: none; justify-content: center; gap: 3px; }
 .cal-day .dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
 .day.today { color: var(--accent); font-weight: 600; }
