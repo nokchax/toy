@@ -21,8 +21,10 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Clock
 import java.time.Instant
+import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 
 /** 폰이 결제 알림을 보내는 /hook/notifications: 키 · 원문 저장 · 중복 · 크기 제한 */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -147,6 +149,26 @@ class HookTest(
         val ignored = repository.findAll().single { it.sender == "dev.orca.app" }
         assertThat(ignored.parseStatus).isEqualTo(LedgerParseStatus.IGNORED)
         assertThat(ignored.parseError).contains("같은 결제 알림이 이미 있음")
+    }
+
+    @Test
+    fun `삼성페이 알림과 카드 문자가 같은 결제를 알리면 하나만 남기고, 결제수단은 문자에서 채운다`() {
+        // 문자의 시각은 받은 시각의 시간대로 읽힌다 (DB 에서 읽으면 JVM 시간대. 운영은 한국 시간, CI 는 UTC)
+        val now = ZonedDateTime.now(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("MM/dd HH:mm"))
+        fun sms(amount: String) = "하나카드\n[Web발신]\n하나0*3*체크승인 김*현 ${amount}원$now 순김밥"
+
+        // 페이 앱이 먼저: 문자는 결제수단만 채운다
+        post("₩4,000 결제 완료\n순김밥", sourceApp = "com.samsung.android.spay")
+        post(sms("4,000"), sourceApp = "com.samsung.android.messaging")
+        assertThat(transactions().map { it.amount.toInt() to it.paymentMethod }).containsExactly(4000 to "하나카드(0*3*)")
+        assertThat(repository.findAll().single { it.sender == "com.samsung.android.messaging" }.parseError).contains("다른 앱이 알린 같은 결제", "결제수단을 채움")
+
+        // 문자가 먼저: 페이 앱 알림은 넣지 않는다. 금액이 다르면 다른 결제
+        clean()
+        post(sms("4,000"), sourceApp = "com.samsung.android.messaging")
+        post("₩4,000 결제 완료\n순 김밥", sourceApp = "com.samsung.android.spay")
+        post("₩4,500 결제 완료\n순김밥", sourceApp = "com.samsung.android.spay")
+        assertThat(transactions().map { it.amount.toInt() }).containsExactly(4000, 4500)
     }
 
     @Test

@@ -21,6 +21,7 @@ import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.math.BigDecimal
 import java.time.Clock
+import java.time.Duration
 import java.time.ZonedDateTime
 
 /**
@@ -127,6 +128,14 @@ class LedgerIngestService(
                     raw.markIgnored("같은 결제 알림이 이미 있음 (결제 #${it.id}: 같은 시각 · 금액 · 결제수단)")
                     return raw.parseStatus
                 }
+                sameFromOtherApp(raw, result)?.let {
+                    val method = result.paymentMethod?.ellipsis(LedgerTransaction.PAYMENT_METHOD_LENGTH)
+                    val filled = it.paymentMethod == null && method != null
+                    if (filled) it.changePaymentMethod(method)
+                    raw.markIgnored("다른 앱이 알린 같은 결제 (결제 #${it.id}: 금액 · 가맹점이 같고 ${SAME_PAYMENT_WINDOW.toMinutes()}분 안${if (filled) ", 결제수단을 채움" else ""})")
+                    log.info { "결제 #${it.id} 와 같은 결제라 넣지 않음${if (filled) " (결제수단 $method 채움)" else ""}" }
+                    return raw.parseStatus
+                }
                 val merchant = merchantOf(raw.chatId, result.merchant)
                 if (result.kind == PaymentKind.CANCEL) cancel(raw, merchant, result) else record(raw, merchant, result, result.amount)
                 raw.markParsed()
@@ -182,6 +191,37 @@ class LedgerIngestService(
         )?.takeIf { it.rawMessageId != raw.id }
     }
 
+    /**
+     * 결제수단 없이 오는 페이 앱 알림(삼성페이 "₩4,000 결제 완료 / 순김밥")과 카드 문자가 같은 결제를 알릴 때.
+     * 페이 앱 알림은 시각이 받은 시각(초 단위)이고 결제수단이 없어 duplicateOf 로는 못 찾는다.
+     * 보낸 앱이 다르고, 둘 중 하나는 결제수단이 없고, 금액 · 통화 · 가맹점(띄어쓰기 · 대소문자 무시, 한쪽이 다른 쪽을 포함)이 같고,
+     * 시각이 [SAME_PAYMENT_WINDOW] 안이면 같은 결제로 본다. 먼저 온 것이 남고, 나중 것은 결제수단만 채운다.
+     */
+    private fun sameFromOtherApp(raw: LedgerRawMessage, payment: ParseResult.Payment): LedgerTransaction? {
+        if (payment.kind == PaymentKind.CANCEL) return null
+        val merchant = comparable(payment.merchant)
+        return transactionRepository.findAllByChatIdAndPaidAtGreaterThanEqualAndPaidAtLessThan(
+            raw.chatId,
+            payment.paidAt.minus(SAME_PAYMENT_WINDOW),
+            payment.paidAt.plus(SAME_PAYMENT_WINDOW),
+        ).filter {
+            it.source == LedgerTransactionSource.NOTIFICATION &&
+                it.rawMessageId != raw.id &&
+                it.canceledAt == null &&
+                it.amount.compareTo(payment.amount) == 0 &&
+                it.currency == payment.currency &&
+                (it.paymentMethod == null || payment.paymentMethod == null)
+        }.firstOrNull { transaction ->
+            val other = transaction.rawMessageId?.let { rawMessageRepository.findById(it).orElse(null) } ?: return@firstOrNull false
+            if (other.sender == raw.sender) return@firstOrNull false
+            val otherMerchant = (NotificationParser.parse(other.body, other.receivedAt, other.sender) as? ParseResult.Payment)?.merchant?.let { comparable(it) }
+                ?: return@firstOrNull false
+            merchant.isNotEmpty() && otherMerchant.isNotEmpty() && (merchant.contains(otherMerchant) || otherMerchant.contains(merchant))
+        }
+    }
+
+    private fun comparable(merchant: String) = merchant.replace(Regex("\\s+"), "").lowercase()
+
     /** 결제를 만들고, 물어볼 가맹점이면 질문도 만든다 */
     private fun record(raw: LedgerRawMessage, merchant: LedgerMerchant, payment: ParseResult.Payment, amount: BigDecimal) {
         if (transactionRepository.findByRawMessageId(raw.id) != null) return
@@ -214,6 +254,9 @@ class LedgerIngestService(
     companion object {
         private val REPROCESS_STATUSES = listOf(LedgerParseStatus.PENDING, LedgerParseStatus.FAILED, LedgerParseStatus.IGNORED)
         private const val CANCEL_LOOKBACK_DAYS = 60L
+
+        /** 페이 앱 알림과 카드 문자가 같은 결제일 때 시각 차이 (문자가 몇 분 늦게 오기도 한다) */
+        private val SAME_PAYMENT_WINDOW: Duration = Duration.ofMinutes(10)
     }
 }
 
