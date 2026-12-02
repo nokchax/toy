@@ -99,7 +99,8 @@ class HabitPageController(
     }
 
     companion object {
-        const val WEEKS = 26L
+        /** 1년 치. 화면에는 폭만큼 최근 주가 보이고 (가로 스크롤 없음), 달성률 · 최장 연속은 이 기간으로 센다 */
+        const val WEEKS = 53L
         val DAYS = DayOfWeek.entries.map { DayOption(it.name, HabitScheduleText.dayName(it)) }
     }
 }
