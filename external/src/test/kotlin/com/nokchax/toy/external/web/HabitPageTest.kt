@@ -19,6 +19,7 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.ZonedDateTime
 
 /** 습관 화면: 웹에서 등록 · 수정 · 삭제, 잔디 · 달성률 */
@@ -86,9 +87,11 @@ class HabitPageTest(
 
     @Test
     fun `습관마다 1년 잔디와 오늘 상태 · 달성률을 보여 준다`() {
-        val today = LocalDate.now()
+        // 페이지는 앱 시계(한국 시간)로 오늘을 정한다. JVM 시간대(CI 는 UTC)로 정하면 아침에 하루가 어긋난다
+        val now = ZonedDateTime.now(ZoneId.of("Asia/Seoul"))
+        val today = now.toLocalDate()
         habitService.add(100L, "약", HabitScheduleText.parse("08:00"), 0, today.minusDays(2))
-        habitService.done(100L, "약", today, "물이랑", ZonedDateTime.now())
+        habitService.done(100L, "약", today, "물이랑", now)
 
         val body = get("/habits").body()
 
