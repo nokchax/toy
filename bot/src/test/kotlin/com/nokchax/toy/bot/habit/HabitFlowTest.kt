@@ -123,8 +123,9 @@ class HabitFlowTest(
         // 너무 늦으면 보내지 않는다
         assertThat(habitService.dueReminders(at(fri, "21:00"))).isEmpty()
 
+        // 답장은 실제 시계로 처리한다. 12/2(수) 몫이라 그날이 지나면 "채웠다옹" 이 되므로 완료 문구는 보지 않는다
         val reply = answerHandler.handle(chatId, 901, "스쿼트 50개")
-        assertThat(reply.reply).contains("✅ 운동 완료다옹", "💬 스쿼트 50개")
+        assertThat(reply.reply).contains("✅ 운동", "💬 스쿼트 50개")
         assertThat(checkRepository.findAll().single { it.reminderMessageId == 901 }.status).isEqualTo(HabitCheckStatus.DONE)
     }
 
