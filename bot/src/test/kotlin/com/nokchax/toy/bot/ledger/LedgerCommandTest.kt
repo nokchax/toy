@@ -24,6 +24,7 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import java.math.BigDecimal
+import java.time.ZoneId
 import java.time.ZonedDateTime
 
 /** MCP 도구와 짝인 가계부 명령: 취소 표시 · 되돌리기, 다시 묻기, 질문 · 원문 목록, 태그 */
@@ -100,6 +101,23 @@ class LedgerCommandTest(
 
         assertThat(send("/lg raw").text).contains("📨 알림 원문 최근 1건", "신한카드 · PENDING", "신한카드 승인 12,000원 스타벅스")
         assertThat(send("/lg raw failed").text).contains("(FAILED) 최근 0건")
+    }
+
+    @Test
+    fun `폰이 못 보낸 알림을 받은 시각 · 앱과 함께 넣고, 결제가 아니면 원문만 남는다`() {
+        val added = send("/lg rawadd -at \"12-03 06:00\" -app SOL 출금 50,000원 110123456789 입출금(1234) 12.03 06:00")
+
+        assertThat(added.text).contains("📨 원문을 넣었다옹", "12-03 06:00 SOL · IGNORED", "출금 50,000원")
+        val raw = rawMessageRepository.findAll().single()
+        assertThat(raw.sender).isEqualTo("SOL")
+        // DB 에서 읽으면 JVM 시간대 (CI 는 UTC)
+        val receivedAt = raw.receivedAt.withZoneSameInstant(ZoneId.of("Asia/Seoul"))
+        assertThat(receivedAt.monthValue to receivedAt.hour).isEqualTo(12 to 6)
+        assertThat(transactionRepository.count()).isZero()
+
+        assertThat(send("/lg rawadd -app SOL 출금 50,000원 110123456789 입출금(1234) 12.03 06:00").text).contains("같은 앱의 같은 알림이 이미 있다옹")
+        assertThat(send("/lg rawadd -at 어제 출금 1,000원").text).contains("받은 시각은")
+        assertThat(send("/lg rawadd").text).startsWith("/ledger rawadd")
     }
 
     @Test

@@ -21,8 +21,12 @@ import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.math.BigDecimal
 import java.time.Clock
+import java.time.DateTimeException
 import java.time.Duration
+import java.time.LocalDateTime
 import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
 
 /**
  * 결제 알림 수신: 원문 저장 → 파싱 → 가맹점 · 결제 · 질문 생성 (취소면 원거래에 취소 시각, 질문은 닫음).
@@ -44,28 +48,47 @@ class LedgerIngestService(
     private val log = KotlinLogging.logger {}
     private val transaction = TransactionTemplate(transactionManager)
 
-    fun ingestNotification(chatId: Long, sender: String?, body: String): IngestResult {
+    fun ingestNotification(chatId: Long, sender: String?, body: String): IngestResult = store(chatId, sender, body, ZonedDateTime.now(clock)).first
+
+    /**
+     * 폰이 보내지 못한 알림을 사람이 옮겨 적어 넣는다. 처리는 폰 알림과 같다 (결제 알림이면 결제가 되고, 아니면 IGNORED 로 원문만 남는다).
+     * receivedAt: 받은 시각 "yyyy-MM-dd HH:mm" 또는 "MM-dd HH:mm" (올해. 미래면 작년). 없으면 지금
+     */
+    fun addRawMessage(chatId: Long, sender: String?, body: String, receivedAt: String?): RawMessageView {
+        val now = ZonedDateTime.now(clock)
+        val at = receivedAt?.let { parseReceivedAt(it, now) ?: botError("받은 시각은 yyyy-MM-dd HH:mm 또는 MM-dd HH:mm 이다옹: $it") } ?: now
+        if (NotificationParser.INVISIBLE.replace(body, "").trim().length > LedgerRawMessage.BODY_LENGTH) botError("알림이 ${LedgerRawMessage.BODY_LENGTH}자를 넘는다옹")
+
+        val (result, rawId) = store(chatId, sender, body, at)
+        if (result == IngestResult.EMPTY) botError("알림 내용이 비었다옹")
+        val raw = rawId?.let { rawMessageRepository.findById(it).orElse(null) } ?: botError("같은 앱의 같은 알림이 이미 있다옹")
+        // DB 에서 읽은 시각은 JVM 시간대라 넣은 시간대(한국)로 돌려준다
+        return RawMessageView(raw.id, raw.receivedAt.withZoneSameInstant(now.zone), raw.sender, raw.body, raw.parseStatus, raw.parseError)
+    }
+
+    /** 원문을 저장하고 처리한다. 저장한 원문 id (비었거나 같은 알림이 있으면 null) */
+    private fun store(chatId: Long, sender: String?, body: String, receivedAt: ZonedDateTime): Pair<IngestResult, Long?> {
         val text = NotificationParser.INVISIBLE.replace(body, "").trim()
-        if (text.isEmpty()) return IngestResult.EMPTY
+        if (text.isEmpty()) return IngestResult.EMPTY to null
         require(text.length <= LedgerRawMessage.BODY_LENGTH) { "알림이 ${LedgerRawMessage.BODY_LENGTH}자를 넘음" }
 
         val app = sender?.trim()?.ifEmpty { null }?.ellipsis(LedgerRawMessage.SENDER_LENGTH)
         val hash = "${app ?: ""}\n$text".sha256()
         if (rawMessageRepository.existsByChatIdAndBodyHash(chatId, hash)) {
             log.info { "같은 알림을 이미 받음 (앱=$app)" }
-            return IngestResult.DUPLICATE
+            return IngestResult.DUPLICATE to null
         }
 
         val raw = try {
-            rawMessageRepository.save(LedgerRawMessage(chatId, LedgerRawSource.NOTIFICATION, app, text, hash, ZonedDateTime.now(clock)))
+            rawMessageRepository.save(LedgerRawMessage(chatId, LedgerRawSource.NOTIFICATION, app, text, hash, receivedAt))
         } catch (e: DataIntegrityViolationException) {
             // 같은 알림이 동시에 두 번 들어온 경우 (unique 제약)
             log.info { "같은 알림이 동시에 들어옴 (앱=$app)" }
-            return IngestResult.DUPLICATE
+            return IngestResult.DUPLICATE to null
         }
 
         process(raw.id)
-        return IngestResult.SAVED
+        return IngestResult.SAVED to raw.id
     }
 
     /**
@@ -257,6 +280,25 @@ class LedgerIngestService(
 
         /** 페이 앱 알림과 카드 문자가 같은 결제일 때 시각 차이 (문자가 몇 분 늦게 오기도 한다) */
         private val SAME_PAYMENT_WINDOW: Duration = Duration.ofMinutes(10)
+
+        private val FULL_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+        private val SHORT_TIME = Regex("""(\d{1,2})[-/.](\d{1,2})\s+(\d{1,2}):(\d{2})""")
+
+        /** "yyyy-MM-dd HH:mm" 또는 "MM-dd HH:mm" (올해, 미래면 작년). now 의 시간대로 읽는다. 못 읽으면 null */
+        fun parseReceivedAt(text: String, now: ZonedDateTime): ZonedDateTime? {
+            val trimmed = text.trim()
+            return try {
+                LocalDateTime.parse(trimmed, FULL_TIME).atZone(now.zone)
+            } catch (_: DateTimeParseException) {
+                val (month, day, hour, minute) = SHORT_TIME.matchEntire(trimmed)?.destructured ?: return null
+                try {
+                    val thisYear = ZonedDateTime.of(now.year, month.toInt(), day.toInt(), hour.toInt(), minute.toInt(), 0, 0, now.zone)
+                    if (thisYear.isAfter(now)) thisYear.minusYears(1) else thisYear
+                } catch (_: DateTimeException) {
+                    null
+                }
+            }
+        }
     }
 }
 

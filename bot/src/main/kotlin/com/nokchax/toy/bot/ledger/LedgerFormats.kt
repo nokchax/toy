@@ -274,11 +274,14 @@ object LedgerFormats {
     fun rawMessages(list: List<RawMessageView>, status: LedgerParseStatus?, limit: Int): String = buildString {
         append("📨 알림 원문${status?.let { " ($it)" } ?: ""} 최근 ${minOf(limit, list.size)}건")
         if (list.isEmpty()) append("\n없다옹")
-        list.take(limit).forEach { m ->
-            append("\n\n#${m.id} ${m.receivedAt.format(TIME)} ${m.sender ?: "-"} · ${m.parseStatus}")
-            m.parseError?.let { append(" (").append(it.ellipsis(CHOICE_LENGTH * 2)).append(')') }
-            append("\n").append(m.body.replace('\n', ' ').ellipsis(RAW_BODY_LENGTH))
-        }
+        list.take(limit).forEach { append("\n\n").append(rawMessage(it)) }
+    }
+
+    /** 원문 하나: id · 받은 시각 · 앱 · 상태 (사유), 다음 줄에 본문 */
+    fun rawMessage(m: RawMessageView): String = buildString {
+        append("#${m.id} ${m.receivedAt.format(TIME)} ${m.sender ?: "-"} · ${m.parseStatus}")
+        m.parseError?.let { append(" (").append(it.ellipsis(CHOICE_LENGTH * 2)).append(')') }
+        append("\n").append(m.body.replace('\n', ' ').ellipsis(RAW_BODY_LENGTH))
     }
 
     /** 취소로 표시한 결제: 되돌리기 버튼 */
