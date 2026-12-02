@@ -322,8 +322,9 @@ a.cal-day[href]:hover { background: var(--soft); }
 .habit-stats b { color: var(--fg); }
 .grass-wrap { display: flex; gap: 6px; margin-top: 12px; }
 .grass-days { display: grid; grid-template-rows: repeat(7, 12px); gap: 3px; margin-top: 19px; font-size: 10px; line-height: 12px; color: var(--faint); }
-.grass-scroll { overflow-x: auto; scrollbar-width: none; }
-.grass-scroll::-webkit-scrollbar { display: none; }
+/* 가로 스크롤 없이 최근 주(오른쪽)에 붙이고, 폭을 넘는 오래된 주는 왼쪽에서 잘라 흐리게 (잔디 위에서도 밀어 탭 이동) */
+.grass-scroll { flex: 1; min-width: 0; overflow: hidden; display: flex; flex-direction: column; align-items: flex-end;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 24px); mask-image: linear-gradient(to right, transparent, #000 24px); }
 .grass-months { display: grid; grid-auto-flow: column; grid-auto-columns: 12px; gap: 3px; height: 16px; font-size: 10px; color: var(--faint); white-space: nowrap; }
 .grass { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 12px); grid-auto-columns: 12px; gap: 3px; }
 .grass span, .grass-legend i { display: block; width: 12px; height: 12px; border-radius: 3px; }

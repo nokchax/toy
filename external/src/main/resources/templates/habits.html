@@ -10,7 +10,7 @@
     <a class="today-link" th:href="@{/habits/new}">＋ 습관 추가</a>
   </div>
   <div class="hero" th:text="${doneToday} + ' / ' + ${dueToday}">0 / 0</div>
-  <div class="hero-sub" th:text="${#lists.size(cards)} + '개 습관 · 최근 26주'">0개 습관</div>
+  <div class="hero-sub" th:text="${#lists.size(cards)} + '개 습관 · 통계는 최근 1년'">0개 습관</div>
   <p th:if="${notice != null}" class="notice" th:text="${notice}">저장했어요</p>
 
   <p th:if="${#lists.isEmpty(cards)}" class="empty">습관이 없어요. 위의 <b>＋ 습관 추가</b>나 텔레그램 <code>/hb add 운동 월수금 19:00</code> 으로 등록하세요.</p>

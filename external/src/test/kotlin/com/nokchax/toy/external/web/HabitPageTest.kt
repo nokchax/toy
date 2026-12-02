@@ -85,7 +85,7 @@ class HabitPageTest(
     }
 
     @Test
-    fun `습관마다 26주 잔디와 오늘 상태 · 달성률을 보여 준다`() {
+    fun `습관마다 1년 잔디와 오늘 상태 · 달성률을 보여 준다`() {
         val today = LocalDate.now()
         habitService.add(100L, "약", HabitScheduleText.parse("08:00"), 0, today.minusDays(2))
         habitService.done(100L, "약", today, "물이랑", ZonedDateTime.now())
@@ -93,7 +93,7 @@ class HabitPageTest(
         val body = get("/habits").body()
 
         assertThat(body).contains("1 / 1", "약", "매일 08:00 · 제시간 알림", "오늘 완료", "달성 <b>33%</b>", "연속 <b>1</b>", "물이랑", "/habits.js")
-        assertThat(Regex("""<span class="g-(done|made|skip|miss|today|next|off)"""").findAll(body).count()).isEqualTo(26 * 7)
+        assertThat(Regex("""<span class="g-(done|made|skip|miss|today|next|off)"""").findAll(body).count()).isEqualTo(53 * 7)
         assertThat(Regex("""<span class="g-miss"""").findAll(body).count()).isEqualTo(2)
     }
 }
