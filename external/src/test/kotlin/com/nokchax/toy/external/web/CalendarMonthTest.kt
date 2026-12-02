@@ -1,6 +1,7 @@
 package com.nokchax.toy.external.web
 
 import com.nokchax.toy.common.calendar.CalendarEventView
+import com.nokchax.toy.common.calendar.HolidayKind
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.LocalDate
@@ -42,6 +43,21 @@ class CalendarMonthTest {
         assertThat(page.agenda[2].rows.single()).extracting("time", "sub").containsExactly("00:00까지", "12/3–12/4")
         assertThat(page.agenda[3].rows.single()).extracting("time", "sub").containsExactly("하루 종일", "12/5–12/6 · 공주")
         assertThat(cell(page, "2026-12-06").titles).containsExactly("공주 여행")
+    }
+
+    @Test
+    fun `공휴일은 빨간 날로 이름만 쓰고 일정 수에 넣지 않으며, 기념일은 색을 바꾸지 않는다`() {
+        val christmas = event("기독탄신일", "2026-12-25", "2026-12-25", allDay = true).copy(holiday = HolidayKind.PUBLIC)
+        val parents = event("어버이날", "2026-12-03", "2026-12-03", allDay = true).copy(holiday = HolidayKind.OBSERVANCE)
+        val dentist = event("치과", "2026-12-03 15:00", "2026-12-03 16:00")
+
+        val page = CalendarMonth.of(december, listOf(christmas, parents, dentist), today)
+
+        assertThat(page.count).isEqualTo(1)
+        assertThat(cell(page, "2026-12-25")).extracting("weekday", "holiday", "publicHoliday", "count", "linked").containsExactly("sun", "기독탄신일", true, 0, true)
+        assertThat(cell(page, "2026-12-03")).extracting("weekday", "holiday", "publicHoliday", "titles").containsExactly("", "어버이날", false, listOf("치과"))
+        assertThat(page.agenda.map { it.label to it.holidays }).containsExactly("12월 3일 목요일" to "어버이날(기념일)", "12월 25일 금요일" to "기독탄신일")
+        assertThat(page.agenda.last().rows).isEmpty()
     }
 
     @Test

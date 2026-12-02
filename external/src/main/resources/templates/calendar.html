@@ -21,9 +21,10 @@
     </div>
     <div class="cal-week" role="row" th:each="week : ${page.weeks}">
       <a role="gridcell" th:each="c : ${week}" class="cal-day"
-         th:href="${c.count > 0 and c.inMonth} ? '#' + ${c.anchor} : null"
+         th:href="${c.linked} ? '#' + ${c.anchor} : null"
          th:classappend="${c.weekday} + (${c.inMonth} ? '' : ' out') + (${c.today} ? ' today' : '') + (${c.count > 0} ? ' has' : '')">
         <span class="num" th:text="${c.day}">1</span>
+        <span class="hol" th:if="${c.holiday != null}" th:classappend="${c.publicHoliday} ? 'public'" th:text="${c.holiday}">기독탄신일</span>
         <span class="ev" th:each="t : ${c.titles}" th:text="${t}">치과</span>
         <span class="ev more" th:if="${c.more > 0}" th:text="'+' + ${c.more}">+1</span>
         <span class="dots" th:if="${c.count > 0}" aria-hidden="true"><i th:each="i : ${#numbers.sequence(1, c.count > 3 ? 3 : c.count)}"></i></span>
@@ -34,7 +35,7 @@
   <h2>일정</h2>
   <p th:if="${#lists.isEmpty(page.agenda) and error == null}" class="empty">이 달 일정이 없어요.</p>
   <section class="agenda-day" th:each="d : ${page.agenda}" th:id="${d.anchor}">
-    <div class="day" th:classappend="${d.today} ? 'today'" th:text="${d.label} + (${d.today} ? ' · 오늘' : '')">12월 2일 수요일</div>
+    <div class="day" th:classappend="${d.today} ? 'today'"><span th:text="${d.label} + (${d.today} ? ' · 오늘' : '')">12월 25일 금요일</span><span class="hol" th:if="${d.holidays != null}" th:classappend="${d.publicHoliday} ? 'public'" th:text="${d.holidays}">기독탄신일</span></div>
     <div class="item" th:each="r : ${d.rows}">
       <span class="avatar" th:classappend="${r.allDay} ? 'all-day'" aria-hidden="true" th:text="${r.initial}">치</span>
       <div class="body">

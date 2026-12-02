@@ -18,7 +18,15 @@ class CalendarServiceTest {
         var lastList: List<Any?> = emptyList()
         var lastPatch: Map<String, Any?> = emptyMap()
 
+        /** 공휴일 캘린더 id → 일정 (없는 id 면 404) */
+        val holidays = mutableMapOf<String, List<GoogleEvent>>()
+        val holidayCalls = mutableListOf<String>()
+
         override fun list(calendarId: String, timeMin: String, timeMax: String, q: String?, singleEvents: Boolean, orderBy: String, maxResults: Int, timeZone: String): GoogleEventList {
+            if (calendarId.contains("#holiday")) {
+                holidayCalls += "$calendarId $timeMin"
+                return GoogleEventList(holidays[calendarId] ?: throw HttpClientErrorException(HttpStatus.NOT_FOUND))
+            }
             lastList = listOf(calendarId, timeMin, timeMax, q)
             return GoogleEventList(events.values.toList())
         }
@@ -91,6 +99,46 @@ class CalendarServiceTest {
         assertThat(api.lastList).containsExactly("me@example.com", "2026-11-30T15:00:00Z", "2026-12-07T15:00:00Z", null)
         assertThat(events.map { it.title }).containsExactly("치과")
         assertThatThrownBy { service.list("2026-12-01", "2027-06-01", null) }.hasMessageContaining("92일")
+    }
+
+    @Test
+    fun `목록에 공휴일 · 기념일을 섞고, 법정 공휴일 캘린더에 있는 날만 쉬는 날이다`() {
+        fun day(title: String, date: String, next: String, description: String? = null) = GoogleEvent(id = "h$date", summary = title, description = description, start = GoogleEventTime(date = date), end = GoogleEventTime(date = next))
+        val props = CalendarProperties()
+        api.holidays[props.holidayCalendarId] = listOf(
+            day("어버이날", "2026-12-03", "2026-12-04", "기념일\n기념일을 숨기려면…"),
+            day("기독탄신일", "2026-12-25", "2026-12-26"),
+            day("대체공휴일", "2026-12-04", "2026-12-05", "공휴일"),
+            day("지난해 일", "2025-12-31", "2026-01-01"),
+        )
+        api.holidays[props.officialHolidayCalendarId] = listOf(day("기독탄신일", "2026-12-25", "2026-12-26"), day("빠진 공휴일", "2026-12-07", "2026-12-08"))
+        service.add("치과", "2026-12-03T15:00", null, null, null)
+
+        val events = service.list("2026-12-01", "2026-12-31", null)
+
+        assertThat(events.map { "${it.start} ${it.title} ${it.holiday}" }).containsExactly(
+            "2026-12-03 어버이날 OBSERVANCE",
+            "2026-12-03 15:00 치과 null",
+            "2026-12-04 대체공휴일 PUBLIC",
+            "2026-12-07 빠진 공휴일 PUBLIC",
+            "2026-12-25 기독탄신일 PUBLIC",
+        )
+        assertThat(events.first().memo).isNull()
+        // 공휴일은 검색어로 제목을 거른다 (내 일정 검색은 구글이 한다)
+        assertThat(service.list("2026-12-01", "2026-12-31", "탄신").filter { it.holiday != null }.map { it.title }).containsExactly("기독탄신일")
+        assertThat(service.list("2026-12-01", "2026-12-31", null, holidays = false).map { it.title }).containsExactly("치과")
+        // 공휴일은 한 해에 캘린더마다 한 번만 부른다
+        assertThat(api.holidayCalls).hasSize(2)
+    }
+
+    @Test
+    fun `공휴일을 못 불러와도 일정은 보여 주고, 잠시 뒤에 다시 부른다`() {
+        service.add("치과", "2026-12-03T15:00", null, null, null)
+
+        assertThat(service.list("2026-12-01", "2026-12-31", null).map { it.title }).containsExactly("치과")
+        service.list("2026-12-01", "2026-12-31", null)
+        // 두 캘린더를 한 번씩 불러 보고, 실패를 기억해 두 번째 조회에서는 부르지 않는다
+        assertThat(api.holidayCalls).hasSize(2)
     }
 
     @Test

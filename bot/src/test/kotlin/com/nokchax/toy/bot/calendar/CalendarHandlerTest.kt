@@ -24,7 +24,14 @@ class CalendarHandlerTest {
     private class FakeApi : GoogleCalendarApi {
         val events = linkedMapOf<String, GoogleEvent>()
 
-        override fun list(calendarId: String, timeMin: String, timeMax: String, q: String?, singleEvents: Boolean, orderBy: String, maxResults: Int, timeZone: String) = GoogleEventList(events.values.filter { q == null || it.summary!!.contains(q) })
+        /** 공휴일 캘린더(공휴일 + 기념일)의 일정. 법정 공휴일 캘린더는 비어 있다 */
+        val holidays = mutableListOf<GoogleEvent>()
+
+        override fun list(calendarId: String, timeMin: String, timeMax: String, q: String?, singleEvents: Boolean, orderBy: String, maxResults: Int, timeZone: String) = when {
+            calendarId.contains(".official#holiday") -> GoogleEventList()
+            calendarId.contains("#holiday") -> GoogleEventList(holidays)
+            else -> GoogleEventList(events.values.filter { q == null || it.summary!!.contains(q) })
+        }
 
         override fun get(calendarId: String, eventId: String) = events[eventId] ?: throw HttpClientErrorException(HttpStatus.NOT_FOUND)
 
@@ -75,6 +82,19 @@ class CalendarHandlerTest {
     }
 
     @Test
+    fun `목록에 공휴일 · 기념일이 그 날 맨 앞에 나오고, 지우기 버튼은 없다`() {
+        fun day(title: String, date: String, next: String, description: String) = GoogleEvent(id = "h$date", summary = title, description = description, start = GoogleEventTime(date = date), end = GoogleEventTime(date = next))
+        api.holidays += day("어버이날", "2026-12-03", "2026-12-04", "기념일")
+        api.holidays += day("대체공휴일", "2026-12-04", "2026-12-05", "공휴일")
+        handler.add(request("/cal add 12/3 15:00 치과"))
+
+        val week = handler.list(request("/cal"))
+
+        assertThat(week.text).contains("12/3(목)\n- 🎗 어버이날 (기념일)\n- 15:00~16:00 치과 [ev1abc]", "12/4(금)\n- 🎌 대체공휴일")
+        assertThat(week.buttons.flatten().map { it.text }).containsExactly("🗑 12/3(목) 치과")
+    }
+
+    @Test
     fun `목록은 날짜별로 묶고 일정마다 지우기 버튼을 준다`() {
         handler.add(request("/cal add 12/3 23:00-01:00 야간 작업"))
         handler.add(request("/cal add 12/2 15:00 치과"))
@@ -82,7 +102,7 @@ class CalendarHandlerTest {
         val week = handler.list(request("/cal"))
 
         assertThat(week.text).startsWith("📅 12/1(화) ~ 12/7(월)").contains("12/3(목)\n- 23:00~12/4(금) 01:00 야간 작업 [ev1abc]", "12/2(수)\n- 15:00~16:00 치과 [ev2abc]")
-        assertThat(week.buttons.flatten().map { it.text }).containsExactly("🗑 12/3(목) 야간 작업", "🗑 12/2(수) 치과")
+        assertThat(week.buttons.flatten().map { it.text }).containsExactly("🗑 12/2(수) 치과", "🗑 12/3(목) 야간 작업")
         assertThat(handler.find(request("/cal find 치과")).text).contains("\"치과\"", "치과 [ev2abc]").doesNotContain("야간")
         assertThat(handler.list(BotRequest.parse("/cal 내일", chatId = 1)!!).text).startsWith("📅 12/2(수)\n")
     }

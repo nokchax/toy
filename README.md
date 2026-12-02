@@ -159,6 +159,7 @@ claude mcp add --transport http toy http://<NAS 내부망 IP>:8090/mcp --header 
 - 코드는 `common/calendar` (bot · internal 이 함께 쓴다. RestClient 가 없는 crawler 에서는 뜨지 않는다).
 
 - 캘린더 하나(기본 캘린더)만 다룬다. DB 에는 저장하지 않고 구글 캘린더가 원본이다.
+- 조회(웹 · `/cal` · `calendar_list`)에는 구글 공개 공휴일 캘린더의 대한민국 공휴일 · 기념일을 섞는다 (`holiday`: PUBLIC 쉬는 날 · OBSERVANCE 기념일, 고칠 수 없음). 법정 공휴일 캘린더(`ko.south_korea.official#holiday…`)에 있는 날이 빨간 날. 한 해씩 하루 동안 기억하고, 못 불러오면 공휴일 없이 일정만 보여 준다. 캘린더 id 는 `toy.calendar.holiday-calendar-id` · `official-holiday-calendar-id`.
 - 시각은 한국 시간. 날짜만 말하면 하루 종일 일정. 끝을 말하지 않으면 1시간.
 - 알림은 넣지 않는다 → 캘린더의 기본 알림이 그대로 온다.
 - 조회 · 등록 · 고치기 · 지우기 모두 묻지 않고 바로 한다. 잘못 지운 일정은 구글 캘린더 휴지통에서 30일 안에 되살린다.

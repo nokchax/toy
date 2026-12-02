@@ -1,6 +1,7 @@
 package com.nokchax.toy.external.web
 
 import com.nokchax.toy.common.calendar.CalendarEventView
+import com.nokchax.toy.common.calendar.HolidayKind
 import com.nokchax.toy.common.exception.BotException
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Controller
@@ -71,32 +72,42 @@ data class CalendarMonth(
 
         fun of(month: YearMonth, events: List<CalendarEventView>, today: LocalDate): CalendarMonth {
             val (first, last) = gridRange(month)
-            val spans = events.map { Span.of(it) }.sortedWith(compareBy({ !it.allDay }, { it.start }))
-            val byDay = generateSequence(first) { it.plusDays(1) }.takeWhile { !it.isAfter(last) }
-                .associateWith { day -> spans.filter { it.covers(day) } }
+            // 공휴일 · 기념일은 일정 수에 넣지 않고 날짜 옆에 이름만 쓴다 (공휴일이 먼저)
+            val (holidays, mine) = events.partition { it.holiday != null }
+            val spans = mine.map { Span.of(it) }.sortedWith(compareBy({ !it.allDay }, { it.start }))
+            val holidaySpans = holidays.map { Span.of(it) }.sortedBy { it.event.holiday }
+            val days = generateSequence(first) { it.plusDays(1) }.takeWhile { !it.isAfter(last) }.toList()
+            val byDay = days.associateWith { day -> spans.filter { it.covers(day) } }
+            val holidaysByDay = days.associateWith { day -> holidaySpans.filter { it.covers(day) }.map { it.event } }
 
             val cells = byDay.map { (day, list) ->
+                val dayHolidays = holidaysByDay.getValue(day)
                 DayCell(
                     day = day.dayOfMonth,
                     anchor = anchor(day),
                     inMonth = YearMonth.from(day) == month,
                     today = day == today,
-                    weekday = when (day.dayOfWeek) {
-                        DayOfWeek.SUNDAY -> "sun"
-                        DayOfWeek.SATURDAY -> "sat"
+                    weekday = when {
+                        day.dayOfWeek == DayOfWeek.SUNDAY || dayHolidays.any { it.holiday == HolidayKind.PUBLIC } -> "sun"
+                        day.dayOfWeek == DayOfWeek.SATURDAY -> "sat"
                         else -> ""
                     },
                     titles = list.take(CELL_TITLES).map { it.event.title },
                     more = (list.size - CELL_TITLES).coerceAtLeast(0),
                     count = list.size,
+                    holiday = dayHolidays.firstOrNull()?.title,
+                    publicHoliday = dayHolidays.firstOrNull()?.holiday == HolidayKind.PUBLIC,
                 )
             }
-            val agenda = byDay.filter { (day, list) -> YearMonth.from(day) == month && list.isNotEmpty() }.map { (day, list) ->
+            val agenda = byDay.filter { (day, list) -> YearMonth.from(day) == month && (list.isNotEmpty() || holidaysByDay.getValue(day).isNotEmpty()) }.map { (day, list) ->
+                val dayHolidays = holidaysByDay.getValue(day)
                 AgendaDay(
                     label = "${day.monthValue}월 ${day.dayOfMonth}일 ${day.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.KOREAN)}",
                     anchor = anchor(day),
                     today = day == today,
                     rows = list.map { it.row(day) },
+                    holidays = dayHolidays.joinToString(" · ") { if (it.holiday == HolidayKind.PUBLIC) it.title else "${it.title}(기념일)" }.ifEmpty { null },
+                    publicHoliday = dayHolidays.any { it.holiday == HolidayKind.PUBLIC },
                 )
             }
             return CalendarMonth(
@@ -155,7 +166,7 @@ data class CalendarMonth(
     }
 }
 
-/** 달력 칸 하나. weekday 는 "sun" · "sat" · "" (글자색) */
+/** 달력 칸 하나. weekday 는 "sun"(일요일 · 공휴일) · "sat" · "" (글자색) */
 data class DayCell(
     val day: Int,
     val anchor: String,
@@ -165,10 +176,23 @@ data class DayCell(
     val titles: List<String>,
     val more: Int,
     val count: Int,
-)
+    /** 공휴일 · 기념일 이름 (여럿이면 공휴일 먼저 하나만) */
+    val holiday: String? = null,
+    val publicHoliday: Boolean = false,
+) {
+    /** 누르면 그 날 목록으로 가는 칸 */
+    val linked: Boolean get() = inMonth && (count > 0 || holiday != null)
+}
 
-/** 날짜 하나에 묶은 일정 ("12월 2일 수요일") */
-data class AgendaDay(val label: String, val anchor: String, val today: Boolean, val rows: List<AgendaRow>)
+/** 날짜 하나에 묶은 일정 ("12월 2일 수요일"). holidays 는 "기독탄신일" · "어버이날(기념일)" */
+data class AgendaDay(
+    val label: String,
+    val anchor: String,
+    val today: Boolean,
+    val rows: List<AgendaRow>,
+    val holidays: String? = null,
+    val publicHoliday: Boolean = false,
+)
 
 /** 일정 한 줄: 제목 / "15:00–16:00" · 기간 · 장소 */
 data class AgendaRow(
