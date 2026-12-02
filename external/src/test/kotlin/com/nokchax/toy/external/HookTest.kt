@@ -153,7 +153,8 @@ class HookTest(
 
     @Test
     fun `삼성페이 알림과 카드 문자가 같은 결제를 알리면 하나만 남기고, 결제수단은 문자에서 채운다`() {
-        val now = ZonedDateTime.now(ZoneId.of("Asia/Seoul")).format(DateTimeFormatter.ofPattern("MM/dd HH:mm"))
+        // 문자의 시각은 받은 시각의 시간대로 읽힌다 (DB 에서 읽으면 JVM 시간대. 운영은 한국 시간, CI 는 UTC)
+        val now = ZonedDateTime.now(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("MM/dd HH:mm"))
         fun sms(amount: String) = "하나카드\n[Web발신]\n하나0*3*체크승인 김*현 ${amount}원$now 순김밥"
 
         // 페이 앱이 먼저: 문자는 결제수단만 채운다
