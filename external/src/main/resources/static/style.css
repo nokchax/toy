@@ -339,6 +339,15 @@ a.cal-day[href]:hover { background: var(--soft); }
 @keyframes picked-day { 0%, 30% { box-shadow: 0 0 0 2px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
 @media (prefers-reduced-motion: reduce) { .agenda-day:target { animation: none; } }
 .cal-day.picked { background: var(--accent-bg); border-radius: 10px; }
+/* 가계부 달력: 칸마다 그 날 쓴 돈. 누른 날은 아래 결제 내역에 그 날 것만 남긴다 */
+.ledger-cal { margin-top: 0; }
+.ledger-cal .cal-day { min-height: 60px; }
+.ledger-cal a.cal-day[href] { cursor: pointer; }
+.ledger-cal .spent { font-size: 12px; line-height: 16px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ledger-cal .cal-day.has .spent { color: var(--fg); font-weight: 500; }
+.ledger-cal .cal-day.picked .spent { color: var(--accent); font-weight: 700; }
+.payments { scroll-margin-top: 16px; }
+.payments.filtered .ledger-day .day { display: none; }
 .avatar.all-day { background: var(--accent); color: var(--on-accent); }
 .item .memo { font-size: 13px; color: var(--faint); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -443,4 +452,6 @@ button.primary:hover { filter: brightness(0.95); }
   .cal-day { min-height: 56px; padding: 4px 2px; }
   .cal-day .ev { display: none; }
   .cal-day .dots { display: flex; }
+  .ledger-cal .cal-day { min-height: 52px; }
+  .ledger-cal .spent { font-size: 10px; line-height: 14px; letter-spacing: -0.04em; }
 }

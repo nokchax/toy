@@ -37,19 +37,38 @@
   <div class="stats-off-list" id="stat-off-list" hidden></div>
   </div>
 
-  <h2>결제 내역</h2>
+  <h2>달력</h2>
+  <!-- 칸마다 그 날 쓴 돈 (취소 · 환산 전 외화 빼고). 누르면 아래 결제 내역이 그 날 것만 남는다 (ledger.js). 스크립트가 없으면 그 날로 내려간다 -->
+  <div class="cal ledger-cal" id="ledger-cal" role="grid" aria-label="날짜별 쓴 돈">
+    <div class="cal-head" role="row">
+      <span th:each="w, s : ${calendar.weekdays}" th:text="${w}" th:classappend="${s.first} ? 'sun' : (${s.last} ? 'sat' : '')" role="columnheader">일</span>
+    </div>
+    <div class="cal-week" role="row" th:each="week : ${calendar.weeks}">
+      <a role="gridcell" th:each="c : ${week}" class="cal-day"
+         th:href="${c.linked} ? '#' + ${c.anchor} : null" th:data-date="${c.linked} ? ${c.date} : null"
+         th:title="${c.linked} ? ${c.count} + '건' : null"
+         th:classappend="${c.weekday} + (${c.inMonth} ? '' : ' out') + (${c.today} ? ' today' : '') + (${c.amount != null} ? ' has' : '')">
+        <span class="num" th:text="${c.day}">1</span>
+        <span class="spent" th:if="${c.linked}" th:text="${c.amount}">21,000</span>
+      </a>
+    </div>
+  </div>
+
+  <section id="payments" class="payments">
+  <div class="h2-row"><h2 id="payments-title">결제 내역</h2><button type="button" class="link-button" id="payments-all" hidden>모든 날 보기</button></div>
   <p th:if="${#lists.isEmpty(days)}" class="empty">이 달 결제가 없어요.</p>
-  <th:block th:each="d : ${days}">
+  <section class="ledger-day" th:each="d : ${days}" th:id="${d.anchor}" th:data-date="${d.date}">
     <div class="day" th:text="${d.label}">11월 29일 토요일</div>
     <th:block th:each="r : ${d.rows}"><div th:replace="~{fragments :: ledgerRow(${r})}"></div></th:block>
-  </th:block>
+  </section>
   <details class="more" th:if="${moreCount > 0}">
     <summary th:text="${moreCount} + '건 더 보기'">더 보기</summary>
-    <th:block th:each="d : ${moreDays}">
+    <section class="ledger-day" th:each="d : ${moreDays}" th:id="${d.anchor}" th:data-date="${d.date}">
       <div class="day" th:text="${d.label}">날짜</div>
       <th:block th:each="r : ${d.rows}"><div th:replace="~{fragments :: ledgerRow(${r})}"></div></th:block>
-    </th:block>
+    </section>
   </details>
+  </section>
 
   <h2>달마다</h2>
   <div class="bars" id="stat-months">

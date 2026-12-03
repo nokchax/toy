@@ -190,13 +190,84 @@
     });
   }
 
+  /** 달력 칸 합계도 뺀 분류를 빼고 다시 낸다 (결제 줄의 data-krw: 취소 · 환산 전은 없다) */
+  function renderCalendar() {
+    const totals = new Map();
+    document.querySelectorAll('.ledger-day .item[data-krw]').forEach((item) => {
+      if (off.has(item.dataset.statsKey)) return;
+      const date = item.closest('.ledger-day').dataset.date;
+      totals.set(date, (totals.get(date) || 0) + Number(item.dataset.krw));
+    });
+    document.querySelectorAll('#ledger-cal .cal-day[data-date]').forEach((cell) => {
+      const v = totals.get(cell.dataset.date) || 0;
+      cell.querySelector('.spent').textContent = v > 0 ? cellAmount(v) : '';
+      cell.classList.toggle('has', v > 0);
+    });
+  }
+
   function render() {
     renderHero();
     renderLegend();
     renderOffList();
     renderMonths();
     renderPayments();
+    renderCalendar();
   }
 
   render();
+})();
+
+/** 달력 칸에 쓸 금액: "21,000", 100만 원부터는 "123만" (LedgerCalendar.cellAmount 와 같다) */
+function cellAmount(won) {
+  return won >= 1000000 ? `${Math.floor(won / 10000).toLocaleString('ko-KR')}만` : Math.round(won).toLocaleString('ko-KR');
+}
+
+/*
+ * 가계부 달력에서 날짜 고르기: 칸을 누르면 아래 결제 내역에 그 날 결제만 남긴다 (주소는 #d-2026-11-29).
+ * 같은 칸을 다시 누르거나 "모든 날 보기" 를 누르면 다시 전부 보인다. 뒤로 가기로도 돌아간다
+ */
+(() => {
+  const cal = document.getElementById('ledger-cal');
+  const payments = document.getElementById('payments');
+  if (!cal || !payments) return;
+  const title = document.getElementById('payments-title');
+  const all = document.getElementById('payments-all');
+  const more = payments.querySelector('details.more');
+  let moreOpen = more ? more.open : false;
+
+  function picked() {
+    const m = /^#d-(\d{4}-\d{2}-\d{2})$/.exec(location.hash);
+    return m && cal.querySelector(`.cal-day[data-date="${m[1]}"]`) ? m[1] : null;
+  }
+
+  function show(scroll) {
+    const date = picked();
+    cal.querySelectorAll('.cal-day').forEach((c) => c.classList.toggle('picked', !!date && c.dataset.date === date));
+    payments.classList.toggle('filtered', !!date);
+    payments.querySelectorAll('.ledger-day').forEach((d) => { d.hidden = !!date && d.dataset.date !== date; });
+    // 그 날 결제가 "더 보기" 안에 있을 수 있어서 고른 동안은 펴 두고, 풀면 원래대로
+    if (more) more.open = date ? true : moreOpen;
+    all.hidden = !date;
+    const day = date && payments.querySelector(`.ledger-day[data-date="${date}"] .day`);
+    title.textContent = day ? `${day.textContent} 결제` : '결제 내역';
+    if (date && scroll && payments.getBoundingClientRect().top > window.innerHeight * 0.6) {
+      payments.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    }
+  }
+
+  function go(hash) {
+    history.pushState(null, '', hash || location.pathname + location.search);
+    show(true);
+  }
+
+  cal.addEventListener('click', (e) => {
+    const cell = e.target.closest('.cal-day[data-date]');
+    if (!cell) return;
+    e.preventDefault();
+    go(picked() === cell.dataset.date ? null : `#d-${cell.dataset.date}`);
+  });
+  all.addEventListener('click', () => go(null));
+  if (more) more.addEventListener('toggle', () => { if (!picked()) moreOpen = more.open; });
+  window.addEventListener('popstate', () => show(false));
+  show(false);
 })();

@@ -28,6 +28,7 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.time.ZoneId
 import java.time.ZonedDateTime
 
 /**
@@ -161,6 +162,15 @@ class ExternalApplicationTest(
             "/ledger.js",
             "&quot;key&quot;:&quot;식비&gt;배달&quot;,&quot;major&quot;:&quot;식비&quot;,&quot;minor&quot;:&quot;배달&quot;,&quot;amount&quot;:21000,&quot;count&quot;:1",
             "data-stats-key=\"식비&gt;배달\"",
+        )
+        // 달력: 오늘 칸에 쓴 돈 (취소 뺌), 누르면 그 날 결제 묶음으로
+        val today = now.withZoneSameInstant(ZoneId.of("Asia/Seoul")).toLocalDate()
+        assertThat(body).contains(
+            "id=\"ledger-cal\"",
+            "href=\"#d-$today\" data-date=\"$today\"",
+            "<span class=\"spent\">21,000</span>",
+            "<section class=\"ledger-day\" id=\"d-$today\" data-date=\"$today\">",
+            "data-krw=\"21000\"",
         )
         // 다음 달 · 잘못된 달은 이번 달로
         assertThat(owner("/ledger?month=2999-01").body()).contains("<div class=\"hero\" id=\"stat-total\">21,000원</div>")
