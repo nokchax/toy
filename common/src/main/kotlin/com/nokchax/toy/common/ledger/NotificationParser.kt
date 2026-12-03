@@ -37,6 +37,9 @@ object NotificationParser {
         "com.google.android.apps.dynamite",
     )
     private val PAYMENT_WORD = Regex("""승인|결제|사용""")
+
+    /** 출금 알림: 첫 줄 "출금", 다음 줄 "금액원 받는쪽 계좌이름(끝자리)" */
+    private val WITHDRAWAL = Regex("""^\s*출금\s*\n\s*(\d{1,3}(?:,\d{3})+|\d+)\s?원\s+(\S.*?)\s+([가-힣A-Za-z]+\([\d*]{3,4}\))\s*$""", RegexOption.MULTILINE)
     private val CANCEL_WORD = Regex("""취소""")
 
     /** 금액이 아닌 숫자 앞에 붙는 말 (누적 · 잔액 · 한도 · 포인트) */
@@ -87,6 +90,7 @@ object NotificationParser {
         if (sender != null && CHAT_APPS.any { it.equals(sender, ignoreCase = true) }) return ParseResult.NotPayment("메신저 앱 알림 ($sender)")
         val body = INVISIBLE.replace(raw, "")
         NOT_PAYMENT.firstOrNull { (regex, _) -> regex.containsMatchIn(body) }?.let { return ParseResult.NotPayment(it.second) }
+        withdrawal(body, receivedAt)?.let { return it }
         if (!PAYMENT_WORD.containsMatchIn(body)) return ParseResult.NotPayment("승인 · 결제 문구가 없음")
 
         val (amount, currency, amountText) = findAmount(body) ?: return ParseResult.Failure("금액을 찾지 못함")
@@ -102,6 +106,25 @@ object NotificationParser {
             merchant = merchant,
             paymentMethod = method?.first,
             installmentMonths = if (body.contains("일시불")) 0 else INSTALLMENT.find(body)?.groupValues?.get(1)?.toInt() ?: 0,
+        )
+    }
+
+    /**
+     * 은행 앱의 출금 알림 (신한 SOL: "출금 / 400,000원 받는사람 입출금(0585) / 12.03 11:21"). 받는 쪽(사람 이름 · 계좌번호)을 가맹점으로,
+     * 출금 계좌("입출금(0585)")를 결제수단으로 읽는다. 기록할지는 LedgerIngestService 가 정한다 (출금 기록으로 정한 상대만)
+     */
+    private fun withdrawal(body: String, receivedAt: ZonedDateTime): ParseResult.Payment? {
+        val m = WITHDRAWAL.find(body.replace("\r", "")) ?: return null
+        val (amount, counterparty, account) = m.destructured
+        return ParseResult.Payment(
+            kind = PaymentKind.APPROVAL,
+            amount = BigDecimal(amount.replace(",", "")),
+            currency = "KRW",
+            paidAt = findPaidAt(body, receivedAt) ?: receivedAt,
+            merchant = counterparty.trim(),
+            paymentMethod = account,
+            installmentMonths = 0,
+            withdrawal = true,
         )
     }
 
@@ -176,6 +199,8 @@ sealed interface ParseResult {
         val merchant: String,
         val paymentMethod: String?,
         val installmentMonths: Int,
+        /** 은행 출금 알림 (merchant 는 받는 쪽). 출금 기록으로 정한 상대일 때만 결제로 넣는다 */
+        val withdrawal: Boolean = false,
     ) : ParseResult
 
     /** 결제 알림이 아님 (광고, 청구 안내 등) */
