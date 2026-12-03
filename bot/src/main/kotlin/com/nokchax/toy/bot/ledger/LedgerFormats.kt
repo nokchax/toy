@@ -84,6 +84,9 @@ object LedgerFormats {
         if (p.tags.isNotEmpty()) append("\n${LedgerTagFormats.labels(p.tags).trim()}")
     }
 
+    /** 묻지 않고 지난 품목으로 채운 결제 알림 */
+    fun filledFromHistory(p: PaymentItems): String = "${paymentItems(p)}\n\n🔁 같은 가게에서 같은 금액으로 늘 사던 걸로 채웠다옹. 틀렸으면 이 메시지에 답장해서 고쳐줘라옹"
+
     /** 품목을 보여 준 메시지 아래 버튼 */
     fun itemButtons(transactionId: Long): List<List<Button>> = buttons(listOf(Button("🏷 분류 바꾸기", "/lg recat $transactionId"), Button("🗑 삭제", "/lg del $transactionId")))
 

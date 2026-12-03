@@ -2,7 +2,9 @@ package com.nokchax.toy.bot.ledger
 
 import com.nokchax.toy.bot.telegram.SendException
 import com.nokchax.toy.bot.telegram.TelegramSender
+import com.nokchax.toy.common.ledger.LedgerItemService
 import com.nokchax.toy.common.ledger.LedgerQuestionService
+import com.nokchax.toy.common.ledger.PaymentItems
 import com.nokchax.toy.common.ledger.QuestionView
 import com.nokchax.toy.common.logging.LogFields
 import com.nokchax.toy.common.logging.inJob
@@ -24,6 +26,7 @@ import kotlin.concurrent.withLock
 @Component
 class LedgerQuestionDispatcher(
     private val questionService: LedgerQuestionService,
+    private val itemService: LedgerItemService,
     private val sender: TelegramSender,
     private val clock: Clock,
 ) {
@@ -35,13 +38,32 @@ class LedgerQuestionDispatcher(
         inJob("ledger-question") { sendDue() }
     }
 
-    /** 보낸 질문 수 */
+    /** 보낸 질문 수 (지난 품목으로 채워 묻지 않은 것은 빼고) */
     fun sendDue(): Int {
         if (!sender.enabled) return 0
         return lock.withLock {
             questionService.due(ZonedDateTime.now(clock)).count {
-                withLogFields(LogFields.QUESTION_ID to it.id, LogFields.TRANSACTION_ID to it.transactionId) { ask(it) }
+                withLogFields(LogFields.QUESTION_ID to it.id, LogFields.TRANSACTION_ID to it.transactionId) {
+                    val filled = itemService.fillFromHistory(it.id, ZonedDateTime.now(clock))
+                    if (filled != null) {
+                        announce(it, filled)
+                        false
+                    } else {
+                        ask(it)
+                    }
+                }
             }
+        }
+    }
+
+    /** 지난 품목으로 채운 결제를 알린다. 이 메시지에 답장하면 말로 고칠 수 있게 질문에 메시지 id 를 단다 */
+    private fun announce(question: QuestionView, filled: PaymentItems) {
+        try {
+            val messageId = sender.send(question.chatId, LedgerFormats.filledFromHistory(filled), LedgerFormats.itemButtons(filled.transactionId))
+            questionService.attachMessage(question.id, messageId)
+            log.info { "지난 품목으로 채운 결제를 알림 (message=$messageId)" }
+        } catch (e: SendException) {
+            log.warn { "지난 품목으로 채운 결제 알림 실패: ${e.message}" }
         }
     }
 

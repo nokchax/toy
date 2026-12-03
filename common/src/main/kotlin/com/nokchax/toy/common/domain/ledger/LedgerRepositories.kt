@@ -75,6 +75,14 @@ interface LedgerTransactionRepository : JpaRepository<LedgerTransaction, Long> {
     /** 요약 · 결산: [from, to) 의 결제 전부 */
     fun findAllByChatIdAndPaidAtGreaterThanEqualAndPaidAtLessThan(chatId: Long, from: ZonedDateTime, to: ZonedDateTime): List<LedgerTransaction>
 
+    /** 같은 가게 · 같은 금액의 다른 결제 (취소 제외), 최근 것부터. 지난 품목으로 채울 때 쓴다 */
+    fun findTop20ByMerchantIdAndAmountAndCurrencyAndCanceledAtIsNullAndIdNotOrderByPaidAtDesc(
+        merchantId: Long,
+        amount: BigDecimal,
+        currency: String,
+        id: Long,
+    ): List<LedgerTransaction>
+
     /** 그 가게의 분류 없는 결제 (취소 제외) */
     fun findAllByMerchantIdAndCategoryMajorIsNullAndCanceledAtIsNull(merchantId: Long): List<LedgerTransaction>
 

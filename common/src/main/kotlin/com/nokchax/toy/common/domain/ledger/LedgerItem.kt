@@ -65,4 +65,7 @@ enum class LedgerItemSource {
 
     /** 질문 없이 보낸 수동 입력 */
     MANUAL,
+
+    /** 묻지 않고 같은 가게 · 같은 금액의 지난 결제 품목을 그대로 씀 */
+    HISTORY,
 }
