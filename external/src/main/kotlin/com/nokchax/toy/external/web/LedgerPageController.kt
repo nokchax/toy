@@ -26,7 +26,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * 가계부 화면 (읽기 전용): 한 달 합계 · 분류별 비중 · 날짜별 결제 · 달마다 합계. 고치는 건 텔레그램에서 한다.
+ * 가계부 화면 (읽기 전용): 한 달 합계 · 분류별 비중 · 달력 · 날짜별 결제 · 달마다 합계. 고치는 건 텔레그램에서 한다.
  * 템플릿에서 계산하지 않도록 보여 줄 글자 · 막대 너비를 여기서 만든다.
  */
 @Controller
@@ -49,15 +49,19 @@ class LedgerPageController(
 
         val from = selected.atDay(1).atStartOfDay(clock.zone)
         val to = from.plusMonths(1)
-        val rows = queryService.transactions(chatId, from).filter { it.paidAt.isBefore(to) }.map { LedgerRow.of(it) }
+        val transactions = queryService.transactions(chatId, from).filter { it.paidAt.isBefore(to) }
+        val rows = transactions.map { LedgerRow.of(it) }
 
         model.addAttribute("title", "${selected.year}년 ${selected.monthValue}월")
         model.addAttribute("prevMonth", selected.minusMonths(1).toString())
         model.addAttribute("nextMonth", selected.plusMonths(1).takeIf { !it.isAfter(current) }?.toString())
         model.addAttribute("stats", MonthStats.of(report))
         model.addAttribute("shares", ShareRow.top(report.categories))
-        model.addAttribute("days", DayGroup.of(rows.take(FIRST_ROWS)))
-        model.addAttribute("moreDays", DayGroup.of(rows.drop(FIRST_ROWS)))
+        model.addAttribute("calendar", LedgerCalendar.of(selected, transactions, LocalDate.now(clock)))
+        val firstDays = DayGroup.of(rows.take(FIRST_ROWS))
+        model.addAttribute("days", firstDays)
+        // 한 날이 처음 목록과 "더 보기" 에 나뉘면 달력에서 갈 자리(id)는 앞쪽에만 둔다
+        model.addAttribute("moreDays", DayGroup.of(rows.drop(FIRST_ROWS), linkedBefore = firstDays.lastOrNull()?.date))
         model.addAttribute("moreCount", (rows.size - FIRST_ROWS).coerceAtLeast(0))
         val breakdown = summaryService.monthlyBreakdown(chatId, selected, MONTHS)
         model.addAttribute("months", MonthRow.of(breakdown, selected))
@@ -140,11 +144,15 @@ data class ShareRow(
     }
 }
 
-/** 날짜 하나에 묶은 결제 ("11월 29일 토요일") */
-data class DayGroup(val label: String, val rows: List<LedgerRow>) {
+/**
+ * 날짜 하나에 묶은 결제 ("11월 29일 토요일"). date 는 "2026-11-29" (달력 칸의 data-date 와 같다).
+ * anchor 는 달력에서 눌렀을 때 갈 자리 ("d-2026-11-29"), 앞에서 이미 같은 날을 보였으면 null
+ */
+data class DayGroup(val label: String, val date: String, val anchor: String?, val rows: List<LedgerRow>) {
     companion object {
-        fun of(rows: List<LedgerRow>): List<DayGroup> = rows.groupBy { it.paidAt.toLocalDate() }.map { (date, list) ->
-            DayGroup("${date.monthValue}월 ${date.dayOfMonth}일 ${date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.KOREAN)}", list)
+        fun of(rows: List<LedgerRow>, linkedBefore: String? = null): List<DayGroup> = rows.groupBy { it.paidAt.toLocalDate() }.map { (date, list) ->
+            val label = "${date.monthValue}월 ${date.dayOfMonth}일 ${date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.KOREAN)}"
+            DayGroup(label, date.toString(), "d-$date".takeIf { date.toString() != linkedBefore }, list)
         }
     }
 }
@@ -170,6 +178,8 @@ data class LedgerRow(
     val canceled: Boolean,
     /** 통계 분류 (StatsData.key). 취소된 결제는 통계에 들지 않으므로 null */
     val statsKey: String?,
+    /** 달력 칸 합계에 드는 원화 금액 (원 단위). 취소됐거나 환산 전이면 null. 통계에서 분류를 빼면 ledger.js 가 이것으로 칸 합계를 다시 낸다 */
+    val krwValue: Long?,
 ) {
     companion object {
         private val TIME = DateTimeFormatter.ofPattern("HH:mm")
@@ -198,6 +208,7 @@ data class LedgerRow(
                 paymentMethod = t.paymentMethod ?: "",
                 canceled = t.canceledAt != null,
                 statsKey = if (t.canceledAt != null) null else StatsData.key(t.category?.major ?: LedgerSummaryService.UNCATEGORIZED, t.category?.minor),
+                krwValue = t.amountKrw?.takeIf { t.canceledAt == null }?.setScale(0, RoundingMode.HALF_UP)?.toLong(),
             )
         }
 
