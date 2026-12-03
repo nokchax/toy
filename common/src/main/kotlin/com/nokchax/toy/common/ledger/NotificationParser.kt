@@ -110,8 +110,8 @@ object NotificationParser {
     }
 
     /**
-     * 은행 앱의 출금 알림 (신한 SOL: "출금 / 400,000원 받는사람 입출금(0585) / 12.03 11:21"). 받는 쪽(사람 이름 · 계좌번호)을 가맹점으로,
-     * 출금 계좌("입출금(0585)")를 결제수단으로 읽는다. 기록할지는 LedgerIngestService 가 정한다 (출금 기록으로 정한 상대만)
+     * 은행 앱의 출금 알림 (신한 SOL: "출금 / 400,000원 받는사람 입출금(1234) / 12.03 11:21"). 받는 쪽(사람 이름 · 계좌번호)을 가맹점으로,
+     * 출금 계좌("입출금(1234)")를 결제수단으로 읽는다. 기록할지는 LedgerIngestService 가 정한다 (출금 기록으로 정한 상대만)
      */
     private fun withdrawal(body: String, receivedAt: ZonedDateTime): ParseResult.Payment? {
         val m = WITHDRAWAL.find(body.replace("\r", "")) ?: return null
