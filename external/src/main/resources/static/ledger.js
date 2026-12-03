@@ -15,6 +15,7 @@
   const STORE = 'toy.ledger.statsOff';
   const off = new Set(load());
   const open = new Set();
+  let offOpen = false;
 
   function load() {
     try {
@@ -74,16 +75,6 @@
     }
     if (current.unconverted > 0) {
       sub.append(el('br'), el('span', 'faint', `환산 전 외화 ${current.unconverted}건은 합계에서 빠졌어요`));
-    }
-
-    const bar = document.getElementById('stat-excluded');
-    bar.hidden = off.size === 0;
-    if (off.size > 0) {
-      const amount = sum(current.groups.filter((g) => off.has(g.key)));
-      const reset = el('button', 'link-button', '모두 넣기');
-      reset.type = 'button';
-      reset.addEventListener('click', () => { off.clear(); save(); render(); });
-      bar.replaceChildren(el('span', null, `통계에서 ${off.size}개 뺐어요 · 이 달 ${won(amount)}`), reset);
     }
   }
 
@@ -149,19 +140,34 @@
     }));
   }
 
-  /** 뺀 분류 목록 (대분류가 통째로 빠지면 위 목록에서 사라지므로 여기서 다시 넣는다) */
+  /**
+   * 뺀 분류 목록 (대분류가 통째로 빠지면 위 목록에서 사라지므로 여기서 다시 넣는다).
+   * 많아지면 지저분해서 처음엔 접어 두고 제목을 누르면 편다
+   */
   function renderOffList() {
     const list = document.getElementById('stat-off-list');
     list.hidden = off.size === 0;
     if (off.size === 0) return;
     const amounts = new Map(current.groups.map((g) => [g.key, g]));
+    const amount = sum(current.groups.filter((g) => off.has(g.key)));
+
+    const head = el('button', 'off-head');
+    head.type = 'button';
+    head.setAttribute('aria-expanded', String(offOpen));
+    head.append(el('span', null, `통계에서 뺀 분류 ${off.size}개 · 이 달 ${won(amount)}`), el('span', 'chevron', offOpen ? '접기' : '펼치기'));
+    head.addEventListener('click', () => { offOpen = !offOpen; renderOffList(); });
+    if (!offOpen) {
+      list.replaceChildren(head);
+      return;
+    }
+
     const rows = [...off].sort().map((key) => {
       const g = amounts.get(key) || { key, major: key.split('>')[0], minor: key.split('>')[1] || null, amount: 0 };
       const line = el('div', 'minor off');
       line.append(el('span', 'mname', label(g)), el('span', 'mamount', won(g.amount)), switchButton(key, false, label(g)));
       return line;
     });
-    list.replaceChildren(el('div', 'faint', '통계에서 뺀 분류 · 스위치를 켜면 다시 넣어요'), ...rows);
+    list.replaceChildren(head, el('div', 'faint', '스위치를 켜면 다시 넣어요'), ...rows);
   }
 
   function renderMonths() {
