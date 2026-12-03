@@ -75,15 +75,23 @@ class LedgerSummaryService(
         )
     }
 
-    /** last 까지 최근 count 달의 합계 (오래된 달부터). 결제가 없는 달은 0 */
+    /**
+     * last 까지 최근 count 달의 합계와 분류(대분류 · 소분류)별 금액 · 건수 (오래된 달부터). 결제가 없는 달은 0.
+     * 웹에서 통계에서 뺄 분류를 고르면 브라우저가 이것으로 다시 계산한다.
+     */
     @Transactional(readOnly = true)
-    fun monthlyTotals(chatId: Long, last: YearMonth, count: Int): List<MonthTotal> {
+    fun monthlyBreakdown(chatId: Long, last: YearMonth, count: Int): List<MonthBreakdown> {
         val first = last.minusMonths(count - 1L)
         val from = first.atDay(1).atStartOfDay(clock.zone)
         val to = last.plusMonths(1).atDay(1).atStartOfDay(clock.zone)
         val byMonth = live(transactionRepository.findAllByChatIdAndPaidAtGreaterThanEqualAndPaidAtLessThan(chatId, from, to))
             .groupBy { YearMonth.from(it.paidAt.withZoneSameInstant(clock.zone)) }
-        return (0 until count).map { first.plusMonths(it.toLong()) }.map { MonthTotal(it, Total.of(byMonth[it].orEmpty())) }
+        return (0 until count).map { first.plusMonths(it.toLong()) }.map { month ->
+            val list = byMonth[month].orEmpty()
+            val groups = list.groupBy { (it.categoryMajor ?: UNCATEGORIZED) to it.categoryMinor }
+                .map { (key, rows) -> CategoryAmount(key.first, key.second, Total.of(rows).amount, rows.size) }
+            MonthBreakdown(month, Total.of(list), groups)
+        }
     }
 
     /** 그 달에 결제가 있는 채팅 (월 결산 대상) */
@@ -166,9 +174,19 @@ data class MerchantTotal(
     val count: Int,
 )
 
-data class MonthTotal(
+/** 한 달 합계와 분류별 금액 · 건수 (외화 환산 전 결제는 건수에만 든다) */
+data class MonthBreakdown(
     val month: YearMonth,
     val total: Total,
+    val categories: List<CategoryAmount>,
+)
+
+/** 분류 하나 (소분류가 없으면 minor null)의 금액 · 건수 */
+data class CategoryAmount(
+    val major: String,
+    val minor: String?,
+    val amount: BigDecimal,
+    val count: Int,
 )
 
 data class Overview(
