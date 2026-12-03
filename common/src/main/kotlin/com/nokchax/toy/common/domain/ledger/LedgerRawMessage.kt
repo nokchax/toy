@@ -58,6 +58,12 @@ class LedgerRawMessage(
         parseError = reason.ellipsis(1000)
     }
 
+    /** 맞는 템플릿이 없는 새 형식: 처리 전(PENDING)으로 두고 템플릿 초안을 기다린다 */
+    fun awaitTemplate(reason: String) {
+        parseStatus = LedgerParseStatus.PENDING
+        parseError = reason.ellipsis(1000)
+    }
+
     /** 결제가 아니라고 사람이 지웠다. 다시 처리(reprocess)해도 결제로 만들지 않는다 */
     fun dismiss(reason: String) {
         parseStatus = LedgerParseStatus.DISMISSED
@@ -82,7 +88,7 @@ enum class LedgerRawSource {
 }
 
 enum class LedgerParseStatus {
-    /** 아직 파싱하지 않음 */
+    /** 아직 파싱하지 않음, 또는 맞는 템플릿이 없어 새 템플릿 승인을 기다림 */
     PENDING,
     PARSED,
 

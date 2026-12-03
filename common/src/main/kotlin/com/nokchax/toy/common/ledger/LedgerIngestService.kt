@@ -2,13 +2,18 @@ package com.nokchax.toy.common.ledger
 
 import com.nokchax.toy.common.domain.ledger.LedgerMerchant
 import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
+import com.nokchax.toy.common.domain.ledger.LedgerNotificationFilterRepository
+import com.nokchax.toy.common.domain.ledger.LedgerNotificationTemplateRepository
 import com.nokchax.toy.common.domain.ledger.LedgerParseStatus
 import com.nokchax.toy.common.domain.ledger.LedgerRawMessage
 import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
 import com.nokchax.toy.common.domain.ledger.LedgerRawSource
+import com.nokchax.toy.common.domain.ledger.LedgerTemplateProposalRepository
+import com.nokchax.toy.common.domain.ledger.LedgerTemplateProposalStatus
 import com.nokchax.toy.common.domain.ledger.LedgerTransaction
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
+import com.nokchax.toy.common.exception.BotException
 import com.nokchax.toy.common.exception.botError
 import com.nokchax.toy.common.function.ellipsis
 import com.nokchax.toy.common.function.sha256
@@ -42,6 +47,9 @@ class LedgerIngestService(
     private val orderService: LedgerOrderService,
     private val fxService: LedgerFxService,
     private val tagService: LedgerTagService,
+    private val templateRepository: LedgerNotificationTemplateRepository,
+    private val filterRepository: LedgerNotificationFilterRepository,
+    private val proposalRepository: LedgerTemplateProposalRepository,
     transactionManager: PlatformTransactionManager,
     private val clock: Clock,
 ) {
@@ -106,6 +114,9 @@ class LedgerIngestService(
         )
     }
 
+    /** 새 템플릿을 승인한 뒤: 템플릿을 기다리던(PENDING) 원문을 다시 처리한다. 원문 id → 처리 뒤 상태 */
+    fun reprocessPending(chatId: Long): Map<Long, LedgerParseStatus> = rawMessageRepository.findIdsByStatus(chatId, listOf(LedgerParseStatus.PENDING)).associateWith { process(it) }
+
     /** 사람이 지운(DISMISSED) 원문을 다시 처리해 결제를 되살린다. 되살린 결제 id (지금 파서로 결제가 안 되면 null). 질문도 다시 나간다 */
     fun restoreDismissed(chatId: Long, rawMessageId: Long): Long? {
         transaction.executeWithoutResult {
@@ -138,22 +149,68 @@ class LedgerIngestService(
         status
     }
 
+    /** 원문을 지금 템플릿으로 읽는다 */
+    private fun parse(raw: LedgerRawMessage): ParseResult = NotificationParser.parse(
+        raw.body,
+        raw.receivedAt,
+        raw.sender,
+        filterRepository.findAllByOrderById().map { NotificationFilter(it.type, it.values) },
+        rules(),
+    )
+
+    /** 맞춰 볼 템플릿 (id 순). 잘못 저장된 템플릿은 건너뛴다 */
+    private fun rules(): List<TemplateRule> = templateRepository.findAllByOrderById().mapNotNull { template ->
+        try {
+            template.toRule()
+        } catch (e: BotException) {
+            log.warn { "템플릿 #${template.id} 를 읽지 못해 건너뜀: ${e.message}" }
+            null
+        }
+    }
+
+    /**
+     * 맞는 템플릿이 없는 새 형식: PENDING 으로 두고 bot 이 초안을 만들어 묻기를 기다린다.
+     * 사람이 거절한 형식이면 IGNORED. 초안이 원문과 안 맞았던(FAILED) 것은 다시 처리할 때 초안을 새로 만들게 지운다
+     */
+    private fun awaitTemplate(raw: LedgerRawMessage) {
+        val proposal = proposalRepository.findByRawMessageId(raw.id)
+        when (proposal?.status) {
+            LedgerTemplateProposalStatus.REJECTED -> raw.markIgnored("새 형식 템플릿을 거절함 (초안 #${proposal.id})")
+
+            // 승인 · 처리됐던 형식인데 템플릿을 지웠거나, 초안이 안 맞았던 것
+            LedgerTemplateProposalStatus.FAILED, LedgerTemplateProposalStatus.CLOSED, LedgerTemplateProposalStatus.APPROVED -> {
+                proposalRepository.delete(proposal)
+                raw.awaitTemplate(AWAIT_TEMPLATE)
+            }
+
+            else -> raw.awaitTemplate(AWAIT_TEMPLATE)
+        }
+    }
+
     private fun apply(raw: LedgerRawMessage): LedgerParseStatus {
         if (raw.parseStatus == LedgerParseStatus.PARSED) return raw.parseStatus
+        applyParsed(raw)
+        // 묻고 있던 새 형식 초안은, 다른 템플릿으로 처리됐으면 닫는다
+        if (raw.parseStatus != LedgerParseStatus.PENDING) proposalRepository.findByRawMessageId(raw.id)?.takeIf { it.open }?.closed()
+        return raw.parseStatus
+    }
 
-        when (val result = NotificationParser.parse(raw.body, raw.receivedAt, raw.sender)) {
+    private fun applyParsed(raw: LedgerRawMessage) {
+        when (val result = parse(raw)) {
             is ParseResult.NotPayment -> raw.markIgnored(result.reason)
 
             is ParseResult.Failure -> raw.markFailed(result.reason)
 
+            is ParseResult.NoTemplate -> awaitTemplate(raw)
+
             is ParseResult.Payment -> {
                 if (result.withdrawal && !recordsWithdrawals(raw.chatId, result.merchant)) {
                     raw.markIgnored("출금 (결제로 넣는 상대가 아님: ${result.merchant})")
-                    return raw.parseStatus
+                    return
                 }
                 duplicateOf(raw, result)?.let {
                     raw.markIgnored("같은 결제 알림이 이미 있음 (결제 #${it.id}: 같은 시각 · 금액 · 결제수단)")
-                    return raw.parseStatus
+                    return
                 }
                 sameFromOtherApp(raw, result)?.let {
                     val method = result.paymentMethod?.ellipsis(LedgerTransaction.PAYMENT_METHOD_LENGTH)
@@ -161,14 +218,13 @@ class LedgerIngestService(
                     if (filled) it.changePaymentMethod(method)
                     raw.markIgnored("다른 앱이 알린 같은 결제 (결제 #${it.id}: 금액 · 가맹점이 같고 ${SAME_PAYMENT_WINDOW.toMinutes()}분 안${if (filled) ", 결제수단을 채움" else ""})")
                     log.info { "결제 #${it.id} 와 같은 결제라 넣지 않음${if (filled) " (결제수단 $method 채움)" else ""}" }
-                    return raw.parseStatus
+                    return
                 }
                 val merchant = merchantOf(raw.chatId, result.merchant)
                 if (result.kind == PaymentKind.CANCEL) cancel(raw, merchant, result) else record(raw, merchant, result, result.amount)
                 raw.markParsed()
             }
         }
-        return raw.parseStatus
     }
 
     /**
@@ -197,7 +253,7 @@ class LedgerIngestService(
     /** 결제 알림 원문에 적혀 있던 가맹점 (거래처를 바꾸기 전 이름). 직접 넣은 결제면 null */
     private fun notifiedMerchant(transaction: LedgerTransaction): String? {
         val raw = transaction.rawMessageId?.let { rawMessageRepository.findById(it).orElse(null) } ?: return null
-        val parsed = NotificationParser.parse(raw.body, raw.receivedAt) as? ParseResult.Payment ?: return null
+        val parsed = parse(raw) as? ParseResult.Payment ?: return null
         return parsed.merchant.ellipsis(LedgerMerchant.RAW_NAME_LENGTH)
     }
 
@@ -241,7 +297,7 @@ class LedgerIngestService(
         }.firstOrNull { transaction ->
             val other = transaction.rawMessageId?.let { rawMessageRepository.findById(it).orElse(null) } ?: return@firstOrNull false
             if (other.sender == raw.sender) return@firstOrNull false
-            val otherMerchant = (NotificationParser.parse(other.body, other.receivedAt, other.sender) as? ParseResult.Payment)?.merchant?.let { comparable(it) }
+            val otherMerchant = (parse(other) as? ParseResult.Payment)?.merchant?.let { comparable(it) }
                 ?: return@firstOrNull false
             merchant.isNotEmpty() && otherMerchant.isNotEmpty() && (merchant.contains(otherMerchant) || otherMerchant.contains(merchant))
         }
@@ -282,6 +338,7 @@ class LedgerIngestService(
     }
 
     companion object {
+        const val AWAIT_TEMPLATE = "맞는 템플릿이 없음 (새 형식, 템플릿 승인 대기)"
         private val REPROCESS_STATUSES = listOf(LedgerParseStatus.PENDING, LedgerParseStatus.FAILED, LedgerParseStatus.IGNORED)
         private const val CANCEL_LOOKBACK_DAYS = 60L
 

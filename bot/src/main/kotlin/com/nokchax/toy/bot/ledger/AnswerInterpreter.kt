@@ -4,6 +4,7 @@ import com.nokchax.toy.common.domain.ledger.Category
 import com.nokchax.toy.common.ledger.ItemView
 import com.nokchax.toy.common.ledger.NewItem
 import com.nokchax.toy.common.ledger.PaymentInfo
+import com.nokchax.toy.common.ledger.TemplateDraft
 import java.math.BigDecimal
 
 /**
@@ -30,6 +31,9 @@ interface AnswerInterpreter {
 
     /** 가게 이름만 보고 categories 중 분류 하나를 추정한다 ("풍덕천주유소" → "교통/차량 > 주유"). 이름으로 알 수 없으면 null */
     fun guessCategory(merchant: String, categories: List<Category>): String?
+
+    /** 맞는 템플릿이 없는 알림 원문 → 템플릿 초안 (형식 · 읽는 규칙). sender: 보낸 앱 (단서) */
+    fun draftTemplate(body: String, sender: String?): TemplateDraft
 }
 
 data class ManualExpense(

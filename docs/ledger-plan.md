@@ -61,7 +61,9 @@ common/src/main/kotlin/com/nokchax/toy/common/
     LedgerRawMessage · LedgerMerchant · LedgerTransaction · LedgerItem
     LedgerQuestion · LedgerOrder · LedgerOrderSource
   ledger/                      로직
-    NotificationParser         알림 원문 → 결제 정보 (카드사별 형식)
+    NotificationParser         알림 원문 → 결제 정보: 필터(ledger_notification_filters) → DB 템플릿(ledger_notification_templates) 순서대로 맞추기
+    NotificationTemplate       템플릿 문법 ({amount} {merchant} {*} …) → 정규식
+    LedgerTemplateService      템플릿 · 필터 관리, 새 형식 초안(Claude, bot LedgerTemplateDraftJob) 승인 · 거절
     LedgerIngestService        알림 수신: 원문 저장 → 파싱 → 결제 · 질문 생성
     LedgerOrderService         주문내역 저장 · 결제와 매칭
     LedgerAnswerService        답할 질문 찾기 · 품목 저장 · 수동 입력
@@ -285,7 +287,7 @@ create table ledger_order_sources
 - 파서(2단계)는 실제 원문 없이 카드사 공통 요소로 먼저 만들었다. 실제 원문이 쌓이면 `FAILED` · 잘못 읽은 것을 보고 고친 뒤 다시 처리한다 ("아직 정하지 않은 것" 1번).
 - 테이블은 그 테이블을 쓰는 단계에서 추가한다. 배포한 마이그레이션은 고칠 수 없으므로, 파서 · 질문 흐름을 만들면서 바뀔 수 있는 테이블을 미리 만들지 않는다. 아래 "테이블" 절은 설계안이고 번호는 `V4` 가 아니라 그때의 다음 번호를 쓴다.
 - 3단계까지만 해도 결제는 빠짐없이 쌓인다. 품목은 4 ~ 5단계가 붙은 뒤 밀린 것부터 물어볼 수 있다.
-- 알림 파서는 카드사 형식마다 `common` 의 `NotificationParserTest` 에 예시를 추가한다 (이름 · 카드번호는 가린다). DB 를 거치는 흐름은 `external` 의 `HookTest` 에서 본다.
+- 알림 형식은 DB 템플릿이다. 맞는 템플릿이 없는 결제 알림은 원문이 `PENDING` 으로 남고, bot 이 Claude 로 초안을 만들어 "이 템플릿을 추가할까?" 묻는다 (예 → 템플릿 저장 후 다시 처리, 아니오 → `IGNORED`). 마이그레이션으로 넣은 형식의 예시는 `common` 의 `NotificationParserTest` 에 둔다 (이름 · 카드번호는 가린다). DB 를 거치는 흐름은 `external` 의 `HookTest`, 초안 · 승인 흐름은 `bot` 의 `LedgerTemplateFlowTest` 에서 본다.
 - 5단계: LLM 에 결제 정보 · 답 원문 · 분류 목록을 주고 품목 목록을 정해진 형식으로 받는다. 입력이 짧아 가장 작은 모델로 충분하다. 해석에 실패하면 답 원문은 남기고 봇이 다시 묻는다.
 
 추가되는 설정 (`.env` 에만 두고 `.env.example` 에는 빈 항목)

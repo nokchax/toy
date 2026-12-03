@@ -63,6 +63,16 @@ class ClaudeAnswerInterpreterTest {
     }
 
     @Test
+    fun `템플릿 초안 요청에 보낸 앱 · 원문(보이지 않는 글자 제거)이 들어가고, 출력은 field_mappings 로 바뀐다`() {
+        val params = interpreter.templateParams("⁨하나카드⁩\r\n하나1*2*체크승인 홍*동 4,000원12/02 18:02 순김밥", "com.samsung.android.messaging").toString()
+        assertThat(params).contains("<sender>com.samsung.android.messaging</sender>", "<notification>\n하나카드\n하나1*2*체크승인", "withdrawal", "{*}")
+
+        val draft = TemplateDraftOutput("하나 체크", "{*}하나{card}체크승인 {*} {amount}원{datetime} {merchant}", true, "CANCEL", "", "하나카드({card})", false).toDraft()
+        assertThat(draft.fieldMappings).isEqualTo(mapOf("kind" to "CANCEL", "paymentMethod" to "하나카드({card})"))
+        assertThat(TemplateDraftOutput("광고", "{*}광고{*}", false, "APPROVAL", "USD", "x", true).toDraft().fieldMappings).isEmpty()
+    }
+
+    @Test
     fun `LLM 이 낸 분류 이름을 대분류 · 소분류로 나눈다`() {
         assertThat(ItemOutput("치킨", 1, 0, "식비 > 배달", "").toNewItem().category).isEqualTo(Category("식비", "배달"))
         assertThat(ItemOutput("버스", 1, 0, "교통", "").toNewItem().category).isEqualTo(Category("교통"))

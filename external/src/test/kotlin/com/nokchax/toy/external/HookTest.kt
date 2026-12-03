@@ -115,12 +115,12 @@ class HookTest(
     }
 
     @Test
-    fun `결제가 아닌 알림은 IGNORED, 못 읽은 알림은 FAILED 로 원문만 남긴다`() {
+    fun `결제가 아닌 알림은 IGNORED, 맞는 템플릿이 없는 결제 알림은 PENDING 으로 원문만 남긴다 (새 형식 확인 대기)`() {
         post("(광고)신한카드 결제하면 최대 10,000원 할인!")
         post("신한카드 승인 완료")
 
         val byStatus = repository.findAll().associate { it.parseStatus to it.parseError }
-        assertThat(byStatus).containsEntry(LedgerParseStatus.IGNORED, "광고").containsEntry(LedgerParseStatus.FAILED, "금액을 찾지 못함")
+        assertThat(byStatus).containsEntry(LedgerParseStatus.IGNORED, "광고").containsEntry(LedgerParseStatus.PENDING, LedgerIngestService.AWAIT_TEMPLATE)
         assertThat(transactions()).isEmpty()
     }
 
@@ -128,7 +128,7 @@ class HookTest(
     fun `다시 처리하면 PENDING 원문도 결제가 되고, 이미 결제가 된 원문은 건드리지 않는다`() {
         post(sample)
         repository.save(
-            LedgerRawMessage(100L, LedgerRawSource.NOTIFICATION, "test", "삼성카드 승인 9,900원 11/29 08:00 김밥천국", "h-1", ZonedDateTime.now()),
+            LedgerRawMessage(100L, LedgerRawSource.NOTIFICATION, "test", "삼성카드(5678)승인 홍*동 9,900원 11/29 08:00 김밥천국", "h-1", ZonedDateTime.now()),
         )
 
         val result = ingestService.reprocess(100L)
@@ -141,7 +141,9 @@ class HookTest(
     @Test
     fun `같은 결제를 알리는 다른 알림(시각 · 금액 · 결제수단이 같음)은 결제를 또 만들지 않는다`() {
         post("하나카드\n[Web발신]\n하나0*3*체크승인 김*현 21,000원11/29 17:13 쿠팡이츠", sourceApp = "com.samsung.android.messaging")
-        // 결제 내용을 옮겨 적은 다른 앱의 알림 (가맹점 이름은 다르게 읽힌다)
+        // 같은 결제 문자가 다른 앱(카드사 앱 알림 미러링 등)으로 한 번 더 온다
+        post("하나카드\n[Web발신]\n하나0*3*체크승인 김*현 21,000원11/29 17:13 쿠팡이츠 ", sourceApp = "com.other.sms")
+        // 결제 내용을 옮겨 적은 다른 앱의 알림: 맞는 템플릿이 없어 새 형식으로 묻는다 (결제는 만들지 않는다)
         post(
             "toy / feat/ledger-fx - Claude 완료됨\n배포가 끝났고 외화 환산이 동작합니다. | 결제 | 금액 | 원화 | 분류 | |---|---|---|---| " +
                 "| 11-29 17:13 쿠팡이츠 · 하나카드(0*3*) | 21,000원 | 21,000원 | **식비 > 배달** (가마치 통닭) | …",
@@ -151,9 +153,10 @@ class HookTest(
         post("하나카드\n[Web발신]\n하나0*3*체크승인 김*현 3,000원11/29 17:13 쿠팡이츠", sourceApp = "com.samsung.android.messaging")
 
         assertThat(transactions().map { it.amount.toInt() }).containsExactly(21000, 3000)
-        val ignored = repository.findAll().single { it.sender == "dev.orca.app" }
+        val ignored = repository.findAll().single { it.sender == "com.other.sms" }
         assertThat(ignored.parseStatus).isEqualTo(LedgerParseStatus.IGNORED)
         assertThat(ignored.parseError).contains("같은 결제 알림이 이미 있음")
+        assertThat(repository.findAll().single { it.sender == "dev.orca.app" }.parseStatus).isEqualTo(LedgerParseStatus.PENDING)
     }
 
     @Test

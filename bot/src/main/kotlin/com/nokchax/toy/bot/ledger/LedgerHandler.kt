@@ -7,6 +7,7 @@ import com.nokchax.toy.bot.command.CommandHandler
 import com.nokchax.toy.bot.command.SubCommand
 import com.nokchax.toy.bot.command.TextResponse
 import com.nokchax.toy.common.domain.ledger.Category
+import com.nokchax.toy.common.domain.ledger.LedgerNotificationFilterType
 import com.nokchax.toy.common.domain.ledger.LedgerParseStatus
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
 import com.nokchax.toy.common.exception.botError
@@ -17,6 +18,7 @@ import com.nokchax.toy.common.ledger.LedgerQueryService
 import com.nokchax.toy.common.ledger.LedgerQuestionService
 import com.nokchax.toy.common.ledger.LedgerSummaryService
 import com.nokchax.toy.common.ledger.LedgerTagService
+import com.nokchax.toy.common.ledger.LedgerTemplateService
 import com.nokchax.toy.common.ledger.LedgerWithdrawalService
 import com.nokchax.toy.common.ledger.QuestionView
 import org.springframework.stereotype.Component
@@ -42,6 +44,7 @@ class LedgerHandler(
     private val answerHandler: LedgerAnswerHandler,
     private val tagService: LedgerTagService,
     private val withdrawalService: LedgerWithdrawalService,
+    private val templateService: LedgerTemplateService,
     private val clock: Clock,
 ) : CommandHandler {
 
@@ -283,6 +286,34 @@ class LedgerHandler(
         }
     }
 
+    /** 알림 템플릿 · 필터 · 답을 기다리는 새 형식 초안. 템플릿 추가는 새 형식 알림이 오면 묻고, 직접 넣을 때는 MCP ledger_add_template */
+    @SubCommand("tpl", aliases = ["template"], usage = TPL_USAGE, description = "알림 템플릿 목록 · 지우기")
+    fun templates(request: BotRequest): TextResponse = when (request.arg(0)?.lowercase()) {
+        null, "list", "ls" -> TextResponse(LedgerTemplateFormats.list(templateService.templates(), templateService.filters(), templateService.openProposals(request.chatId)))
+
+        "del", "rm" -> {
+            val template = templateService.deleteTemplate(request.longArg(1, TPL_USAGE))
+            TextResponse("🧩 템플릿 #${template.id} ${template.name} 를 지웠다옹 (만든 결제는 그대로)")
+        }
+
+        else -> botError(TPL_USAGE)
+    }
+
+    @SubCommand("tplok", usage = "/ledger tplok <초안 id>", description = "새 알림 형식 템플릿 추가 (버튼)")
+    fun approveTemplate(request: BotRequest) = TextResponse(LedgerTemplateFormats.approved(templateService.approve(request.chatId, request.longArg(0, "/ledger tplok <초안 id>"))))
+
+    @SubCommand("tplno", usage = "/ledger tplno <초안 id>", description = "새 알림 형식 무시 (버튼)")
+    fun rejectTemplate(request: BotRequest) = TextResponse(LedgerTemplateFormats.rejected(templateService.reject(request.chatId, request.longArg(0, "/ledger tplno <초안 id>"))))
+
+    /** 템플릿 앞의 보낸 앱 필터. 값을 주지 않으면 그 필터를 지운다 */
+    @SubCommand("filter", usage = FILTER_USAGE, description = "알림 필터 (받는 앱 · 거르는 앱)")
+    fun filter(request: BotRequest): TextResponse {
+        val typeArg = request.arg(0) ?: return TextResponse(LedgerTemplateFormats.filters(templateService.filters()))
+        val type = enumArg<LedgerNotificationFilterType>(typeArg, FILTER_USAGE)
+        val values = request.arg(1)?.let { request.rest(1, FILTER_USAGE).split(',', ' ').filter { it.isNotBlank() } } ?: emptyList()
+        return TextResponse(LedgerTemplateFormats.filter(type.name, templateService.setFilter(type, values)))
+    }
+
     private inline fun <reified T : Enum<T>> enumArg(text: String, usage: String): T = enumValues<T>().firstOrNull { it.name.equals(text, ignoreCase = true) } ?: botError(usage)
 
     @SubCommand("agentok", usage = "/ledger agentok <확인 id>", description = "Claude 가 하려는 작업 실행 (버튼)")
@@ -301,6 +332,8 @@ class LedgerHandler(
     companion object {
         private const val LIST_LIMIT = 20
         private const val RAW_LIMIT = 10
+        private const val TPL_USAGE = "/ledger tpl [del <템플릿 id>]"
+        private const val FILTER_USAGE = "/ledger filter [SENDER|SENDER_EXCLUDE [앱,앱...]] (앱을 비우면 그 필터를 지운다)"
         private const val WD_USAGE = "/ledger wd [add <받는쪽> <분류> [-name 이름] | rm <받는쪽>] (예: /lg wd add 홍길동 주거/통신 > 월세 -name 월세)"
         private const val RAW_ADD_USAGE = "/ledger rawadd [-at \"12-03 06:00\"] [-app 앱] <알림 내용> (예: /lg rawadd -at \"12-03 06:00\" -app SOL 출금 50,000원 입출금(1234))"
         private const val EDIT_USAGE = "/ledger edit <결제 id> 가게|수단 <값> (예: /lg edit 11 가게 풍덕천주유소, /lg edit 11 수단 현금)"
