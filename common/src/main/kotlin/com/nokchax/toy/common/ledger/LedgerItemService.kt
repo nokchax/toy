@@ -1,6 +1,7 @@
 package com.nokchax.toy.common.ledger
 
 import com.nokchax.toy.common.domain.ledger.Category
+import com.nokchax.toy.common.domain.ledger.LedgerAskPolicy
 import com.nokchax.toy.common.domain.ledger.LedgerItem
 import com.nokchax.toy.common.domain.ledger.LedgerItemRepository
 import com.nokchax.toy.common.domain.ledger.LedgerItemSource
@@ -73,6 +74,47 @@ class LedgerItemService(
         val saved = replaceItems(transaction, items, LedgerItemSource.ANSWER)
         question.markInterpreted(now)
         return saved
+    }
+
+    /**
+     * 질문을 보내기 직전에 부른다. 같은 가게 · 같은 금액 · 같은 통화의 지난 결제(취소 제외, 품목이 있는 최근 [HISTORY_LOOKBACK] 건)가
+     * 모두 같은 품목(이름 · 수량 · 분류 · 메모)이면 묻지 않고 그 품목으로 채운다. 한 번이라도 다르게 샀거나 지난 품목이 없으면 null (그대로 묻는다).
+     * 처음 나가는 질문만 채운다: 다시 묻기(이미 보냈거나 답·품목이 있는 결제)와 안 묻기로 한 가게는 사람이 묻기를 원한 것이라 건드리지 않는다.
+     * 채우면 질문은 답한 것(해석까지 끝난 것)이 되고, 답은 지난 결제의 답을 그대로 쓴다.
+     */
+    @Transactional
+    fun fillFromHistory(questionId: Long, now: ZonedDateTime): PaymentItems? {
+        val question = questionRepository.findById(questionId).orElse(null) ?: return null
+        if (question.status != LedgerQuestionStatus.WAITING || question.telegramMessageId != null || question.answerText != null) return null
+        val transaction = transactionRepository.findById(question.transactionId).orElseThrow()
+        if (transaction.amount.signum() <= 0 || transaction.canceledAt != null) return null
+        val merchant = transaction.merchantId?.let { merchantRepository.findById(it).orElse(null) } ?: return null
+        if (merchant.askPolicy == LedgerAskPolicy.NEVER) return null
+        if (itemRepository.findAllByTransactionIdInOrderById(listOf(transaction.id)).isNotEmpty()) return null
+
+        val candidates = transactionRepository.findTop20ByMerchantIdAndAmountAndCurrencyAndCanceledAtIsNullAndIdNotOrderByPaidAtDesc(
+            merchant.id,
+            transaction.amount,
+            transaction.currency,
+            transaction.id,
+        )
+        val itemsOf = itemRepository.findAllByTransactionIdInOrderById(candidates.map { it.id }).groupBy { it.transactionId }
+        val past = candidates.filter { it.id in itemsOf }.take(HISTORY_LOOKBACK)
+        val latest = past.firstOrNull() ?: return null
+        val sets = past.map { t -> itemsOf.getValue(t.id).map { HistoryKey(it.name, it.quantity, it.category, it.memo) }.toSet() }
+        if (sets.distinct().size != 1) {
+            log.info { "같은 가게 · 같은 금액의 지난 결제 품목이 여러 가지라 묻는다 (${past.size}건)" }
+            return null
+        }
+
+        val items = itemsOf.getValue(latest.id).map { NewItem(it.name, it.quantity, it.amount, it.category, it.memo) }
+        val answer = questionRepository.findByTransactionId(latest.id)?.answerText?.takeIf { it.isNotBlank() }
+            ?: items.joinToString(", ") { if (it.quantity > 1) "${it.name} ×${it.quantity}" else it.name }
+        val saved = replaceItems(transaction, items, LedgerItemSource.HISTORY)
+        question.answer(answer, now)
+        question.markInterpreted(now)
+        changed(transaction) { "같은 가게 · 같은 금액의 지난 결제 #${latest.id} 품목으로 채움 (품목 ${saved.size}개, 지난 결제 ${past.size}건이 같음)" }
+        return view(transaction)
     }
 
     /** 해석 실패. giveUp 이면 더 시도하지 않는다 (답 원문은 남는다) */
@@ -261,6 +303,11 @@ class LedgerItemService(
     }
 
     companion object {
+        /** 지난 품목으로 채울 때 비교하는 최근 결제 수 */
+        const val HISTORY_LOOKBACK = 5
+
+        private data class HistoryKey(val name: String, val quantity: Int, val category: Category, val memo: String?)
+
         /**
          * 이름 · 개당 금액 · 분류 · 메모가 같은 품목은 수량과 금액을 더해 한 줄로 합친다 (주문내역은 같은 상품을 한 개씩 따로 적는다).
          * 개당 금액이 다르면 (할인 등) 따로 둔다. 처음 나온 순서를 지킨다.
