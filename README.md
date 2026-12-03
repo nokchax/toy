@@ -83,6 +83,7 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 /lg q [ASKED|ANSWERED|SKIPPED…]                  질문과 답 최근 20건
 /lg raw [FAILED|IGNORED…]                        폰에서 받은 알림 원문 최근 10건
 /lg rawadd [-at "12-03 06:00"] [-app 앱] <글>     폰이 못 보낸 알림 원문 넣기
+/lg wd [add <받는쪽> <분류> [-name 이름] | rm <받는쪽>]  은행 출금을 결제로 넣을 상대 (전세대출 이자 · 월세 등)
 /lg tag                                         태그 목록 (여행처럼 결제를 묶어 보기) · 이름 · 기간 · 합계
 /lg tag <태그> [날짜|날짜~날짜]                    보고서: 합계 · 분류별 · 날짜별 · 결제. 기간을 주면 그 기간 결제와 앞으로 들어올 결제에 붙인다 (/lg tag 공주여행 12/5~12/7)
 /lg tag add · rm <결제 id> <태그> · del <태그>       결제 하나 붙이기 · 떼기, 태그 지우기 (결제는 그대로)
@@ -139,7 +140,7 @@ POST   /api/ledger/reprocess                   PARSED 가 아닌 원문을 지�
 PATCH  /api/ledger/transactions/{id}           결제의 가게 · 결제수단 고치기 ({"merchant": "...", "paymentMethod": "..."}, 넘긴 것만)
 ```
 
-MCP 도구 (Streamable HTTP, `POST /mcp`): `list_crawls` · `get_crawl` · `crawl_history` · `preview_crawl` · `register_crawl` · `run_crawl` · `set_crawl_active` · `change_crawl_cron` · `change_crawl_fetch_method` · `set_crawl_track_value` · `crawl_values` · `add_crawl_filter` · `remove_crawl_filter` · `change_crawl_notify_mode` · `delete_crawl` · 가계부 `ledger_raw_messages` · `ledger_transactions` · `ledger_questions` · `ledger_summary` · `ledger_month_report` · `reprocess_ledger` · 고치기 `ledger_categories` · `ledger_recategorize` · `ledger_edit_payment` · `ledger_update_items` · `ledger_cancel_transaction` · `ledger_restore_transaction` · `ledger_delete_transaction` · `ledger_restore_deleted` · `ledger_add_raw_message` · `ledger_reask` · `ledger_skip_question` · `ledger_never_ask` · `ledger_add_category` · `ledger_delete_category` · 태그 `ledger_tags` · `ledger_tag_report` · `ledger_create_tag` · `ledger_tag_transaction` · `ledger_untag_transaction` · `ledger_delete_tag` · 로그 `app_logs` (OpenSearch 검색: 앱 · 레벨 · 결제 id · 요청 id · 검색어 · 기간) · 구글 캘린더 `calendar_list` · `calendar_add` · `calendar_update` · `calendar_delete` · 습관 `habit_list` · `habit_today` · `habit_history` · `habit_add` · `habit_update` · `habit_delete` · `habit_check` · 주문내역 준비 `order_browser_login` · `order_browser_close` · `order_browser_open` (페이지가 부른 데이터 요청 주소 포함) · `order_browser_get` (그 주소를 GET 으로 읽기)
+MCP 도구 (Streamable HTTP, `POST /mcp`): `list_crawls` · `get_crawl` · `crawl_history` · `preview_crawl` · `register_crawl` · `run_crawl` · `set_crawl_active` · `change_crawl_cron` · `change_crawl_fetch_method` · `set_crawl_track_value` · `crawl_values` · `add_crawl_filter` · `remove_crawl_filter` · `change_crawl_notify_mode` · `delete_crawl` · 가계부 `ledger_raw_messages` · `ledger_transactions` · `ledger_questions` · `ledger_summary` · `ledger_month_report` · `reprocess_ledger` · 고치기 `ledger_categories` · `ledger_recategorize` · `ledger_edit_payment` · `ledger_update_items` · `ledger_cancel_transaction` · `ledger_restore_transaction` · `ledger_delete_transaction` · `ledger_restore_deleted` · `ledger_add_raw_message` · 출금 `ledger_withdrawals` · `ledger_record_withdrawals` · `ledger_stop_withdrawals` · `ledger_reask` · `ledger_skip_question` · `ledger_never_ask` · `ledger_add_category` · `ledger_delete_category` · 태그 `ledger_tags` · `ledger_tag_report` · `ledger_create_tag` · `ledger_tag_transaction` · `ledger_untag_transaction` · `ledger_delete_tag` · 로그 `app_logs` (OpenSearch 검색: 앱 · 레벨 · 결제 id · 요청 id · 검색어 · 기간) · 구글 캘린더 `calendar_list` · `calendar_add` · `calendar_update` · `calendar_delete` · 습관 `habit_list` · `habit_today` · `habit_history` · `habit_add` · `habit_update` · `habit_delete` · `habit_check` · 주문내역 준비 `order_browser_login` · `order_browser_close` · `order_browser_open` (페이지가 부른 데이터 요청 주소 포함) · `order_browser_get` (그 주소를 GET 으로 읽기)
 
 ```sh
 # Claude Code 에 등록 (로컬 실행 기준)
@@ -215,6 +216,7 @@ Content-Type: text/plain
   - 취소는 60일 안의 같은 가맹점 · 금액 원거래에 취소 시각을 찍는다. 못 찾으면 음수 금액으로 넣는다.
   - 파서를 고친 뒤 `POST /api/ledger/reprocess` (MCP `reprocess_ledger`) 로 `PARSED` 가 아닌 원문을 다시 처리한다.
   - 폰이 보내지 못한 알림(캡처 등)은 MCP `ledger_add_raw_message` · `/lg rawadd [-at "12-03 06:00"] [-app 앱] <알림 내용>` 으로 받은 시각 · 앱과 함께 옮겨 넣는다. 처리는 폰 알림과 같다 (입출금처럼 결제가 아니면 `IGNORED` 로 원문만 남는다).
+  - 은행 출금 알림("출금 / 금액원 받는쪽 계좌(끝자리) / 시각")은 받는 쪽을 가맹점, 출금 계좌를 결제수단으로 읽는다. 받는 쪽을 출금 기록 상대로 정했을 때만(`ledger_merchants.record_withdrawals`, MCP `ledger_record_withdrawals` · `/lg wd add`) 정한 이름 · 분류로 묻지 않고 결제가 된다. 나머지 출금(이체 등)은 `IGNORED` 로 원문만 남는다.
 - 같은 결제를 두 경로(문자 · 카드사 앱)로 받으면 보낸 앱이 달라서 두 건이 된다. 한 카드에는 한 경로만 받는다.
 
 ### 질문 (4단계)

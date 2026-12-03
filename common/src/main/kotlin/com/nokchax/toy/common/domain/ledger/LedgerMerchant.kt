@@ -34,6 +34,23 @@ class LedgerMerchant(
         askPolicy = LedgerAskPolicy.NEVER
     }
 
+    /** 은행 출금 알림의 받는 쪽이 이 가맹점이면 결제로 넣는다 (전세대출 이자, 월세 등). 아니면 출금은 원문만 남긴다 */
+    @Column(nullable = false, length = 5)
+    var recordWithdrawals: Boolean = false
+        protected set
+
+    /** 출금을 기록할 상대로 정한다: 보여 줄 이름 · 분류를 정하고, 늘 같은 지출이라 묻지 않는다 */
+    fun recordWithdrawals(name: String, category: Category) {
+        recordWithdrawals = true
+        displayName = name
+        remember(category)
+        neverAsk()
+    }
+
+    fun stopRecordingWithdrawals() {
+        recordWithdrawals = false
+    }
+
     /** 이 가게의 분류 (마지막으로 정한 것). 다음 결제를 처음부터 이 분류로 넣는다 */
     @Column(length = LedgerCategoryEntry.NAME_LENGTH)
     var categoryMajor: String? = null

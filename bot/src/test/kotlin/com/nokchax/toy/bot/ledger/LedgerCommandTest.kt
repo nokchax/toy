@@ -121,6 +121,19 @@ class LedgerCommandTest(
     }
 
     @Test
+    fun `출금을 결제로 넣을 상대를 정하고 보고 뺀다`() {
+        assertThat(send("/lg wd").text).contains("출금을 결제로 넣는 상대가 없다옹")
+
+        assertThat(send("/lg wd add 홍길동 주거/통신 > 월세 -name 월세").text).contains("홍길동 로 나가는 돈을 월세 (주거/통신 > 월세) 로 넣는다옹")
+        assertThat(send("/lg wd").text).contains("· 홍길동 → 월세 (주거/통신 > 월세)")
+        assertThat(send("/lg wd add 김철수 없는분류").text).doesNotContain("넣는다옹")
+
+        assertThat(send("/lg wd rm 홍길동").text).contains("이제 결제로 넣지 않는다옹")
+        assertThat(send("/lg wd rm 홍길동").text).contains("출금을 기록하는 상대가 아니다옹")
+        assertThat(send("/lg wd 모름").text).startsWith("/ledger wd")
+    }
+
+    @Test
     fun `태그는 기간으로 붙이고, 보고서 · 목록 · 결제 목록에 보이고, 떼고 지워도 결제는 남는다`() {
         val id = payment()
 

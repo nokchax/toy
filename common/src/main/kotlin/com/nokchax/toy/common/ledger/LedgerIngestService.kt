@@ -147,6 +147,10 @@ class LedgerIngestService(
             is ParseResult.Failure -> raw.markFailed(result.reason)
 
             is ParseResult.Payment -> {
+                if (result.withdrawal && !recordsWithdrawals(raw.chatId, result.merchant)) {
+                    raw.markIgnored("출금 (결제로 넣는 상대가 아님: ${result.merchant})")
+                    return raw.parseStatus
+                }
                 duplicateOf(raw, result)?.let {
                     raw.markIgnored("같은 결제 알림이 이미 있음 (결제 #${it.id}: 같은 시각 · 금액 · 결제수단)")
                     return raw.parseStatus
@@ -267,6 +271,9 @@ class LedgerIngestService(
         tagService.autoTag(transaction)
         questionService.createFor(transaction, merchant, ZonedDateTime.now(clock))
     }
+
+    /** 출금 알림은 받는 쪽을 출금 기록 상대로 정했을 때만 결제로 넣는다 (LedgerWithdrawalService) */
+    private fun recordsWithdrawals(chatId: Long, counterparty: String): Boolean = merchantRepository.findByChatIdAndRawName(chatId, counterparty.ellipsis(LedgerMerchant.RAW_NAME_LENGTH))?.recordWithdrawals == true
 
     private fun merchantOf(chatId: Long, name: String): LedgerMerchant {
         val rawName = name.ellipsis(LedgerMerchant.RAW_NAME_LENGTH)

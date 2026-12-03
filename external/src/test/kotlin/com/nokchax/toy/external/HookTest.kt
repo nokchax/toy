@@ -2,11 +2,13 @@ package com.nokchax.toy.external
 
 import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
 import com.nokchax.toy.common.domain.ledger.LedgerParseStatus
+import com.nokchax.toy.common.domain.ledger.LedgerQuestionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerRawMessage
 import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
 import com.nokchax.toy.common.domain.ledger.LedgerRawSource
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.ledger.LedgerIngestService
+import com.nokchax.toy.common.ledger.LedgerWithdrawalService
 import com.nokchax.toy.external.hook.HookRateLimiter
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -34,6 +36,8 @@ class HookTest(
     @Autowired private val transactionRepository: LedgerTransactionRepository,
     @Autowired private val merchantRepository: LedgerMerchantRepository,
     @Autowired private val ingestService: LedgerIngestService,
+    @Autowired private val withdrawalService: LedgerWithdrawalService,
+    @Autowired private val questionRepository: LedgerQuestionRepository,
 ) {
     @LocalServerPort
     private var port: Int = 0
@@ -54,6 +58,7 @@ class HookTest(
 
     @BeforeEach
     fun clean() {
+        questionRepository.deleteAll()
         transactionRepository.deleteAll()
         merchantRepository.deleteAll()
         repository.deleteAll()
@@ -169,6 +174,32 @@ class HookTest(
         post("₩4,000 결제 완료\n순 김밥", sourceApp = "com.samsung.android.spay")
         post("₩4,500 결제 완료\n순김밥", sourceApp = "com.samsung.android.spay")
         assertThat(transactions().map { it.amount.toInt() }).containsExactly(4000, 4500)
+    }
+
+    @Test
+    fun `출금 알림은 정한 상대만 묻지 않고 정한 이름 · 분류로 결제가 되고, 나머지 출금은 원문만 남는다`() {
+        val now = ZonedDateTime.now(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("MM.dd HH:mm"))
+        fun withdrawal(amount: String, to: String) = "출금\n${amount}원 $to 입출금(1234)\r\n$now"
+        val bank = "com.shinhan.sbanking"
+
+        post(withdrawal("400,000", "홍길동"), sourceApp = bank)
+        assertThat(transactions()).isEmpty()
+        assertThat(repository.findAll().single().parseError).contains("결제로 넣는 상대가 아님: 홍길동")
+
+        withdrawalService.add(100L, "홍길동", "월세", "주거/통신 > 월세")
+        assertThat(ingestService.reprocess(100L).parsed).isEqualTo(1)
+        post(withdrawal("30,000", "김철수"), sourceApp = bank)
+
+        val rent = transactions().single()
+        assertThat(rent.amount).isEqualByComparingTo("400000")
+        assertThat(rent.paymentMethod).isEqualTo("입출금(1234)")
+        assertThat(rent.category?.label).isEqualTo("주거/통신 > 월세")
+        assertThat(merchantRepository.findById(rent.merchantId!!).orElseThrow().displayName).isEqualTo("월세")
+        assertThat(questionRepository.count()).isZero()
+
+        assertThat(withdrawalService.list(100L).map { it.counterparty to it.name }).containsExactly("홍길동" to "월세")
+        withdrawalService.remove(100L, "홍길동")
+        assertThat(withdrawalService.list(100L)).isEmpty()
     }
 
     @Test

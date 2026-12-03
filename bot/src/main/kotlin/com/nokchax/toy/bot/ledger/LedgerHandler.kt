@@ -17,6 +17,7 @@ import com.nokchax.toy.common.ledger.LedgerQueryService
 import com.nokchax.toy.common.ledger.LedgerQuestionService
 import com.nokchax.toy.common.ledger.LedgerSummaryService
 import com.nokchax.toy.common.ledger.LedgerTagService
+import com.nokchax.toy.common.ledger.LedgerWithdrawalService
 import com.nokchax.toy.common.ledger.QuestionView
 import org.springframework.stereotype.Component
 import java.time.Clock
@@ -40,6 +41,7 @@ class LedgerHandler(
     private val ingestService: LedgerIngestService,
     private val answerHandler: LedgerAnswerHandler,
     private val tagService: LedgerTagService,
+    private val withdrawalService: LedgerWithdrawalService,
     private val clock: Clock,
 ) : CommandHandler {
 
@@ -210,6 +212,34 @@ class LedgerHandler(
         return TextResponse(LedgerFormats.rawMessages(queryService.rawMessages(request.chatId, status), status, RAW_LIMIT))
     }
 
+    /** 은행 출금 알림을 결제로 넣을 상대: 목록 · 추가 · 빼기. 이미 받은 출금은 MCP reprocess_ledger 로 다시 처리하면 결제가 된다 */
+    @SubCommand("wd", aliases = ["withdraw"], usage = WD_USAGE, description = "출금 알림을 결제로 넣을 상대 (전세대출 이자 · 월세 등)")
+    fun withdrawals(request: BotRequest): TextResponse {
+        val text = when (request.arg(0)?.lowercase()) {
+            null -> {
+                val list = withdrawalService.list(request.chatId)
+                if (list.isEmpty()) {
+                    "🏦 출금을 결제로 넣는 상대가 없다옹\n$WD_USAGE"
+                } else {
+                    "🏦 출금을 결제로 넣는 상대\n" + list.joinToString("\n") { "· ${it.counterparty} → ${it.name} (${it.category ?: "분류 없음"})" }
+                }
+            }
+
+            "add" -> {
+                val target = withdrawalService.add(request.chatId, request.arg(1, WD_USAGE), request.option("name"), request.rest(2, WD_USAGE))
+                "🏦 다음 출금부터 ${target.counterparty} 로 나가는 돈을 ${target.name} (${target.category}) 로 넣는다옹"
+            }
+
+            "rm", "del" -> {
+                val target = withdrawalService.remove(request.chatId, request.arg(1, WD_USAGE))
+                "🏦 ${target.counterparty} 출금은 이제 결제로 넣지 않는다옹 (넣은 결제는 그대로)"
+            }
+
+            else -> botError(WD_USAGE)
+        }
+        return TextResponse(text)
+    }
+
     /** 폰이 보내지 못한 알림을 옮겨 넣기. 텔레그램 명령은 줄바꿈이 공백이 된다 (파서는 상관없다) */
     @SubCommand("rawadd", usage = RAW_ADD_USAGE, description = "폰이 못 보낸 알림 원문 넣기 (결제면 결제가 되고, 아니면 원문만 남는다)")
     fun rawAdd(request: BotRequest): TextResponse {
@@ -271,6 +301,7 @@ class LedgerHandler(
     companion object {
         private const val LIST_LIMIT = 20
         private const val RAW_LIMIT = 10
+        private const val WD_USAGE = "/ledger wd [add <받는쪽> <분류> [-name 이름] | rm <받는쪽>] (예: /lg wd add 홍길동 주거/통신 > 월세 -name 월세)"
         private const val RAW_ADD_USAGE = "/ledger rawadd [-at \"12-03 06:00\"] [-app 앱] <알림 내용> (예: /lg rawadd -at \"12-03 06:00\" -app SOL 출금 50,000원 입출금(1234))"
         private const val EDIT_USAGE = "/ledger edit <결제 id> 가게|수단 <값> (예: /lg edit 11 가게 풍덕천주유소, /lg edit 11 수단 현금)"
 

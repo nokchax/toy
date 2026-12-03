@@ -188,6 +188,24 @@ class NotificationParserTest {
     }
 
     @Test
+    fun `은행 출금 알림은 받는 쪽을 가맹점, 출금 계좌를 결제수단으로 읽는다 (입금은 결제가 아님)`() {
+        val toPerson = payment("출금\n400,000원 홍길동 입출금(1234)\r\n11.29 11:21")
+        assertThat(toPerson.withdrawal).isTrue()
+        assertThat(toPerson.merchant).isEqualTo("홍길동")
+        assertThat(toPerson.paymentMethod).isEqualTo("입출금(1234)")
+        assertThat(toPerson.amount).isEqualByComparingTo("400000")
+        assertThat(toPerson.paidAt).isEqualTo(at(11, 29, 11, 21))
+
+        val toAccount = payment("출금\n1,090,980원 110123456789 입출금(1234)\n11.29 06:00")
+        assertThat(toAccount.merchant).isEqualTo("110123456789")
+        assertThat(toAccount.amount).isEqualByComparingTo("1090980")
+
+        assertThat(NotificationParser.parse("입금\n2,000,000원 주식회사가나 입출금(1234)\n11.29 09:00", receivedAt)).isInstanceOf(ParseResult.NotPayment::class.java)
+        // 카드 결제는 출금이 아니다
+        assertThat(payment("하나카드\n[Web발신]\n하나0*3*체크승인 김*현 4,000원11/29 12:34 순김밥").withdrawal).isFalse()
+    }
+
+    @Test
     fun `누적 · 잔액은 금액이 아니다`() {
         val p = payment("우리카드 체크 승인 잔액 1,000,000원 3,300원 11/29 12:00 버스")
 

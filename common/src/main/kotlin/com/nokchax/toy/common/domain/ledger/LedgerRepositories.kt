@@ -24,6 +24,9 @@ interface LedgerRawMessageRepository : JpaRepository<LedgerRawMessage, Long> {
 interface LedgerMerchantRepository : JpaRepository<LedgerMerchant, Long> {
     fun findByChatIdAndRawName(chatId: Long, rawName: String): LedgerMerchant?
 
+    /** 출금을 결제로 넣는 상대 (LedgerWithdrawalService) */
+    fun findAllByChatIdAndRecordWithdrawalsOrderById(chatId: Long, recordWithdrawals: Boolean): List<LedgerMerchant>
+
     /**
      * 분류를 추정할 가게: 기억한 분류가 없고 아직 추정하지 않았는데, 분류 없는 결제가 있고 그 결제를 더 물을 일이 없다
      * (질문이 없거나 = 안 묻는 가게, 건너뜀 · 취소)
