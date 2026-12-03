@@ -45,6 +45,21 @@ class NotificationParserTest {
     }
 
     @Test
+    fun `전자결재 알림은 어느 앱에서 오든 결제가 아니다`() {
+        val approval = "카카오그룹 전자결재시스템\n요청한 결재 문서가 승인완료 되었습니다.\n[개인법인카드 정산서]\n20,261,130원"
+        val expected = ParseResult.NotPayment("전자결재 알림")
+
+        assertThat(NotificationParser.parse(approval, receivedAt, "com.kakao.talk")).isEqualTo(expected)
+        assertThat(NotificationParser.parse(approval, receivedAt)).isEqualTo(expected)
+        assertThat(NotificationParser.parse("결재 문서가 승인되었습니다. 법인카드 사용 12,500원", receivedAt, "com.kakao.talk")).isEqualTo(expected)
+        assertThat(NotificationParser.parse("기안자: 홍길동\n법인카드 결제 정산 54,000원", receivedAt)).isEqualTo(expected)
+
+        // 카카오톡으로 오는 카드사 알림톡은 그대로 결제
+        val p = NotificationParser.parse("신한카드(1234)승인 홍*동 12,500원 11/29 12:34 스타벅스강남점", receivedAt, "com.kakao.talk") as ParseResult.Payment
+        assertThat(p.amount).isEqualByComparingTo("12500")
+    }
+
+    @Test
     fun `한 줄 문자 (신한 형식)`() {
         val p = payment("[Web발신]\n신한카드(1234)승인 홍*동 12,500원(일시불)11/29 12:34 스타벅스강남점 누적1,234,567원")
 
