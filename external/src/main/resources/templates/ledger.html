@@ -10,20 +10,23 @@
     <span th:text="${title}">2026년 11월</span>
     <a th:if="${nextMonth != null}" th:href="@{/ledger(month=${nextMonth})}" aria-label="다음 달">›</a>
   </div>
-  <div class="hero" th:text="${stats.total}">0원</div>
-  <div class="hero-sub">
+  <!-- 아래 숫자 · 분류 · 막대는 ledger.js 가 data-stats 로 다시 그린다 (통계에서 뺀 분류를 빼고). 서버 글자는 스크립트 전 · 없을 때 -->
+  <div id="ledger-stats" th:data-stats="${statsData}">
+  <div class="hero" id="stat-total" th:text="${stats.total}">0원</div>
+  <div class="hero-sub" id="stat-sub">
     <span th:text="${stats.count} + '건 · 하루 평균 ' + ${stats.dailyAverage}">0건</span>
     <th:block th:if="${stats.change != null}"> · 지난달보다 <span th:class="${stats.up} ? 'bad' : 'good'" th:text="${stats.change}">0원</span></th:block>
     <th:block th:if="${stats.unconverted > 0}"><br><span class="faint" th:text="'환산 전 외화 ' + ${stats.unconverted} + '건은 합계에서 빠졌어요'"></span></th:block>
   </div>
+  <div class="stats-off-bar" id="stat-excluded" hidden></div>
 
-  <h2>어디에 썼나요</h2>
-  <p th:if="${#lists.isEmpty(shares)}" class="empty">이 달 결제가 없어요.</p>
+  <div class="h2-row"><h2>어디에 썼나요</h2><span class="faint" id="stat-hint" hidden>눌러서 소분류를 보고, 스위치로 통계에서 빼요</span></div>
+  <p th:if="${#lists.isEmpty(shares)}" class="empty" id="stat-empty">이 달 결제가 없어요.</p>
   <th:block th:unless="${#lists.isEmpty(shares)}">
-    <div class="stack" role="img" aria-label="분류별 비중">
+    <div class="stack" id="stat-stack" role="img" aria-label="분류별 비중">
       <span th:each="s : ${shares}" th:class="${s.colorClass}" th:style="${s.widthStyle}" th:title="${s.major + ' ' + s.percent + '%'}"></span>
     </div>
-    <div class="legend">
+    <div class="legend" id="stat-legend">
       <div class="row" th:each="s : ${shares}">
         <span class="dot" th:classappend="${s.colorClass}"></span>
         <span class="name"><span th:text="${s.major}">식비</span> <span class="sub" th:text="${s.minors}">배달 · 외식</span></span>
@@ -32,6 +35,8 @@
       </div>
     </div>
   </th:block>
+  <div class="stats-off-list" id="stat-off-list" hidden></div>
+  </div>
 
   <h2>결제 내역</h2>
   <p th:if="${#lists.isEmpty(days)}" class="empty">이 달 결제가 없어요.</p>
@@ -48,13 +53,15 @@
   </details>
 
   <h2>달마다</h2>
-  <div class="bars">
-    <a class="bar-row" th:each="m : ${months}" th:classappend="${m.current} ? 'current'" th:href="@{/ledger(month=${m.month})}">
+  <div class="bars" id="stat-months">
+    <a class="bar-row" th:each="m : ${months}" th:classappend="${m.current} ? 'current'" th:href="@{/ledger(month=${m.month})}" th:data-month="${m.month}">
       <span class="label" th:text="${m.label}">11월</span>
       <span class="track"><span class="fill" th:style="${m.widthStyle}"></span></span>
       <span class="value" th:text="${m.amount}">0원</span>
     </a>
   </div>
+  <p class="faint stats-off-note" id="stat-months-note" hidden>통계에서 뺀 분류는 막대에서도 뺐어요</p>
 </main>
+<script th:src="@{/ledger.js}"></script>
 </body>
 </html>

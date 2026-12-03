@@ -6,15 +6,18 @@ import com.nokchax.toy.common.ledger.CategoryShare
 import com.nokchax.toy.common.ledger.ItemView
 import com.nokchax.toy.common.ledger.LedgerQueryService
 import com.nokchax.toy.common.ledger.LedgerSummaryService
+import com.nokchax.toy.common.ledger.MonthBreakdown
 import com.nokchax.toy.common.ledger.MonthReport
-import com.nokchax.toy.common.ledger.MonthTotal
 import com.nokchax.toy.common.ledger.TransactionView
 import org.springframework.stereotype.Controller
 import org.springframework.ui.Model
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestParam
+import tools.jackson.databind.json.JsonMapper
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.Clock
+import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -56,11 +59,16 @@ class LedgerPageController(
         model.addAttribute("days", DayGroup.of(rows.take(FIRST_ROWS)))
         model.addAttribute("moreDays", DayGroup.of(rows.drop(FIRST_ROWS)))
         model.addAttribute("moreCount", (rows.size - FIRST_ROWS).coerceAtLeast(0))
-        model.addAttribute("months", MonthRow.of(summaryService.monthlyTotals(chatId, selected, MONTHS), selected))
+        val breakdown = summaryService.monthlyBreakdown(chatId, selected, MONTHS)
+        model.addAttribute("months", MonthRow.of(breakdown, selected))
+        // 통계에서 뺄 분류를 고르면 브라우저(ledger.js)가 이것으로 다시 계산한다. 하루 평균은 MonthReport 와 같은 날 수로 나눈다
+        val days = if (selected == current) LocalDate.now(clock).dayOfMonth else selected.lengthOfMonth()
+        model.addAttribute("statsData", JSON.writeValueAsString(StatsData.of(breakdown, days)))
         return "ledger"
     }
 
     companion object {
+        private val JSON = JsonMapper.builder().build()
         private const val MONTHS = 6
 
         /** 처음에 보여 줄 결제 수. 나머지는 "더 보기" 로 편다 */
@@ -160,6 +168,8 @@ data class LedgerRow(
     val krw: String?,
     val paymentMethod: String,
     val canceled: Boolean,
+    /** 통계 분류 (StatsData.key). 취소된 결제는 통계에 들지 않으므로 null */
+    val statsKey: String?,
 ) {
     companion object {
         private val TIME = DateTimeFormatter.ofPattern("HH:mm")
@@ -187,6 +197,7 @@ data class LedgerRow(
                 krw = t.amountKrw?.takeIf { t.currency != "KRW" }?.let { "≈${it.number()}원" },
                 paymentMethod = t.paymentMethod ?: "",
                 canceled = t.canceledAt != null,
+                statsKey = if (t.canceledAt != null) null else StatsData.key(t.category?.major ?: LedgerSummaryService.UNCATEGORIZED, t.category?.minor),
             )
         }
 
@@ -205,12 +216,39 @@ data class LedgerRow(
 /** 달마다 합계 한 줄 (최근 달부터). 막대는 가장 많이 쓴 달 대비 */
 data class MonthRow(val label: String, val month: String, val amount: String, val widthStyle: String, val current: Boolean) {
     companion object {
-        fun of(totals: List<MonthTotal>, selected: YearMonth): List<MonthRow> {
+        fun of(totals: List<MonthBreakdown>, selected: YearMonth): List<MonthRow> {
             val max = totals.maxOfOrNull { it.total.amount }?.takeIf { it.signum() > 0 } ?: BigDecimal.ONE
             return totals.asReversed().map {
                 val ratio = (it.total.amount.max(BigDecimal.ZERO).toDouble() / max.toDouble() * 100).coerceIn(0.0, 100.0)
                 MonthRow("${it.month.monthValue}월", it.month.toString(), "${it.total.amount.number()}원", "width: $ratio%", it.month == selected)
             }
         }
+    }
+}
+
+/**
+ * 통계에서 분류를 뺄 때 브라우저가 다시 계산할 재료 (ledger.js 가 data-stats 로 읽는다).
+ * months 는 오래된 달부터, 마지막이 고른 달이고 그 앞이 지난달이다. 금액은 원 단위 정수
+ */
+data class StatsData(val days: Int, val months: List<StatsMonth>) {
+    data class StatsMonth(val label: String, val count: Int, val unconverted: Int, val groups: List<StatsGroup>)
+
+    /** key: "대분류>소분류" (소분류가 없으면 "대분류>"). 결제 줄의 data-stats-key 와 같다 */
+    data class StatsGroup(val key: String, val major: String, val minor: String?, val amount: Long, val count: Int)
+
+    companion object {
+        fun key(major: String, minor: String?) = "$major>${minor ?: ""}"
+
+        fun of(breakdown: List<MonthBreakdown>, days: Int) = StatsData(
+            days = days,
+            months = breakdown.map { m ->
+                StatsMonth(
+                    label = "${m.month.monthValue}월",
+                    count = m.total.count,
+                    unconverted = m.total.unconverted,
+                    groups = m.categories.map { StatsGroup(key(it.major, it.minor), it.major, it.minor, it.amount.setScale(0, RoundingMode.HALF_UP).toLong(), it.count) },
+                )
+            },
+        )
     }
 }

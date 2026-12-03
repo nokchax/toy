@@ -1,0 +1,196 @@
+/*
+ * 가계부 통계에서 분류 빼기: 분류를 누르면 소분류와 비율이 펼쳐지고, 스위치로 그 소분류를 통계에서 뺀다.
+ * 뺀 분류는 이 브라우저에만 둔다 (localStorage). 결제 · 분류 데이터는 그대로이고 봇 · MCP 통계에는 영향이 없다.
+ * 합계 · 건수 · 하루 평균 · 지난달 대비 · 분류 비중 · 달마다 막대를 서버가 준 분류별 합계(data-stats)로 다시 계산한다.
+ */
+(() => {
+  const root = document.getElementById('ledger-stats');
+  if (!root || !root.dataset.stats) return;
+  const data = JSON.parse(root.dataset.stats);
+  const months = data.months;
+  const current = months[months.length - 1];
+  const previous = months[months.length - 2];
+  if (!current) return;
+
+  const STORE = 'toy.ledger.statsOff';
+  const off = new Set(load());
+  const open = new Set();
+
+  function load() {
+    try {
+      const v = JSON.parse(localStorage.getItem(STORE) || '[]');
+      return Array.isArray(v) ? v.filter((k) => typeof k === 'string') : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function save() {
+    try { localStorage.setItem(STORE, JSON.stringify([...off])); } catch (e) { /* 저장 못 해도 이번 화면에는 반영 */ }
+  }
+
+  const won = (n) => `${Math.round(n).toLocaleString('ko-KR')}원`;
+  const pct = (part, whole) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
+  const label = (g) => (g.minor ? `${g.major} > ${g.minor}` : g.major);
+  const included = (m) => m.groups.filter((g) => !off.has(g.key));
+  const sum = (groups) => groups.reduce((a, g) => a + g.amount, 0);
+
+  function el(tag, className, text) {
+    const e = document.createElement(tag);
+    if (className) e.className = className;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  function toggle(key) {
+    if (off.has(key)) off.delete(key); else off.add(key);
+    save();
+    render();
+  }
+
+  function switchButton(key, on, name) {
+    const b = el('button', 'switch');
+    b.type = 'button';
+    b.setAttribute('role', 'switch');
+    b.setAttribute('aria-checked', String(on));
+    b.setAttribute('aria-label', `${name} 통계에 ${on ? '넣음' : '뺌'}`);
+    b.addEventListener('click', () => toggle(key));
+    return b;
+  }
+
+  function renderHero() {
+    const total = sum(included(current));
+    const count = current.count - current.groups.filter((g) => off.has(g.key)).reduce((a, g) => a + g.count, 0);
+    document.getElementById('stat-total').textContent = won(total);
+
+    const sub = document.getElementById('stat-sub');
+    sub.replaceChildren(el('span', null, `${count}건 · 하루 평균 ${won(total / data.days)}`));
+    const prev = previous ? sum(included(previous)) : 0;
+    if (prev > 0) {
+      const diff = total - prev;
+      const p = pct(Math.abs(diff), prev);
+      const text = diff > 0 ? `${won(diff)} 더 썼어요 (▲${p}%)` : diff < 0 ? `${won(-diff)} 덜 썼어요 (▼${p}%)` : '똑같이 썼어요';
+      sub.append(' · 지난달보다 ', el('span', diff > 0 ? 'bad' : 'good', text));
+    }
+    if (current.unconverted > 0) {
+      sub.append(el('br'), el('span', 'faint', `환산 전 외화 ${current.unconverted}건은 합계에서 빠졌어요`));
+    }
+
+    const bar = document.getElementById('stat-excluded');
+    bar.hidden = off.size === 0;
+    if (off.size > 0) {
+      const amount = sum(current.groups.filter((g) => off.has(g.key)));
+      const reset = el('button', 'link-button', '모두 넣기');
+      reset.type = 'button';
+      reset.addEventListener('click', () => { off.clear(); save(); render(); });
+      bar.replaceChildren(el('span', null, `통계에서 ${off.size}개 뺐어요 · 이 달 ${won(amount)}`), reset);
+    }
+  }
+
+  function renderLegend() {
+    const legend = document.getElementById('stat-legend');
+    const stack = document.getElementById('stat-stack');
+    if (!legend || !stack) return;
+    document.getElementById('stat-hint').hidden = false;
+
+    const total = sum(included(current));
+    const byMajor = new Map();
+    current.groups.forEach((g) => {
+      if (!byMajor.has(g.major)) byMajor.set(g.major, []);
+      byMajor.get(g.major).push(g);
+    });
+    const majors = [...byMajor.entries()]
+      .map(([major, groups]) => ({ major, groups: groups.sort((a, b) => b.amount - a.amount), amount: sum(groups.filter((g) => !off.has(g.key))) }))
+      .filter((m) => m.amount > 0)
+      .sort((a, b) => b.amount - a.amount);
+
+    stack.replaceChildren(...majors.map((m, i) => {
+      const s = el('span', `c${Math.min(i + 1, 5)}`);
+      s.style.width = `${total > 0 ? (m.amount / total) * 100 : 0}%`;
+      s.title = `${m.major} ${pct(m.amount, total)}%`;
+      return s;
+    }));
+
+    legend.replaceChildren(...majors.map((m, i) => {
+      const share = el('div', 'share');
+      const row = el('button', 'row');
+      row.type = 'button';
+      row.setAttribute('aria-expanded', String(open.has(m.major)));
+      const name = el('span', 'name');
+      name.append(el('span', null, m.major), ' ', el('span', 'sub', m.groups.filter((g) => g.minor && !off.has(g.key)).map((g) => g.minor).join(' · ')));
+      row.append(el('span', `dot c${Math.min(i + 1, 5)}`), name, el('span', 'amount', won(m.amount)), el('span', 'pct', `${pct(m.amount, total)}%`));
+      row.addEventListener('click', () => {
+        if (open.has(m.major)) open.delete(m.major); else open.add(m.major);
+        renderLegend();
+      });
+      share.append(row);
+
+      if (open.has(m.major)) {
+        const minors = el('div', 'minors');
+        m.groups.forEach((g) => {
+          const on = !off.has(g.key);
+          const line = el('div', on ? 'minor' : 'minor off');
+          const track = el('span', 'track');
+          const fill = el('span', 'fill');
+          fill.style.width = `${on ? pct(g.amount, m.amount) : 0}%`;
+          track.append(fill);
+          line.append(
+            el('span', 'mname', g.minor || '소분류 없음'),
+            track,
+            el('span', 'mamount', won(g.amount)),
+            el('span', 'mpct', on ? `${pct(g.amount, m.amount)}%` : '뺌'),
+            switchButton(g.key, on, label(g)),
+          );
+          minors.append(line);
+        });
+        share.append(minors);
+      }
+      return share;
+    }));
+  }
+
+  /** 뺀 분류 목록 (대분류가 통째로 빠지면 위 목록에서 사라지므로 여기서 다시 넣는다) */
+  function renderOffList() {
+    const list = document.getElementById('stat-off-list');
+    list.hidden = off.size === 0;
+    if (off.size === 0) return;
+    const amounts = new Map(current.groups.map((g) => [g.key, g]));
+    const rows = [...off].sort().map((key) => {
+      const g = amounts.get(key) || { key, major: key.split('>')[0], minor: key.split('>')[1] || null, amount: 0 };
+      const line = el('div', 'minor off');
+      line.append(el('span', 'mname', label(g)), el('span', 'mamount', won(g.amount)), switchButton(key, false, label(g)));
+      return line;
+    });
+    list.replaceChildren(el('div', 'faint', '통계에서 뺀 분류 · 스위치를 켜면 다시 넣어요'), ...rows);
+  }
+
+  function renderMonths() {
+    const values = new Map(months.map((m, i) => [i, sum(included(m))]));
+    const max = Math.max(1, ...values.values());
+    // 서버는 최근 달부터 그린다
+    const rows = [...document.querySelectorAll('#stat-months .bar-row')];
+    rows.forEach((row, j) => {
+      const v = values.get(months.length - 1 - j);
+      if (v == null) return;
+      row.querySelector('.fill').style.width = `${Math.min(100, Math.max(0, (v / max) * 100))}%`;
+      row.querySelector('.value').textContent = won(v);
+    });
+    document.getElementById('stat-months-note').hidden = off.size === 0;
+  }
+
+  function renderPayments() {
+    document.querySelectorAll('.item[data-stats-key]').forEach((item) => {
+      item.classList.toggle('stats-off', off.has(item.dataset.statsKey));
+    });
+  }
+
+  function render() {
+    renderHero();
+    renderLegend();
+    renderOffList();
+    renderMonths();
+    renderPayments();
+  }
+
+  render();
+})();

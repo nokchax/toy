@@ -154,10 +154,16 @@ class ExternalApplicationTest(
 
         assertThat(response.status).isEqualTo(200)
         val body = response.body()
-        assertThat(body).contains("<div class=\"hero\">21,000원</div>", "쿠팡이츠", "<span class=\"tag\">배달</span>", "<span class=\"amount\">21,000원</span>", "<span class=\"pct\">100%</span>", "item canceled")
+        assertThat(body).contains("<div class=\"hero\" id=\"stat-total\">21,000원</div>", "쿠팡이츠", "<span class=\"tag\">배달</span>", "<span class=\"amount\">21,000원</span>", "<span class=\"pct\">100%</span>", "item canceled")
         assertThat(Regex("""class="bar-row""").findAll(body).count()).isEqualTo(6)
+        // 통계에서 분류를 빼면 브라우저가 다시 계산할 재료: 분류별 금액 · 건수 (취소 제외), 결제 줄의 분류 키
+        assertThat(body).contains(
+            "/ledger.js",
+            "&quot;key&quot;:&quot;식비&gt;배달&quot;,&quot;major&quot;:&quot;식비&quot;,&quot;minor&quot;:&quot;배달&quot;,&quot;amount&quot;:21000,&quot;count&quot;:1",
+            "data-stats-key=\"식비&gt;배달\"",
+        )
         // 다음 달 · 잘못된 달은 이번 달로
-        assertThat(owner("/ledger?month=2999-01").body()).contains("<div class=\"hero\">21,000원</div>")
+        assertThat(owner("/ledger?month=2999-01").body()).contains("<div class=\"hero\" id=\"stat-total\">21,000원</div>")
 
         transactionRepository.deleteAll()
         merchantRepository.deleteAll()
