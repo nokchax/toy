@@ -215,6 +215,8 @@ h2 { font-size: 18px; margin: 56px 0 12px; }
 .switch[aria-checked="true"]::after { left: 17px; }
 .stats-off-note { font-size: 13px; margin-top: 10px; }
 .stats-off-list[hidden] { display: none; }
+.off-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; font: inherit; font-size: 13px; color: var(--muted); background: none; border: none; padding: 0; text-align: left; cursor: pointer; }
+.off-head .chevron { color: var(--accent); font-weight: 600; flex: none; }
 .item .stats-off-tag { display: none; background: var(--line); color: var(--muted); }
 .item.stats-off .stats-off-tag { display: inline-block; }
 .item.stats-off .amount { color: var(--faint); }
