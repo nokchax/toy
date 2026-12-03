@@ -75,16 +75,6 @@
     if (current.unconverted > 0) {
       sub.append(el('br'), el('span', 'faint', `환산 전 외화 ${current.unconverted}건은 합계에서 빠졌어요`));
     }
-
-    const bar = document.getElementById('stat-excluded');
-    bar.hidden = off.size === 0;
-    if (off.size > 0) {
-      const amount = sum(current.groups.filter((g) => off.has(g.key)));
-      const reset = el('button', 'link-button', '모두 넣기');
-      reset.type = 'button';
-      reset.addEventListener('click', () => { off.clear(); save(); render(); });
-      bar.replaceChildren(el('span', null, `통계에서 ${off.size}개 뺐어요 · 이 달 ${won(amount)}`), reset);
-    }
   }
 
   function renderLegend() {

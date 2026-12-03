@@ -213,10 +213,8 @@ h2 { font-size: 18px; margin: 56px 0 12px; }
 .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 8px; background: var(--bg); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2); transition: left 0.15s; }
 .switch[aria-checked="true"] { background: var(--accent); }
 .switch[aria-checked="true"]::after { left: 17px; }
-.stats-off-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; padding: 10px 14px; border-radius: 12px; background: var(--accent-bg); color: var(--accent); font-size: 14px; }
-.stats-off-bar .link-button { color: var(--accent); font-weight: 600; min-height: 32px; }
 .stats-off-note { font-size: 13px; margin-top: 10px; }
-.stats-off-bar[hidden], .stats-off-list[hidden] { display: none; }
+.stats-off-list[hidden] { display: none; }
 .item .stats-off-tag { display: none; background: var(--line); color: var(--muted); }
 .item.stats-off .stats-off-tag { display: inline-block; }
 .item.stats-off .amount { color: var(--faint); }

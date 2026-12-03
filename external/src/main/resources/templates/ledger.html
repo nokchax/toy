@@ -18,7 +18,6 @@
     <th:block th:if="${stats.change != null}"> · 지난달보다 <span th:class="${stats.up} ? 'bad' : 'good'" th:text="${stats.change}">0원</span></th:block>
     <th:block th:if="${stats.unconverted > 0}"><br><span class="faint" th:text="'환산 전 외화 ' + ${stats.unconverted} + '건은 합계에서 빠졌어요'"></span></th:block>
   </div>
-  <div class="stats-off-bar" id="stat-excluded" hidden></div>
 
   <div class="h2-row"><h2>어디에 썼나요</h2><span class="faint" id="stat-hint" hidden>눌러서 소분류를 보고, 스위치로 통계에서 빼요</span></div>
   <p th:if="${#lists.isEmpty(shares)}" class="empty" id="stat-empty">이 달 결제가 없어요.</p>
