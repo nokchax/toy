@@ -25,7 +25,9 @@ import com.nokchax.toy.common.domain.apilog.ApiProvider
 import com.nokchax.toy.common.domain.ledger.Category
 import com.nokchax.toy.common.ledger.ItemView
 import com.nokchax.toy.common.ledger.NewItem
+import com.nokchax.toy.common.ledger.NotificationTemplate
 import com.nokchax.toy.common.ledger.PaymentInfo
+import com.nokchax.toy.common.ledger.TemplateDraft
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
@@ -89,6 +91,15 @@ class ClaudeAnswerInterpreter(
     override fun guessCategory(merchant: String, categories: List<Category>): String? = claude.call("ledger.guess-category", guessParams(merchant, categories))
         .takeIf { it.confident && it.category.isNotBlank() }
         ?.category
+
+    override fun draftTemplate(body: String, sender: String?): TemplateDraft = claude.call("ledger.template-draft", templateParams(body, sender)).toDraft()
+
+    /** 원문은 보이지 않는 글자를 지운 그대로 넣는다 (템플릿이 이 원문 전체와 맞아야 한다) */
+    internal fun templateParams(body: String, sender: String?) = claude.params(
+        TEMPLATE_SYSTEM,
+        listOf(ContentBlockParam.ofText("<sender>${sender ?: ""}</sender>\n<notification>\n${NotificationTemplate.normalize(body)}\n</notification>")),
+        TemplateDraftOutput::class.java,
+    )
 
     internal fun guessParams(merchant: String, categories: List<Category>) = claude.params(
         GUESS_SYSTEM,
@@ -202,6 +213,32 @@ class ClaudeAnswerInterpreter(
             - 이름만으로 업종을 알 수 없거나 (사람 이름, 결제 대행, 여러 업종을 파는 곳) 애매하면 confident=false, category 는 빈 문자열.
         """.trimIndent()
 
+        private val TEMPLATE_SYSTEM = """
+            폰이 보낸 알림(<notification>) 하나가 가계부의 어떤 알림 템플릿과도 맞지 않았다. 이 알림 형식의 템플릿 초안을 만든다.
+            사람이 초안을 보고 승인하면 같은 형식의 알림은 이 템플릿으로 읽는다. <sender> 는 알림을 보낸 앱이다 (없으면 빈 칸).
+
+            템플릿 문법 (pattern):
+            - 알림 원문을 그대로 옮기고, 알림마다 바뀌는 부분만 변수로 바꾼다. 원문 전체가 맞아야 한다.
+            - {amount} 금액 (숫자 · 쉼표 · 소수점만. "원", "₩", "달러" 같은 글자는 변수 밖에 그대로 둔다)
+            - {merchant} 가맹점 (한 줄 안), {paymentMethod} 결제수단 (한 줄 안), {installments} "일시불" 또는 "3개월"
+            - {datetime} 날짜와 시각 ("11/29 12:34", "12.03 11:21", "11월 29일 12:34"), {currency} 통화 (USD, 달러 등)
+            - 그 밖의 {영문이름} 은 한 줄 안의 글자. paymentMethod 를 조합할 때 쓴다 (예: 원문 "하나1*2*체크승인" → pattern "하나{card}체크승인", paymentMethod "하나카드({card})")
+            - {*} 는 아무 글자 (줄바꿈 포함, 버린다). 받는 사람 이름(홍*동), 누적 · 잔액, 머리말([Web발신], 연락처 이름 줄), 광고 문구처럼 알림마다 다르고 필요 없는 부분.
+              {*} 바로 뒤에는 고정된 글자가 와야 한다 (변수끼리 붙이면 어디서 끊을지 모른다). 6개까지.
+            - 공백 · 줄바꿈은 "공백 하나 이상" 으로 맞춘다. 원문에서 붙어 있는 글자는 붙여 쓴다 (예: "21,000원11/29" → "{amount}원{datetime}").
+            - 같은 변수는 한 번만 쓴다. 중괄호 { } 는 변수에만 쓴다.
+            - 같은 형식의 다른 알림(다른 가게 · 금액 · 날짜 · 카드)에도 맞도록, 바뀔 수 있는 값은 고정 글자로 남기지 않는다.
+
+            결제 알림이면 payment=true. pattern 에 {amount} 와 {merchant} 가 꼭 있어야 한다.
+            - kind: 승인 · 결제면 "APPROVAL", 승인 취소 · 환불이면 "CANCEL"
+            - currency: 금액 통화가 늘 같은 외화면 그 코드 (예: "USD"), 원화이거나 {currency} 로 읽으면 빈 문자열
+            - paymentMethod: {paymentMethod} 대신 조합 · 고정값으로 쓸 결제수단 (예: "하나카드({card})", "카카오페이"). {paymentMethod} 로 읽거나 없으면 빈 문자열
+            - withdrawal: 은행 계좌 출금 알림이면 true (가맹점 자리에 받는 쪽)
+            결제가 아닌 알림이면 (광고, 안내, 전자결재 승인, 배송 등) payment=false, kind "APPROVAL", 나머지는 빈 값.
+              이때 pattern 은 같은 종류의 알림에 넓게 맞도록 특징이 되는 고정 글자만 남기고 나머지는 {*} 로 둔다 (예: "{*}전자결재{*}").
+            name 은 사람이 알아볼 짧은 한국어 이름 (예: "하나카드 체크승인 문자", "카카오페이 결제 완료").
+        """.trimIndent()
+
         private val MANUAL_IMAGE_SYSTEM = """
             사람이 가계부 봇에게 질문 없이 사진을 보냈다. 카드 알림이 오지 않은 지출(현금 등)의 영수증 · 주문 화면일 수 있다.
             영수증 · 주문 화면이면 expense=true, merchant 에 가게 이름, amount 에 결제한 총액(원, 할인 반영), items 에 품목을 넣는다.
@@ -224,6 +261,31 @@ data class GuessOutput(
     val category: String,
     val confident: Boolean,
 )
+
+data class TemplateDraftOutput(
+    val name: String,
+    val pattern: String,
+    val payment: Boolean,
+    /** APPROVAL | CANCEL */
+    val kind: String,
+    /** 고정 통화 코드. 없으면 빈 문자열 */
+    val currency: String,
+    /** 조합 · 고정 결제수단 ("하나카드({card})"). 없으면 빈 문자열 */
+    val paymentMethod: String,
+    val withdrawal: Boolean,
+) {
+    fun toDraft() = TemplateDraft(
+        name = name,
+        pattern = pattern,
+        fieldMappings = buildMap {
+            if (payment && kind.equals("CANCEL", ignoreCase = true)) put("kind", "CANCEL")
+            if (payment && currency.isNotBlank()) put("currency", currency.trim())
+            if (payment && paymentMethod.isNotBlank()) put("paymentMethod", paymentMethod.trim())
+            if (payment && withdrawal) put("withdrawal", "true")
+        },
+        isPayment = payment,
+    )
+}
 
 data class ManualOutput(
     val expense: Boolean,

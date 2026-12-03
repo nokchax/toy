@@ -19,6 +19,17 @@ interface LedgerRawMessageRepository : JpaRepository<LedgerRawMessage, Long> {
 
     @Query("SELECT m.id FROM LedgerRawMessage m WHERE m.chatId = :chatId AND m.parseStatus IN :statuses ORDER BY m.id")
     fun findIdsByStatus(chatId: Long, statuses: Collection<LedgerParseStatus>): List<Long>
+
+    /** 맞는 템플릿이 없어 PENDING 으로 남았고 아직 초안이 없는 원문 (오래된 것부터) */
+    @Query(
+        """
+        SELECT m FROM LedgerRawMessage m
+        WHERE m.parseStatus = com.nokchax.toy.common.domain.ledger.LedgerParseStatus.PENDING
+          AND NOT EXISTS (SELECT p.id FROM LedgerTemplateProposal p WHERE p.rawMessageId = m.id)
+        ORDER BY m.id
+        """,
+    )
+    fun findDraftTargets(limit: Limit): List<LedgerRawMessage>
 }
 
 interface LedgerMerchantRepository : JpaRepository<LedgerMerchant, Long> {
@@ -228,4 +239,29 @@ interface LedgerOrderRepository : JpaRepository<LedgerOrder, Long> {
     fun findUsedExternalIds(chatId: Long, source: LedgerOrderSource, externalIds: Collection<String>): List<String>
 
     fun findByTransactionId(transactionId: Long): LedgerOrder?
+}
+
+interface LedgerNotificationTemplateRepository : JpaRepository<LedgerNotificationTemplate, Long> {
+    /** 맞춰 볼 순서 */
+    fun findAllByOrderById(): List<LedgerNotificationTemplate>
+
+    fun findFirstByPattern(pattern: String): LedgerNotificationTemplate?
+}
+
+interface LedgerNotificationFilterRepository : JpaRepository<LedgerNotificationFilter, Long> {
+    fun findAllByOrderById(): List<LedgerNotificationFilter>
+
+    fun findFirstByType(type: LedgerNotificationFilterType): LedgerNotificationFilter?
+}
+
+interface LedgerTemplateProposalRepository : JpaRepository<LedgerTemplateProposal, Long> {
+    fun findByRawMessageId(rawMessageId: Long): LedgerTemplateProposal?
+
+    fun findAllByRawMessageIdIn(rawMessageIds: Collection<Long>): List<LedgerTemplateProposal>
+
+    fun findTop10ByStatusOrderById(status: LedgerTemplateProposalStatus): List<LedgerTemplateProposal>
+
+    fun findTop20ByChatIdAndStatusInOrderByIdDesc(chatId: Long, statuses: Collection<LedgerTemplateProposalStatus>): List<LedgerTemplateProposal>
+
+    fun findAllByChatIdAndStatusIn(chatId: Long, statuses: Collection<LedgerTemplateProposalStatus>): List<LedgerTemplateProposal>
 }

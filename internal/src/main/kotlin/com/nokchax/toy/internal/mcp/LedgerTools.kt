@@ -2,10 +2,13 @@ package com.nokchax.toy.internal.mcp
 
 import com.nokchax.toy.common.config.ToyProperties
 import com.nokchax.toy.common.domain.ledger.Category
+import com.nokchax.toy.common.domain.ledger.LedgerNotificationFilterType
 import com.nokchax.toy.common.domain.ledger.LedgerParseStatus
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
 import com.nokchax.toy.common.exception.botError
+import com.nokchax.toy.common.ledger.ApprovedTemplate
 import com.nokchax.toy.common.ledger.DeletedPayment
+import com.nokchax.toy.common.ledger.FilterView
 import com.nokchax.toy.common.ledger.LedgerCategoryService
 import com.nokchax.toy.common.ledger.LedgerIngestService
 import com.nokchax.toy.common.ledger.LedgerItemService
@@ -13,17 +16,20 @@ import com.nokchax.toy.common.ledger.LedgerQueryService
 import com.nokchax.toy.common.ledger.LedgerQuestionService
 import com.nokchax.toy.common.ledger.LedgerSummaryService
 import com.nokchax.toy.common.ledger.LedgerTagService
+import com.nokchax.toy.common.ledger.LedgerTemplateService
 import com.nokchax.toy.common.ledger.LedgerWithdrawalService
 import com.nokchax.toy.common.ledger.MonthReport
 import com.nokchax.toy.common.ledger.NewItem
 import com.nokchax.toy.common.ledger.Overview
 import com.nokchax.toy.common.ledger.PaymentItems
+import com.nokchax.toy.common.ledger.ProposalView
 import com.nokchax.toy.common.ledger.QuestionView
 import com.nokchax.toy.common.ledger.RawMessageView
 import com.nokchax.toy.common.ledger.ReprocessResult
 import com.nokchax.toy.common.ledger.TagReport
 import com.nokchax.toy.common.ledger.TagSummary
 import com.nokchax.toy.common.ledger.TagView
+import com.nokchax.toy.common.ledger.TemplateView
 import com.nokchax.toy.common.ledger.TransactionView
 import com.nokchax.toy.common.ledger.WithdrawalTarget
 import org.springframework.ai.mcp.annotation.McpTool
@@ -47,6 +53,7 @@ class LedgerTools(
     private val itemService: LedgerItemService,
     private val tagService: LedgerTagService,
     private val withdrawalService: LedgerWithdrawalService,
+    private val templateService: LedgerTemplateService,
     private val clock: Clock,
     toyProperties: ToyProperties,
 ) {
@@ -299,8 +306,70 @@ class LedgerTools(
         botError("날짜는 yyyy-MM-dd 로 줘라옹: $text")
     }
 
-    @McpTool(name = "reprocess_ledger", description = "결제로 만들지 못한 원문(PENDING · FAILED · IGNORED)을 지금 파서로 다시 처리한다. 파서를 고쳐 배포한 뒤 부른다")
+    @McpTool(
+        name = "reprocess_ledger",
+        description = "결제로 만들지 못한 원문(PENDING · FAILED · IGNORED)을 지금 템플릿 · 필터로 다시 처리한다. 템플릿을 넣거나 고친 뒤 부른다. " +
+            "여전히 맞는 템플릿이 없는 결제 알림은 PENDING 이 되고 bot 이 새 형식 초안을 다시 묻는다",
+    )
     fun reprocess(): ReprocessResult = ingestService.reprocess(chatId)
+
+    @McpTool(
+        name = "ledger_templates",
+        description = "알림 템플릿(맞춰 보는 순서대로) · 필터 · 사람의 답을 기다리는 새 형식 초안. 알림 원문은 필터를 모두 통과한 뒤 처음 맞은 템플릿으로 읽는다",
+    )
+    fun templates(): TemplateOverview = TemplateOverview(templateService.templates(), templateService.filters(), templateService.openProposals(chatId))
+
+    @McpTool(
+        name = "ledger_add_template",
+        description = "알림 템플릿을 직접 넣는다 (맞춰 보는 순서는 맨 뒤). 문법: 원문을 그대로 쓰고 바뀌는 부분만 {amount} {merchant} {paymentMethod} {installments} {datetime} {currency} {영문이름} 로, " +
+            "버릴 부분은 {*} (줄바꿈 포함 아무 글자). 공백 · 줄바꿈은 공백 하나 이상과 맞고, 원문 전체가 맞아야 한다. 사람이 부탁했을 때만 부른다",
+    )
+    fun addTemplate(
+        @McpToolParam(description = "사람이 알아볼 이름 (예: \"하나카드 체크승인 문자\")") name: String,
+        @McpToolParam(description = "템플릿 (예: \"{*}하나{card}체크승인 {*} {amount}원{*}{datetime} {merchant}\")") pattern: String,
+        @McpToolParam(description = "결제 알림이면 true, 무시할 알림이면 false") isPayment: Boolean,
+        @McpToolParam(
+            description = "고정값 · 조합, 한 줄에 key=value (key: merchant, paymentMethod, currency, kind, installments, withdrawal, amount, datetime). 예: \"paymentMethod=하나카드({card})\\nkind=CANCEL\"",
+            required = false,
+        ) fieldMappings: String?,
+        @McpToolParam(description = "이 템플릿과 맞아야 하는 원문 예시 (안 맞으면 넣지 않는다)", required = false) sample: String?,
+    ): TemplateView = templateService.addTemplate(name, pattern, fieldMappings, isPayment, sample)
+
+    @McpTool(name = "ledger_delete_template", description = "알림 템플릿을 지운다. 이미 만든 결제는 그대로. 사람이 부탁했을 때만 부른다")
+    fun deleteTemplate(
+        @McpToolParam(description = "ledger_templates 의 템플릿 id") id: Long,
+    ): TemplateView = templateService.deleteTemplate(id)
+
+    @McpTool(
+        name = "ledger_answer_template",
+        description = "새 형식 템플릿 초안에 답한다 (봇의 예/아니오 버튼과 같다). 승인하면 템플릿으로 저장하고 기다리던 원문을 다시 처리, 거절하면 원문을 IGNORED 로. 사람이 답을 정했을 때만 부른다",
+    )
+    fun answerTemplate(
+        @McpToolParam(description = "ledger_templates 의 초안 id") proposalId: Long,
+        @McpToolParam(description = "true 면 추가, false 면 무시") approve: Boolean,
+    ): TemplateAnswer = if (approve) TemplateAnswer(approved = templateService.approve(chatId, proposalId)) else TemplateAnswer(rejected = templateService.reject(chatId, proposalId))
+
+    /** 승인했으면 approved, 거절했으면 rejected */
+    data class TemplateAnswer(
+        val approved: ApprovedTemplate? = null,
+        val rejected: ProposalView? = null,
+    )
+
+    @McpTool(
+        name = "ledger_set_filter",
+        description = "템플릿 앞의 보낸 앱 필터를 바꾼다. SENDER: 목록에 있는 앱의 알림만 받는다, SENDER_EXCLUDE: 목록에 있는 앱의 알림은 무시한다. " +
+            "보낸 앱이 없는(직접 넣은) 알림은 통과한다. 빈 목록이면 그 필터를 지운다. 사람이 부탁했을 때만 부른다",
+    )
+    fun setFilter(
+        @McpToolParam(description = "SENDER 또는 SENDER_EXCLUDE") type: LedgerNotificationFilterType,
+        @McpToolParam(description = "앱 패키지 이름 목록 (예: [\"com.samsung.android.spay\"]). 지금 목록을 바꾸므로 남길 앱도 모두 넣는다") values: List<String>,
+    ): FilterView? = templateService.setFilter(type, values)
+
+    data class TemplateOverview(
+        val templates: List<TemplateView>,
+        val filters: List<FilterView>,
+        val openProposals: List<ProposalView>,
+    )
 
     /** ledger_update_items 의 품목 하나 */
     data class ItemInput(
