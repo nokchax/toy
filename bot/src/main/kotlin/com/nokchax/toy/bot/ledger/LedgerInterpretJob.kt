@@ -79,7 +79,8 @@ class LedgerInterpretJob(
     private fun interpret(task: InterpretTask): Result = try {
         val interpreted = interpreter.interpret(task.payment, task.answer, categoryService.choices(task.chatId))
         val items = itemService.saveInterpretation(task.questionId, interpreted, ZonedDateTime.now(clock))
-        val text = LedgerFormats.interpreted(task.payment, task.answer, items)
+        // 자동 태그도 보이게 결제 전체 보기로 그린다
+        val text = LedgerFormats.paymentItems(itemService.paymentItems(task.chatId, task.transactionId))
         // 질문 메시지가 없으면 묻지 않고 채운 결제(주문내역): 새 메시지로 알린다
         task.telegramMessageId?.let { showItems(task, it, text) } ?: announce(task, text)
         log.info { "답을 품목 ${items.size}개로 바꿈 (대표 분류는 금액이 가장 큰 품목)" }
