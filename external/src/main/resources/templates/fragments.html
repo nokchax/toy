@@ -35,6 +35,7 @@
     <div class="head">
       <span class="name" th:text="${r.title}">마른오징어</span>
       <span class="tag" th:if="${r.category != null}" th:text="${r.category}">간식/카페</span>
+      <span class="tag user-tag" th:each="tag : ${r.tags}" th:text="${'🔖 ' + tag}">🔖 제주여행</span>
       <span class="tag stats-off-tag" th:if="${r.statsKey != null}">통계 제외</span>
     </div>
     <div class="desc"><span class="time" th:text="${r.time}">20:27</span><span th:text="${r.sub}">남부 건어물</span></div>

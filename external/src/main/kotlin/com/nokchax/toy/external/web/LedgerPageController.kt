@@ -171,6 +171,8 @@ data class LedgerRow(
     val sub: String,
     /** 대표 분류 꼬리표 ("간식/카페"). 분류 전이면 null */
     val category: String?,
+    /** 붙은 태그 이름 ("제주여행"). 분류 꼬리표 옆에 따로 보인다 */
+    val tags: List<String>,
     val amount: String,
     /** 외화면 "≈7,342원" */
     val krw: String?,
@@ -203,6 +205,7 @@ data class LedgerRow(
                 title = bought ?: merchant,
                 sub = if (bought != null) merchant else shownWhat,
                 category = t.category?.let { it.minor ?: it.major },
+                tags = t.tags,
                 amount = if (t.currency == "KRW") "${t.amount.number()}원" else "${t.amount.number()} ${t.currency}",
                 krw = t.amountKrw?.takeIf { t.currency != "KRW" }?.let { "≈${it.number()}원" },
                 paymentMethod = t.paymentMethod ?: "",
