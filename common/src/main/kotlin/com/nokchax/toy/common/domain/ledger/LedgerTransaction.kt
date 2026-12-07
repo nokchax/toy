@@ -6,6 +6,9 @@ import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 import jakarta.persistence.Table
+import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Modifying
+import org.springframework.data.jpa.repository.Query
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.ZonedDateTime
@@ -129,4 +132,58 @@ class LedgerTransaction(
 enum class LedgerTransactionSource {
     NOTIFICATION,
     MANUAL,
+}
+
+interface LedgerTransactionRepository : JpaRepository<LedgerTransaction, Long> {
+    fun findTop500ByChatIdAndPaidAtGreaterThanEqualOrderByPaidAtDesc(chatId: Long, since: ZonedDateTime): List<LedgerTransaction>
+
+    fun findByRawMessageId(rawMessageId: Long): LedgerTransaction?
+
+    // paymentMethod 가 null 이면 결제수단이 없는 결제와 맞춘다
+    fun findFirstByChatIdAndSourceAndPaidAtAndAmountAndCurrencyAndPaymentMethod(
+        chatId: Long,
+        source: LedgerTransactionSource,
+        paidAt: ZonedDateTime,
+        amount: BigDecimal,
+        currency: String,
+        paymentMethod: String?,
+    ): LedgerTransaction?
+
+    fun findAllByChatIdAndPaidAtGreaterThanEqualAndPaidAtLessThan(chatId: Long, from: ZonedDateTime, to: ZonedDateTime): List<LedgerTransaction>
+
+    fun findTop20ByMerchantIdAndAmountAndCurrencyAndCanceledAtIsNullAndIdNotOrderByPaidAtDesc(
+        merchantId: Long,
+        amount: BigDecimal,
+        currency: String,
+        id: Long,
+    ): List<LedgerTransaction>
+
+    fun findAllByMerchantIdAndCategoryMajorIsNullAndCanceledAtIsNull(merchantId: Long): List<LedgerTransaction>
+
+    @Query("SELECT DISTINCT t.chatId FROM LedgerTransaction t WHERE t.paidAt >= :from AND t.paidAt < :to")
+    fun findChatIdsPaidBetween(from: ZonedDateTime, to: ZonedDateTime): List<Long>
+
+    fun findTop20ByChatIdAndOrderLookupAtLessThanEqualAndCanceledAtIsNullOrderByOrderLookupAt(chatId: Long, now: ZonedDateTime): List<LedgerTransaction>
+
+    fun findTop50ByAmountKrwIsNullOrderById(): List<LedgerTransaction>
+
+    // 가맹점은 주문내역으로 바뀌었을 수 있어서 여기서 거르지 않는다
+    @Query(
+        """
+        SELECT t FROM LedgerTransaction t
+         WHERE t.chatId = :chatId AND t.amount = :amount AND t.currency = :currency
+           AND t.canceledAt IS NULL AND t.paidAt BETWEEN :from AND :to
+         ORDER BY t.paidAt DESC
+        """,
+    )
+    fun findCancelTargets(chatId: Long, amount: BigDecimal, currency: String, from: ZonedDateTime, to: ZonedDateTime): List<LedgerTransaction>
+
+    @Modifying
+    @Query(
+        """
+        UPDATE LedgerTransaction t SET t.categoryMajor = :toMajor, t.categoryMinor = :toMinor
+         WHERE t.chatId = :chatId AND t.categoryMajor = :major AND (:minor IS NULL OR t.categoryMinor = :minor)
+        """,
+    )
+    fun moveCategory(chatId: Long, major: String, minor: String?, toMajor: String, toMinor: String?): Int
 }

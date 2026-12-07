@@ -7,6 +7,8 @@ import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 import jakarta.persistence.Table
+import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Query
 import java.time.ZonedDateTime
 
 // 발송 큐 역할도 한다
@@ -123,4 +125,38 @@ enum class LedgerQuestionStatus {
 enum class LedgerAskPolicy {
     ASK,
     NEVER,
+}
+
+interface LedgerQuestionRepository : JpaRepository<LedgerQuestion, Long> {
+    fun findTop20ByStatusAndAskAtLessThanEqualOrderByAskAt(status: LedgerQuestionStatus, now: ZonedDateTime): List<LedgerQuestion>
+
+    fun findByTransactionId(transactionId: Long): LedgerQuestion?
+
+    fun findAllByTransactionIdIn(transactionIds: Collection<Long>): List<LedgerQuestion>
+
+    fun findTop100ByChatIdOrderByIdDesc(chatId: Long): List<LedgerQuestion>
+
+    fun findTop100ByChatIdAndStatusOrderByIdDesc(chatId: Long, status: LedgerQuestionStatus): List<LedgerQuestion>
+
+    fun findByChatIdAndTelegramMessageId(chatId: Long, telegramMessageId: Int): LedgerQuestion?
+
+    fun findFirstByChatIdAndStatusOrderByAskedAtDesc(chatId: Long, status: LedgerQuestionStatus): LedgerQuestion?
+
+    fun findTop10ByStatusAndInterpretedAtIsNullAndInterpretAttemptsLessThanOrderByAnsweredAt(
+        status: LedgerQuestionStatus,
+        attempts: Int,
+    ): List<LedgerQuestion>
+
+    fun findTop20ByChatIdAndStatusInOrderByAskAtDesc(chatId: Long, statuses: Collection<LedgerQuestionStatus>): List<LedgerQuestion>
+
+    @Query(
+        """
+        SELECT q.answerText FROM LedgerQuestion q, LedgerTransaction t
+         WHERE t.id = q.transactionId AND t.merchantId = :merchantId
+           AND q.status = com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus.ANSWERED
+         ORDER BY q.answeredAt DESC
+         LIMIT 20
+        """,
+    )
+    fun findRecentAnswers(merchantId: Long): List<String>
 }

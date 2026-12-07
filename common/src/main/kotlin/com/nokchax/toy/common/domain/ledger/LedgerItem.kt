@@ -6,6 +6,9 @@ import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 import jakarta.persistence.Table
+import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Modifying
+import org.springframework.data.jpa.repository.Query
 import java.math.BigDecimal
 
 @Entity
@@ -60,4 +63,22 @@ enum class LedgerItemSource {
 
     // 묻지 않고 같은 가게 · 같은 금액의 지난 결제 품목을 그대로 씀
     HISTORY,
+}
+
+interface LedgerItemRepository : JpaRepository<LedgerItem, Long> {
+    @Modifying
+    @Query(
+        """
+        UPDATE LedgerItem i SET i.categoryMajor = :toMajor, i.categoryMinor = :toMinor
+         WHERE i.categoryMajor = :major AND (:minor IS NULL OR i.categoryMinor = :minor)
+           AND i.transactionId IN (SELECT t.id FROM LedgerTransaction t WHERE t.chatId = :chatId)
+        """,
+    )
+    fun moveCategory(chatId: Long, major: String, minor: String?, toMajor: String, toMinor: String?): Int
+
+    fun findAllByTransactionIdInOrderById(transactionIds: Collection<Long>): List<LedgerItem>
+
+    @Modifying
+    @Query("DELETE FROM LedgerItem i WHERE i.transactionId = :transactionId")
+    fun deleteAllByTransactionId(transactionId: Long): Int
 }

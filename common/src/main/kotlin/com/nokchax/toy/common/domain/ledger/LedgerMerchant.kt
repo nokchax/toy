@@ -6,6 +6,10 @@ import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 import jakarta.persistence.Table
+import org.springframework.data.domain.Limit
+import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Modifying
+import org.springframework.data.jpa.repository.Query
 import java.time.ZonedDateTime
 
 @Entity
@@ -74,4 +78,34 @@ class LedgerMerchant(
         const val RAW_NAME_LENGTH = 128
         const val DISPLAY_NAME_LENGTH = 64
     }
+}
+
+interface LedgerMerchantRepository : JpaRepository<LedgerMerchant, Long> {
+    fun findByChatIdAndRawName(chatId: Long, rawName: String): LedgerMerchant?
+
+    fun findAllByChatIdAndRecordWithdrawalsOrderById(chatId: Long, recordWithdrawals: Boolean): List<LedgerMerchant>
+
+    @Query(
+        """
+        SELECT DISTINCT m FROM LedgerMerchant m, LedgerTransaction t
+         WHERE t.merchantId = m.id AND m.categoryMajor IS NULL AND m.categoryGuessedAt IS NULL
+           AND t.categoryMajor IS NULL AND t.canceledAt IS NULL
+           AND NOT EXISTS (
+               SELECT q.id FROM LedgerQuestion q WHERE q.transactionId = t.id
+                  AND q.status IN (com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus.WAITING,
+                                   com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus.ASKED,
+                                   com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus.ANSWERED))
+         ORDER BY m.id
+        """,
+    )
+    fun findGuessTargets(limit: Limit): List<LedgerMerchant>
+
+    @Modifying
+    @Query(
+        """
+        UPDATE LedgerMerchant m SET m.categoryMajor = :toMajor, m.categoryMinor = :toMinor
+         WHERE m.chatId = :chatId AND m.categoryMajor = :major AND (:minor IS NULL OR m.categoryMinor = :minor)
+        """,
+    )
+    fun moveCategory(chatId: Long, major: String, minor: String?, toMajor: String, toMinor: String?): Int
 }

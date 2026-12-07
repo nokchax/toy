@@ -4,6 +4,7 @@ import com.nokchax.toy.common.domain.BaseEntity
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.Table
+import org.springframework.data.jpa.repository.JpaRepository
 
 // minor 가 빈 문자열이면 대분류 자체다
 @Entity
@@ -44,4 +45,12 @@ data class Category(
             return Category(parts.firstOrNull() ?: UNKNOWN.major, parts.getOrNull(1))
         }
     }
+}
+
+interface LedgerCategoryRepository : JpaRepository<LedgerCategoryEntry, Long> {
+    fun findAllByChatIdOrderBySortOrderAscIdAsc(chatId: Long): List<LedgerCategoryEntry>
+
+    fun findByChatIdAndMajorAndMinor(chatId: Long, major: String, minor: String): LedgerCategoryEntry?
+
+    fun findAllByChatIdAndMajor(chatId: Long, major: String): List<LedgerCategoryEntry>
 }

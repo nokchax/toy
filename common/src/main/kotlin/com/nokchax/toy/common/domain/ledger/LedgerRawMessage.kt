@@ -7,6 +7,9 @@ import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 import jakarta.persistence.Table
+import org.springframework.data.domain.Limit
+import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Query
 import java.time.ZonedDateTime
 
 @Entity
@@ -89,4 +92,27 @@ enum class LedgerParseStatus {
     FAILED,
 
     DISMISSED,
+}
+
+interface LedgerRawMessageRepository : JpaRepository<LedgerRawMessage, Long> {
+    fun existsByChatIdAndBodyHash(chatId: Long, bodyHash: String): Boolean
+
+    fun findAllByChatIdOrderByIdDesc(chatId: Long): List<LedgerRawMessage>
+
+    fun findTop100ByChatIdOrderByIdDesc(chatId: Long): List<LedgerRawMessage>
+
+    fun findTop100ByChatIdAndParseStatusOrderByIdDesc(chatId: Long, parseStatus: LedgerParseStatus): List<LedgerRawMessage>
+
+    @Query("SELECT m.id FROM LedgerRawMessage m WHERE m.chatId = :chatId AND m.parseStatus IN :statuses ORDER BY m.id")
+    fun findIdsByStatus(chatId: Long, statuses: Collection<LedgerParseStatus>): List<Long>
+
+    @Query(
+        """
+        SELECT m FROM LedgerRawMessage m
+        WHERE m.parseStatus = com.nokchax.toy.common.domain.ledger.LedgerParseStatus.PENDING
+          AND NOT EXISTS (SELECT p.id FROM LedgerTemplateProposal p WHERE p.rawMessageId = m.id)
+        ORDER BY m.id
+        """,
+    )
+    fun findDraftTargets(limit: Limit): List<LedgerRawMessage>
 }
