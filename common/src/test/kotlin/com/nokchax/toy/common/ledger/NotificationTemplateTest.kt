@@ -7,7 +7,6 @@ import org.junit.jupiter.api.Test
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
-/** 템플릿 문법: {변수} → 정규식, 원문 전체와 맞추기, field_mappings */
 class NotificationTemplateTest {
     private val receivedAt = ZonedDateTime.of(2026, 11, 29, 12, 35, 0, 0, ZoneId.of("Asia/Seoul"))
 
@@ -80,7 +79,6 @@ class NotificationTemplateTest {
         assertThatThrownBy { rule("{merchant} 결제") }.isInstanceOf(BotException::class.java).hasMessageContaining("{amount}")
         assertThatThrownBy { rule("{amount}원 결제") }.isInstanceOf(BotException::class.java).hasMessageContaining("{merchant}")
         assertThatThrownBy { rule("{amount}원 {merchant}", "store=스타벅스") }.isInstanceOf(BotException::class.java).hasMessageContaining("field_mappings")
-        // 결제가 아닌 템플릿은 금액 · 가맹점이 없어도 된다
         assertThat(rule("{*}전자결재{*}", isPayment = false).isPayment).isFalse()
     }
 }

@@ -9,10 +9,6 @@ import java.math.BigDecimal
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
-/**
- * 마이그레이션(V20)으로 넣은 템플릿 · 필터로 지금까지 받은 알림 형식을 읽는다 (DB 없이 SQL 의 값을 그대로 읽어 쓴다).
- * 예시의 이름 · 카드번호는 가짜다. 새 형식은 템플릿을 추가하고(봇 승인 · MCP) 여기에 예시를 추가한다.
- */
 class NotificationParserTest {
     private val seoul = ZoneId.of("Asia/Seoul")
     private val receivedAt = ZonedDateTime.of(2026, 11, 29, 12, 35, 0, 0, seoul)
@@ -49,7 +45,6 @@ class NotificationParserTest {
         val notice = "공지 채널: 자금팀\n11월 법인카드 및 회계 마감 안내. 미승인 건은 지급이월 될 수 있습니다. 1. 마감완료기한 : 2026년 12월 3일(목)"
 
         assertThat(parse(notice, sender = "com.Slack")).isEqualTo(ParseResult.NotPayment("거르는 앱의 알림 (com.Slack)"))
-        // 메신저가 아니면 템플릿을 맞춰 보고, 맞는 게 없지만 "승인" 이 있어 새 형식으로 본다
         assertThat(parse(notice, sender = "com.samsung.android.messaging")).isEqualTo(ParseResult.NoTemplate)
     }
 
@@ -124,14 +119,12 @@ class NotificationParserTest {
 
     @Test
     fun `하나 체크카드 문자 (삼성 문자 앱, 첫 줄은 연락처 이름)`() {
-        // 문자 앱이 연락처 이름 앞뒤에 보이지 않는 방향 제어 문자(U+2068, U+2069)를 붙인다
         val p = payment("⁨하나카드⁩\n[Web발신]\n하나1*2*체크승인 홍*동 21,000원11/29 17:13 쿠팡이츠")
 
         assertThat(p.amount).isEqualByComparingTo("21000")
         assertThat(p.paidAt).isEqualTo(at(11, 29, 17, 13))
         assertThat(p.merchant).isEqualTo("쿠팡이츠")
         assertThat(p.paymentMethod).isEqualTo("하나카드(1*2*)")
-        // 연락처에 없는 번호라 첫 줄이 없어도 같다
         assertThat(payment("[Web발신]\n하나1*2*체크승인 홍*동 21,000원11/29 17:13 쿠팡이츠").paymentMethod).isEqualTo("하나카드(1*2*)")
     }
 
@@ -201,9 +194,7 @@ class NotificationParserTest {
         assertThat(toAccount.merchant).isEqualTo("110123456789")
         assertThat(toAccount.amount).isEqualByComparingTo(BigDecimal("1090980"))
 
-        // 텔레그램 명령으로 넣으면 줄바꿈이 공백이 된다
         assertThat(payment("출금 50,000원 110123456789 입출금(1234) 12.03 06:00").merchant).isEqualTo("110123456789")
-        // 카드 결제는 출금이 아니다
         assertThat(payment("하나카드\n[Web발신]\n하나1*2*체크승인 홍*동 4,000원11/29 12:34 순김밥").withdrawal).isFalse()
     }
 
@@ -215,7 +206,6 @@ class NotificationParserTest {
         assertThat(NotificationParser.parse(body, receivedAt, "com.samsung.android.spay", filters, SEEDED_TEMPLATES)).isInstanceOf(ParseResult.Payment::class.java)
         assertThat(NotificationParser.parse(body, receivedAt, "com.other", filters, SEEDED_TEMPLATES)).isEqualTo(ParseResult.NotPayment("받는 앱이 아님 (com.other)"))
         assertThat(NotificationParser.parse(body, receivedAt, null, filters, SEEDED_TEMPLATES)).isInstanceOf(ParseResult.Payment::class.java)
-        // 모든 필터를 통과해야 한다 (AND)
         val both = filters + NotificationFilter(LedgerNotificationFilterType.SENDER_EXCLUDE, listOf("com.samsung.android.spay"))
         assertThat(NotificationParser.parse(body, receivedAt, "com.samsung.android.spay", both, SEEDED_TEMPLATES)).isInstanceOf(ParseResult.NotPayment::class.java)
     }
@@ -223,7 +213,6 @@ class NotificationParserTest {
     companion object {
         private val MIGRATION = NotificationParserTest::class.java.getResource("/db/migration/V20__ledger_notification_templates.sql")!!.readText()
 
-        /** insert 의 (name, pattern, field_mappings, is_payment, ...) */
         private val TEMPLATE_ROW = Regex("""\('([^']*)', '([^']*)', (null|'[^']*'), '(TRUE|FALSE)'""")
 
         val SEEDED_TEMPLATES: List<TemplateRule> = TEMPLATE_ROW.findAll(MIGRATION.substringAfter("insert into ledger_notification_templates")).mapIndexed { i, m ->

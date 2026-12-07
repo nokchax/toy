@@ -8,7 +8,6 @@ import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 import jakarta.persistence.Table
 
-/** 알림 형식과 읽는 규칙 (NotificationTemplate). 모든 채팅이 같이 쓴다. id 순서로 맞춰 본다 */
 @Entity
 @Table(name = "ledger_notification_templates")
 class LedgerNotificationTemplate(
@@ -18,7 +17,6 @@ class LedgerNotificationTemplate(
     @Column(nullable = false, length = 1000)
     val pattern: String,
 
-    /** 한 줄에 key=value (TemplateRule.parseMappings) */
     @Column(length = 1000)
     val fieldMappings: String?,
 
@@ -30,7 +28,6 @@ class LedgerNotificationTemplate(
     }
 }
 
-/** 템플릿을 맞춰 보기 전에 거르는 필터 (NotificationFilter). 모든 필터를 통과해야 템플릿으로 넘어간다 */
 @Entity
 @Table(name = "ledger_notification_filters")
 class LedgerNotificationFilter(
@@ -38,7 +35,6 @@ class LedgerNotificationFilter(
     @Column(nullable = false, length = 16)
     val type: LedgerNotificationFilterType,
 
-    /** 값 목록, 한 줄에 하나 */
     @Column(name = "filter_values", nullable = false, length = VALUES_LENGTH)
     var filterValues: String,
 ) : BaseEntity() {
@@ -54,14 +50,11 @@ class LedgerNotificationFilter(
 }
 
 enum class LedgerNotificationFilterType {
-    /** 보낸 앱이 목록에 있어야 통과 (보낸 앱이 없는 직접 넣은 알림은 통과) */
     SENDER,
 
-    /** 보낸 앱이 목록에 있으면 걸림 (메신저 앱 등) */
     SENDER_EXCLUDE,
 }
 
-/** 새 형식 알림의 템플릿 초안 (Claude). 사람이 승인하면 템플릿이 된다. 원문 하나에 하나 */
 @Entity
 @Table(name = "ledger_template_proposals")
 class LedgerTemplateProposal(
@@ -89,7 +82,6 @@ class LedgerTemplateProposal(
     var status: LedgerTemplateProposalStatus = LedgerTemplateProposalStatus.DRAFTED
         protected set
 
-    /** 초안이 원문과 맞지 않은 이유 */
     @Column(length = 1000)
     var error: String? = null
         protected set
@@ -117,13 +109,11 @@ class LedgerTemplateProposal(
         status = LedgerTemplateProposalStatus.REJECTED
     }
 
-    /** 다른 템플릿으로 원문이 처리돼서 더 물을 필요가 없다 */
     fun closed() {
         status = LedgerTemplateProposalStatus.CLOSED
     }
 
     companion object {
-        /** 초안을 만들지 못했거나 원문과 맞지 않음 */
         fun failed(chatId: Long, rawMessageId: Long, reason: String) = LedgerTemplateProposal(chatId, rawMessageId, null, null, null, true).apply {
             status = LedgerTemplateProposalStatus.FAILED
             error = reason.ellipsis(1000)
@@ -132,15 +122,12 @@ class LedgerTemplateProposal(
 }
 
 enum class LedgerTemplateProposalStatus {
-    /** 초안을 만들었고 아직 묻지 않음 (보내기 실패하면 다음에 다시) */
     DRAFTED,
     ASKED,
     APPROVED,
     REJECTED,
 
-    /** 초안을 만들지 못했거나 원문과 맞지 않음 (원문은 FAILED) */
     FAILED,
 
-    /** 묻는 사이 다른 템플릿으로 원문이 처리됨 */
     CLOSED,
 }

@@ -26,11 +26,6 @@ import org.springframework.transaction.support.TransactionTemplate
 import java.math.BigDecimal
 import java.time.ZonedDateTime
 
-/**
- * 알림 템플릿 · 필터 관리와 새 형식 초안(제안)의 흐름.
- * 맞는 템플릿이 없는 원문 → (bot) Claude 초안 → 원문과 맞는지 확인해 저장 → (bot) 사람에게 묻기 → 승인하면 템플릿 저장 후 다시 처리, 거절하면 IGNORED.
- * 초안 만들기(LLM)와 보내기는 bot 이 하고, 여기는 DB 만 쓴다.
- */
 @Service
 class LedgerTemplateService(
     private val templateRepository: LedgerNotificationTemplateRepository,
@@ -47,7 +42,6 @@ class LedgerTemplateService(
     @Transactional(readOnly = true)
     fun templates(): List<TemplateView> = templateRepository.findAllByOrderById().map { it.view() }
 
-    /** 템플릿을 직접 넣는다 (MCP). sample 을 주면 그 원문과 맞는지 확인한다. 맞춰 볼 순서는 맨 뒤 */
     @Transactional
     fun addTemplate(name: String, pattern: String, fieldMappings: String?, isPayment: Boolean, sample: String?): TemplateView {
         val rule = TemplateRule.of(0, name, pattern, fieldMappings, isPayment)
@@ -58,7 +52,6 @@ class LedgerTemplateService(
         return saved.view()
     }
 
-    /** 템플릿을 지운다. 이미 만든 결제는 그대로 */
     @Transactional
     fun deleteTemplate(id: Long): TemplateView {
         val template = templateRepository.findById(id).orElse(null) ?: botError("없는 템플릿이다옹: #$id")
@@ -70,7 +63,6 @@ class LedgerTemplateService(
     @Transactional(readOnly = true)
     fun filters(): List<FilterView> = filterRepository.findAllByOrderById().map { it.view() }
 
-    /** 필터의 값 목록을 바꾼다. 빈 목록이면 그 필터를 지운다 (지운 필터는 null) */
     @Transactional
     fun setFilter(type: LedgerNotificationFilterType, values: List<String>): FilterView? {
         val cleaned = values.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
@@ -84,14 +76,9 @@ class LedgerTemplateService(
         return saved.view()
     }
 
-    /** 초안을 만들 원문 (템플릿이 없어 PENDING 인데 초안이 아직 없는 것) */
     @Transactional(readOnly = true)
     fun draftTargets(limit: Int = BATCH): List<DraftTarget> = rawMessageRepository.findDraftTargets(Limit.of(limit)).map { DraftTarget(it.id, it.chatId, it.sender, it.body) }
 
-    /**
-     * Claude 가 만든 초안을 저장한다. 원문과 맞지 않거나 결제를 읽지 못하면 FAILED 로 남기고 원문도 FAILED (사람에게 묻지 않는다).
-     * 그 사이 원문이 처리됐으면(다른 초안 승인 등) 저장하지 않고 null
-     */
     @Transactional
     fun saveDraft(rawMessageId: Long, draft: TemplateDraft): ProposalView? = withLogFields(LogFields.RAW_MESSAGE_ID to rawMessageId) {
         val raw = rawMessageRepository.findById(rawMessageId).orElseThrow()
@@ -122,7 +109,6 @@ class LedgerTemplateService(
         proposal.view(raw)
     }
 
-    /** 초안을 만들지 못함 (Claude 가 거절 등). 원문은 FAILED */
     @Transactional
     fun failDraft(rawMessageId: Long, reason: String): ProposalView? {
         val raw = rawMessageRepository.findById(rawMessageId).orElseThrow()
@@ -131,7 +117,6 @@ class LedgerTemplateService(
         return proposalRepository.save(LedgerTemplateProposal.failed(raw.chatId, raw.id, reason)).view(raw)
     }
 
-    /** 보낼 초안 (만들었는데 아직 묻지 않은 것) */
     @Transactional(readOnly = true)
     fun toAsk(): List<ProposalView> = proposalRepository.findTop10ByStatusOrderById(LedgerTemplateProposalStatus.DRAFTED).map { it.view() }
 
@@ -140,17 +125,12 @@ class LedgerTemplateService(
         proposalRepository.findById(proposalId).orElseThrow().takeIf { it.status == LedgerTemplateProposalStatus.DRAFTED }?.asked(messageId)
     }
 
-    /** 답을 기다리는 초안 (최근 것부터) */
     @Transactional(readOnly = true)
     fun openProposals(chatId: Long): List<ProposalView> = proposalRepository.findTop20ByChatIdAndStatusInOrderByIdDesc(chatId, OPEN).map { it.view() }
 
     @Transactional(readOnly = true)
     fun proposal(chatId: Long, proposalId: Long): ProposalView = find(chatId, proposalId).view()
 
-    /**
-     * 승인: 템플릿으로 저장하고(같은 형식이 있으면 그것을 쓴다), 템플릿을 기다리던 원문을 모두 다시 처리한다.
-     * 이미 답한 초안이면 BotException
-     */
     fun approve(chatId: Long, proposalId: Long): ApprovedTemplate {
         val (proposalView, template) = transaction.execute {
             val proposal = find(chatId, proposalId)
@@ -174,7 +154,6 @@ class LedgerTemplateService(
         )
     }
 
-    /** 거절: 원문은 결제가 아닌 것(IGNORED)으로. 다시 처리해도 다시 묻지 않는다 */
     @Transactional
     fun reject(chatId: Long, proposalId: Long): ProposalView {
         val proposal = find(chatId, proposalId)
@@ -215,7 +194,6 @@ class LedgerTemplateService(
         private const val BATCH = 10
         private val OPEN = listOf(LedgerTemplateProposalStatus.DRAFTED, LedgerTemplateProposalStatus.ASKED)
 
-        /** 템플릿으로 원문을 읽어 본다. 안 맞거나 결제를 읽지 못하면 BotException (이유) */
         fun preview(rule: TemplateRule, body: String, receivedAt: ZonedDateTime): TemplatePreview {
             val values = rule.template.match(body) ?: botError("템플릿이 원문과 맞지 않는다옹")
             if (!rule.isPayment) return TemplatePreview(payment = false)
@@ -240,7 +218,6 @@ class LedgerTemplateService(
     }
 }
 
-/** DB 템플릿 → 맞춰 볼 규칙. 잘못 저장된 템플릿이면 BotException */
 fun LedgerNotificationTemplate.toRule(): TemplateRule = TemplateRule.of(id, name, pattern, fieldMappings, isPayment)
 
 private fun LedgerNotificationTemplate.view() = TemplateView(id, name, pattern, fieldMappings, isPayment)
@@ -261,7 +238,6 @@ data class FilterView(
     val values: List<String>,
 )
 
-/** 초안을 만들 원문 */
 data class DraftTarget(
     val rawMessageId: Long,
     val chatId: Long,
@@ -269,7 +245,6 @@ data class DraftTarget(
     val body: String,
 )
 
-/** Claude 가 만든 템플릿 초안 */
 data class TemplateDraft(
     val name: String,
     val pattern: String,
@@ -277,7 +252,6 @@ data class TemplateDraft(
     val isPayment: Boolean,
 )
 
-/** 템플릿으로 원문을 읽은 결과 (사람에게 보여 줄 것). 결제가 아닌 형식이면 payment=false 만 */
 data class TemplatePreview(
     val payment: Boolean,
     val kind: PaymentKind? = null,
@@ -299,22 +273,17 @@ data class ProposalView(
     val pattern: String?,
     val fieldMappings: String?,
     val isPayment: Boolean,
-    /** 초안이 맞지 않은 이유 */
     val error: String?,
     val sender: String?,
     val body: String?,
-    /** 이 초안으로 원문을 읽은 결과 */
     val preview: TemplatePreview?,
 )
 
 data class ApprovedTemplate(
     val proposal: ProposalView,
     val template: TemplateView,
-    /** 다시 처리한 뒤 원문 상태 */
     val rawStatus: LedgerParseStatus?,
     val rawError: String?,
-    /** 원문으로 만든 결제 (결제가 됐으면) */
     val transactionId: Long?,
-    /** 같이 다시 처리돼 템플릿 대기를 벗어난 다른 원문 수 */
     val otherProcessed: Int,
 )

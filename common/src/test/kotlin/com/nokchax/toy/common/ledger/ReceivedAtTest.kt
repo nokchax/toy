@@ -5,7 +5,6 @@ import org.junit.jupiter.api.Test
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
-/** 사람이 옮겨 넣는 알림의 받은 시각 (ledger_add_raw_message · /lg rawadd) */
 class ReceivedAtTest {
     private val seoul = ZoneId.of("Asia/Seoul")
     private val now = ZonedDateTime.of(2026, 12, 3, 9, 0, 0, 0, seoul)

@@ -33,11 +33,7 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 
-/**
- * 결제 알림 수신: 원문 저장 → 파싱 → 가맹점 · 결제 · 질문 생성 (취소면 원거래에 취소 시각, 질문은 닫음).
- * 원문 저장과 파싱은 트랜잭션을 나눈다. 파싱이 실패해도 원문은 남고 FAILED 가 된다.
- * 모든 앱에서 빈으로 뜨므로 DB 와 Clock 만 쓴다 (docs/ledger-plan.md "common 에 로직을 둘 때 지킬 것").
- */
+// 모든 앱에서 빈으로 뜨므로 DB 와 Clock 만 쓴다 (docs/ledger-plan.md "common 에 로직을 둘 때 지킬 것")
 @Service
 class LedgerIngestService(
     private val rawMessageRepository: LedgerRawMessageRepository,
@@ -58,10 +54,6 @@ class LedgerIngestService(
 
     fun ingestNotification(chatId: Long, sender: String?, body: String): IngestResult = store(chatId, sender, body, ZonedDateTime.now(clock)).first
 
-    /**
-     * 폰이 보내지 못한 알림을 사람이 옮겨 적어 넣는다. 처리는 폰 알림과 같다 (결제 알림이면 결제가 되고, 아니면 IGNORED 로 원문만 남는다).
-     * receivedAt: 받은 시각 "yyyy-MM-dd HH:mm" 또는 "MM-dd HH:mm" (올해. 미래면 작년). 없으면 지금
-     */
     fun addRawMessage(chatId: Long, sender: String?, body: String, receivedAt: String?): RawMessageView {
         val now = ZonedDateTime.now(clock)
         val at = receivedAt?.let { parseReceivedAt(it, now) ?: botError("받은 시각은 yyyy-MM-dd HH:mm 또는 MM-dd HH:mm 이다옹: $it") } ?: now
@@ -70,11 +62,10 @@ class LedgerIngestService(
         val (result, rawId) = store(chatId, sender, body, at)
         if (result == IngestResult.EMPTY) botError("알림 내용이 비었다옹")
         val raw = rawId?.let { rawMessageRepository.findById(it).orElse(null) } ?: botError("같은 앱의 같은 알림이 이미 있다옹")
-        // DB 에서 읽은 시각은 JVM 시간대라 넣은 시간대(한국)로 돌려준다
+        // DB 에서 읽은 시각은 JVM 시간대라 넣은 시간대로 돌려준다
         return RawMessageView(raw.id, raw.receivedAt.withZoneSameInstant(now.zone), raw.sender, raw.body, raw.parseStatus, raw.parseError)
     }
 
-    /** 원문을 저장하고 처리한다. 저장한 원문 id (비었거나 같은 알림이 있으면 null) */
     private fun store(chatId: Long, sender: String?, body: String, receivedAt: ZonedDateTime): Pair<IngestResult, Long?> {
         val text = NotificationParser.INVISIBLE.replace(body, "").trim()
         if (text.isEmpty()) return IngestResult.EMPTY to null
@@ -90,7 +81,7 @@ class LedgerIngestService(
         val raw = try {
             rawMessageRepository.save(LedgerRawMessage(chatId, LedgerRawSource.NOTIFICATION, app, text, hash, receivedAt))
         } catch (e: DataIntegrityViolationException) {
-            // 같은 알림이 동시에 두 번 들어온 경우 (unique 제약)
+            // 같은 알림이 동시에 두 번 들어오면 unique 제약에 걸린다
             log.info { "같은 알림이 동시에 들어옴 (앱=$app)" }
             return IngestResult.DUPLICATE to null
         }
@@ -99,10 +90,6 @@ class LedgerIngestService(
         return IngestResult.SAVED to raw.id
     }
 
-    /**
-     * 결제로 만들지 못한 원문(PENDING · FAILED · IGNORED)을 다시 처리한다. 파서를 고친 뒤 부른다.
-     * PARSED 는 건드리지 않는다 (이미 결제가 있다).
-     */
     fun reprocess(chatId: Long): ReprocessResult {
         val ids = rawMessageRepository.findIdsByStatus(chatId, REPROCESS_STATUSES)
         val statuses = ids.map { process(it) }
@@ -114,10 +101,8 @@ class LedgerIngestService(
         )
     }
 
-    /** 새 템플릿을 승인한 뒤: 템플릿을 기다리던(PENDING) 원문을 다시 처리한다. 원문 id → 처리 뒤 상태 */
     fun reprocessPending(chatId: Long): Map<Long, LedgerParseStatus> = rawMessageRepository.findIdsByStatus(chatId, listOf(LedgerParseStatus.PENDING)).associateWith { process(it) }
 
-    /** 사람이 지운(DISMISSED) 원문을 다시 처리해 결제를 되살린다. 되살린 결제 id (지금 파서로 결제가 안 되면 null). 질문도 다시 나간다 */
     fun restoreDismissed(chatId: Long, rawMessageId: Long): Long? {
         transaction.executeWithoutResult {
             val raw = rawMessageRepository.findById(rawMessageId).orElse(null)?.takeIf { it.chatId == chatId } ?: botError("없는 원문이다옹: #$rawMessageId")
@@ -128,10 +113,7 @@ class LedgerIngestService(
         return transactionRepository.findByRawMessageId(rawMessageId)?.id
     }
 
-    /**
-     * 원문 하나를 파싱해서 결제를 만든다. 예상 못 한 오류도 FAILED 로 남긴다.
-     * 외화 결제면 커밋한 뒤 바로 원화로 환산한다 (환율 조회는 트랜잭션 밖. 실패하면 bot 이 나중에 다시).
-     */
+    // 환율 조회는 트랜잭션 밖에서 한다. 실패하면 bot 이 나중에 다시 환산한다
     private fun process(rawId: Long): LedgerParseStatus = withLogFields(LogFields.RAW_MESSAGE_ID to rawId) {
         val status = try {
             transaction.execute { apply(rawMessageRepository.findById(rawId).orElseThrow()) }
@@ -149,7 +131,6 @@ class LedgerIngestService(
         status
     }
 
-    /** 원문을 지금 템플릿으로 읽는다 */
     private fun parse(raw: LedgerRawMessage): ParseResult = NotificationParser.parse(
         raw.body,
         raw.receivedAt,
@@ -158,7 +139,6 @@ class LedgerIngestService(
         rules(),
     )
 
-    /** 맞춰 볼 템플릿 (id 순). 잘못 저장된 템플릿은 건너뛴다 */
     private fun rules(): List<TemplateRule> = templateRepository.findAllByOrderById().mapNotNull { template ->
         try {
             template.toRule()
@@ -168,16 +148,11 @@ class LedgerIngestService(
         }
     }
 
-    /**
-     * 맞는 템플릿이 없는 새 형식: PENDING 으로 두고 bot 이 초안을 만들어 묻기를 기다린다.
-     * 사람이 거절한 형식이면 IGNORED. 초안이 원문과 안 맞았던(FAILED) 것은 다시 처리할 때 초안을 새로 만들게 지운다
-     */
     private fun awaitTemplate(raw: LedgerRawMessage) {
         val proposal = proposalRepository.findByRawMessageId(raw.id)
         when (proposal?.status) {
             LedgerTemplateProposalStatus.REJECTED -> raw.markIgnored("새 형식 템플릿을 거절함 (초안 #${proposal.id})")
 
-            // 승인 · 처리됐던 형식인데 템플릿을 지웠거나, 초안이 안 맞았던 것
             LedgerTemplateProposalStatus.FAILED, LedgerTemplateProposalStatus.CLOSED, LedgerTemplateProposalStatus.APPROVED -> {
                 proposalRepository.delete(proposal)
                 raw.awaitTemplate(AWAIT_TEMPLATE)
@@ -190,7 +165,6 @@ class LedgerIngestService(
     private fun apply(raw: LedgerRawMessage): LedgerParseStatus {
         if (raw.parseStatus == LedgerParseStatus.PARSED) return raw.parseStatus
         applyParsed(raw)
-        // 묻고 있던 새 형식 초안은, 다른 템플릿으로 처리됐으면 닫는다
         if (raw.parseStatus != LedgerParseStatus.PENDING) proposalRepository.findByRawMessageId(raw.id)?.takeIf { it.open }?.closed()
         return raw.parseStatus
     }
@@ -227,10 +201,7 @@ class LedgerIngestService(
         }
     }
 
-    /**
-     * 취소: 같은 가맹점 · 금액의 60일 안 원거래를 찾아 취소 시각을 찍는다. 못 찾으면 음수 금액으로 넣는다.
-     * 주문내역으로 거래처를 바꾼 결제(네이버페이 → 판매처)도 찾도록, 원거래 알림 원문의 가맹점과도 비교한다.
-     */
+    // 주문내역으로 거래처를 바꾼 결제(네이버페이 → 판매처)도 찾도록 원거래 알림 원문의 가맹점과도 비교한다
     private fun cancel(raw: LedgerRawMessage, merchant: LedgerMerchant, payment: ParseResult.Payment) {
         val original = transactionRepository.findCancelTargets(
             raw.chatId,
@@ -250,18 +221,13 @@ class LedgerIngestService(
         log.info { "결제 #${original.id} 를 취소로 표시" }
     }
 
-    /** 결제 알림 원문에 적혀 있던 가맹점 (거래처를 바꾸기 전 이름). 직접 넣은 결제면 null */
     private fun notifiedMerchant(transaction: LedgerTransaction): String? {
         val raw = transaction.rawMessageId?.let { rawMessageRepository.findById(it).orElse(null) } ?: return null
         val parsed = parse(raw) as? ParseResult.Payment ?: return null
         return parsed.merchant.ellipsis(LedgerMerchant.RAW_NAME_LENGTH)
     }
 
-    /**
-     * 같은 결제를 알리는 다른 알림: 문자와 카드사 앱이 둘 다 알리거나, 결제 내용을 옮긴 다른 앱 알림.
-     * 시각(분) · 금액 · 통화 · 결제수단이 같으면 가맹점 이름이 달라도 같은 결제로 본다.
-     * 같은 카드로 같은 분에 같은 금액을 두 번 결제하면 하나로 합쳐지는 한계가 있다 (드물다).
-     */
+    // 같은 카드로 같은 분에 같은 금액을 두 번 결제하면 하나로 합쳐지는 한계가 있다 (드물다)
     private fun duplicateOf(raw: LedgerRawMessage, payment: ParseResult.Payment): LedgerTransaction? {
         if (payment.kind == PaymentKind.CANCEL) return null
         return transactionRepository.findFirstByChatIdAndSourceAndPaidAtAndAmountAndCurrencyAndPaymentMethod(
@@ -274,12 +240,7 @@ class LedgerIngestService(
         )?.takeIf { it.rawMessageId != raw.id }
     }
 
-    /**
-     * 결제수단 없이 오는 페이 앱 알림(삼성페이 "₩4,000 결제 완료 / 순김밥")과 카드 문자가 같은 결제를 알릴 때.
-     * 페이 앱 알림은 시각이 받은 시각(초 단위)이고 결제수단이 없어 duplicateOf 로는 못 찾는다.
-     * 보낸 앱이 다르고, 둘 중 하나는 결제수단이 없고, 금액 · 통화 · 가맹점(띄어쓰기 · 대소문자 무시, 한쪽이 다른 쪽을 포함)이 같고,
-     * 시각이 [SAME_PAYMENT_WINDOW] 안이면 같은 결제로 본다. 먼저 온 것이 남고, 나중 것은 결제수단만 채운다.
-     */
+    // 페이 앱 알림은 결제수단이 없고 시각이 받은 시각(초 단위)이라 duplicateOf 로는 못 찾는다
     private fun sameFromOtherApp(raw: LedgerRawMessage, payment: ParseResult.Payment): LedgerTransaction? {
         if (payment.kind == PaymentKind.CANCEL) return null
         val merchant = comparable(payment.merchant)
@@ -305,7 +266,6 @@ class LedgerIngestService(
 
     private fun comparable(merchant: String) = merchant.replace(Regex("\\s+"), "").lowercase()
 
-    /** 결제를 만들고, 물어볼 가맹점이면 질문도 만든다 */
     private fun record(raw: LedgerRawMessage, merchant: LedgerMerchant, payment: ParseResult.Payment, amount: BigDecimal) {
         if (transactionRepository.findByRawMessageId(raw.id) != null) return
         val transaction = transactionRepository.save(
@@ -321,14 +281,12 @@ class LedgerIngestService(
                 installmentMonths = payment.installmentMonths,
             ),
         )
-        // 이 가게의 분류를 기억하고 있으면 처음부터 그 분류로 (답하면 답 기준으로 다시 정한다)
         merchant.category?.let { transaction.categorize(it) }
         orderService.scheduleFor(transaction)
         tagService.autoTag(transaction)
         questionService.createFor(transaction, merchant, ZonedDateTime.now(clock))
     }
 
-    /** 출금 알림은 받는 쪽을 출금 기록 상대로 정했을 때만 결제로 넣는다 (LedgerWithdrawalService) */
     private fun recordsWithdrawals(chatId: Long, counterparty: String): Boolean = merchantRepository.findByChatIdAndRawName(chatId, counterparty.ellipsis(LedgerMerchant.RAW_NAME_LENGTH))?.recordWithdrawals == true
 
     private fun merchantOf(chatId: Long, name: String): LedgerMerchant {
@@ -342,13 +300,12 @@ class LedgerIngestService(
         private val REPROCESS_STATUSES = listOf(LedgerParseStatus.PENDING, LedgerParseStatus.FAILED, LedgerParseStatus.IGNORED)
         private const val CANCEL_LOOKBACK_DAYS = 60L
 
-        /** 페이 앱 알림과 카드 문자가 같은 결제일 때 시각 차이 (문자가 몇 분 늦게 오기도 한다) */
+        // 페이 앱 알림보다 카드 문자가 몇 분 늦게 오기도 한다
         private val SAME_PAYMENT_WINDOW: Duration = Duration.ofMinutes(10)
 
         private val FULL_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
         private val SHORT_TIME = Regex("""(\d{1,2})[-/.](\d{1,2})\s+(\d{1,2}):(\d{2})""")
 
-        /** "yyyy-MM-dd HH:mm" 또는 "MM-dd HH:mm" (올해, 미래면 작년). now 의 시간대로 읽는다. 못 읽으면 null */
         fun parseReceivedAt(text: String, now: ZonedDateTime): ZonedDateTime? {
             val trimmed = text.trim()
             return try {
