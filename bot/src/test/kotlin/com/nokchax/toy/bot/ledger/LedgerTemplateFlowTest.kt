@@ -16,6 +16,7 @@ import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTemplateProposalRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTemplateProposalStatus
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
+import com.nokchax.toy.common.ledger.LedgerFilterService
 import com.nokchax.toy.common.ledger.LedgerIngestService
 import com.nokchax.toy.common.ledger.LedgerTemplateService
 import com.nokchax.toy.common.ledger.TemplateDraft
@@ -45,6 +46,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean
 class LedgerTemplateFlowTest(
     @Autowired private val ingestService: LedgerIngestService,
     @Autowired private val templateService: LedgerTemplateService,
+    @Autowired private val filterService: LedgerFilterService,
     @Autowired private val draftJob: LedgerTemplateDraftJob,
     @Autowired private val dispatcher: CommandDispatcher,
     @Autowired private val templateRepository: LedgerNotificationTemplateRepository,
@@ -93,7 +95,7 @@ class LedgerTemplateFlowTest(
     fun tearDown() {
         clean()
         templateRepository.findAll().filter { it.id !in seededTemplates }.forEach { templateRepository.delete(it) }
-        LedgerNotificationFilterType.entries.forEach { templateService.setFilter(it, seededFilters[it] ?: emptyList()) }
+        LedgerNotificationFilterType.entries.forEach { filterService.setFilter(it, seededFilters[it] ?: emptyList()) }
     }
 
     private fun clean() {

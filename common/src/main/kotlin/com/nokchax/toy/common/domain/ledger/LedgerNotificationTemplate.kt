@@ -49,10 +49,15 @@ class LedgerNotificationFilter(
     }
 }
 
-enum class LedgerNotificationFilterType {
-    SENDER,
+enum class LedgerNotificationFilterType(
+    private val rejects: (listed: Boolean) -> Boolean,
+    private val reason: (sender: String) -> String,
+) {
+    SENDER({ listed -> !listed }, { "받는 앱이 아님 ($it)" }),
+    SENDER_EXCLUDE({ listed -> listed }, { "거르는 앱의 알림 ($it)" }),
+    ;
 
-    SENDER_EXCLUDE,
+    fun reject(sender: String, listed: Boolean): String? = reason(sender).takeIf { rejects(listed) }
 }
 
 @Entity
@@ -93,7 +98,7 @@ class LedgerTemplateProposal(
     var templateId: Long? = null
         protected set
 
-    val open: Boolean get() = status == LedgerTemplateProposalStatus.DRAFTED || status == LedgerTemplateProposalStatus.ASKED
+    val open: Boolean get() = status.open
 
     fun asked(messageId: Int) {
         status = LedgerTemplateProposalStatus.ASKED
@@ -121,13 +126,18 @@ class LedgerTemplateProposal(
     }
 }
 
-enum class LedgerTemplateProposalStatus {
-    DRAFTED,
-    ASKED,
-    APPROVED,
-    REJECTED,
+enum class LedgerTemplateProposalStatus(
+    val open: Boolean = false,
+    val redraftable: Boolean = false,
+    private val description: String? = null,
+) {
+    DRAFTED(open = true),
+    ASKED(open = true),
+    APPROVED(redraftable = true, description = "승인함"),
+    REJECTED(description = "거절함"),
+    FAILED(redraftable = true, description = "초안이 맞지 않음"),
+    CLOSED(redraftable = true, description = "다른 템플릿으로 처리됨"),
+    ;
 
-    FAILED,
-
-    CLOSED,
+    val label: String get() = description ?: name
 }

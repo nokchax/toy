@@ -9,7 +9,7 @@ class ReceivedAtTest {
     private val seoul = ZoneId.of("Asia/Seoul")
     private val now = ZonedDateTime.of(2026, 12, 3, 9, 0, 0, 0, seoul)
 
-    private fun parse(text: String) = LedgerIngestService.parseReceivedAt(text, now)
+    private fun parse(text: String) = ReceivedAt.parse(text, now)
 
     @Test
     fun `연도까지 적으면 그대로, 월-일만 적으면 올해로 읽고 미래면 작년이다`() {
