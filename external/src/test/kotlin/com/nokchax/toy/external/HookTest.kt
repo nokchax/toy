@@ -1,5 +1,6 @@
 package com.nokchax.toy.external
 
+import com.nokchax.toy.common.domain.ledger.LedgerCategoryRepository
 import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
 import com.nokchax.toy.common.domain.ledger.LedgerParseStatus
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionRepository
@@ -7,6 +8,7 @@ import com.nokchax.toy.common.domain.ledger.LedgerRawMessage
 import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
 import com.nokchax.toy.common.domain.ledger.LedgerRawSource
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
+import com.nokchax.toy.common.ledger.LedgerCategoryService
 import com.nokchax.toy.common.ledger.LedgerIngestService
 import com.nokchax.toy.common.ledger.LedgerWithdrawalService
 import com.nokchax.toy.external.hook.HookRateLimiter
@@ -38,6 +40,8 @@ class HookTest(
     @Autowired private val ingestService: LedgerIngestService,
     @Autowired private val withdrawalService: LedgerWithdrawalService,
     @Autowired private val questionRepository: LedgerQuestionRepository,
+    @Autowired private val categoryRepository: LedgerCategoryRepository,
+    @Autowired private val categoryService: LedgerCategoryService,
 ) {
     @LocalServerPort
     private var port: Int = 0
@@ -62,6 +66,7 @@ class HookTest(
         transactionRepository.deleteAll()
         merchantRepository.deleteAll()
         repository.deleteAll()
+        categoryRepository.deleteAll()
     }
 
     private fun transactions() = transactionRepository.findAll().sortedBy { it.id }
@@ -189,6 +194,7 @@ class HookTest(
         assertThat(transactions()).isEmpty()
         assertThat(repository.findAll().single().parseError).contains("결제로 넣는 상대가 아님: 홍길동")
 
+        categoryService.add(100L, "주거/통신", "월세")
         withdrawalService.add(100L, "홍길동", "월세", "주거/통신 > 월세")
         assertThat(ingestService.reprocess(100L).parsed).isEqualTo(1)
         post(withdrawal("30,000", "김철수"), sourceApp = bank)

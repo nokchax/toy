@@ -2,9 +2,13 @@ import org.springframework.boot.gradle.plugin.SpringBootPlugin
 
 plugins {
     kotlin("plugin.jpa")
+    // 테스트에서 함께 쓰는 준비물 (분류 목록 채우기 등). bot · internal · external 테스트가 testFixtures(project(":common")) 로 쓴다
+    `java-test-fixtures`
 }
 
 dependencies {
+    // api 는 루트의 implementation BOM 을 받지 않는 testFixtures 컴파일에도 버전이 필요하다
+    testFixturesImplementation(platform(SpringBootPlugin.BOM_COORDINATES))
     api("org.springframework.boot:spring-boot-starter-data-jpa")
     api("org.springframework.boot:spring-boot-starter-flyway")
 

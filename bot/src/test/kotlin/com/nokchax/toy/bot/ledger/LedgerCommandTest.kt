@@ -4,6 +4,7 @@ import com.nokchax.toy.bot.command.BotRequest
 import com.nokchax.toy.bot.command.CommandDispatcher
 import com.nokchax.toy.bot.command.TextResponse
 import com.nokchax.toy.bot.telegram.TelegramSender
+import com.nokchax.toy.common.domain.ledger.LedgerCategoryRepository
 import com.nokchax.toy.common.domain.ledger.LedgerItemRepository
 import com.nokchax.toy.common.domain.ledger.LedgerMerchant
 import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
@@ -16,6 +17,7 @@ import com.nokchax.toy.common.domain.ledger.LedgerTransaction
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionTagRepository
+import com.nokchax.toy.common.ledger.resetTestCategories
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -37,6 +39,7 @@ class LedgerCommandTest(
     @Autowired private val questionRepository: LedgerQuestionRepository,
     @Autowired private val itemRepository: LedgerItemRepository,
     @Autowired private val rawMessageRepository: LedgerRawMessageRepository,
+    @Autowired private val categoryRepository: LedgerCategoryRepository,
     @Autowired private val tagRepository: LedgerTagRepository,
     @Autowired private val transactionTagRepository: LedgerTransactionTagRepository,
 ) {
@@ -54,6 +57,7 @@ class LedgerCommandTest(
         transactionRepository.deleteAll()
         merchantRepository.deleteAll()
         rawMessageRepository.deleteAll()
+        categoryRepository.resetTestCategories(chatId)
     }
 
     private fun send(text: String) = dispatcher.dispatch(BotRequest.parse(text, chatId)!!) as TextResponse

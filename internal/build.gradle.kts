@@ -1,5 +1,6 @@
 dependencies {
     implementation(project(":crawl-core"))
+    testImplementation(testFixtures(project(":common")))
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("tools.jackson.module:jackson-module-kotlin")
     // MCP 도구 호출 로그 (McpToolLogAspect)

@@ -2,6 +2,7 @@ package com.nokchax.toy.bot.ledger
 
 import com.nokchax.toy.bot.telegram.TelegramSender
 import com.nokchax.toy.common.domain.ledger.Category
+import com.nokchax.toy.common.domain.ledger.LedgerCategoryRepository
 import com.nokchax.toy.common.domain.ledger.LedgerItemRepository
 import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
 import com.nokchax.toy.common.domain.ledger.LedgerOrderRepository
@@ -15,6 +16,7 @@ import com.nokchax.toy.common.ledger.LedgerIngestService
 import com.nokchax.toy.common.ledger.LedgerOrderService
 import com.nokchax.toy.common.ledger.NewItem
 import com.nokchax.toy.common.ledger.PaymentInfo
+import com.nokchax.toy.common.ledger.resetTestCategories
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -47,6 +49,7 @@ class LedgerOrderFlowTest(
     @Autowired private val transactionRepository: LedgerTransactionRepository,
     @Autowired private val merchantRepository: LedgerMerchantRepository,
     @Autowired private val rawMessageRepository: LedgerRawMessageRepository,
+    @Autowired private val categoryRepository: LedgerCategoryRepository,
     @Autowired private val itemRepository: LedgerItemRepository,
 ) {
     @MockitoBean
@@ -65,6 +68,7 @@ class LedgerOrderFlowTest(
         transactionRepository.deleteAll()
         merchantRepository.deleteAll()
         rawMessageRepository.deleteAll()
+        categoryRepository.resetTestCategories(chatId)
         reset(sender, interpreter)
         interpretJob.resume()
         `when`(interpreter.enabled).thenReturn(true)
