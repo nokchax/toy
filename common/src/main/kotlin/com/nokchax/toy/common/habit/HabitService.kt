@@ -46,7 +46,7 @@ class HabitService(
     }
 
     @Transactional(readOnly = true)
-    fun get(chatId: Long, ref: String): HabitView = habit(chatId, ref).let { view(it, schedulesOf(listOf(it))[it.id].orEmpty()) }
+    fun get(chatId: Long, ref: String): HabitView = habit(chatId, ref).let { view(it, scheduleOf(it)) }
 
     /** remindBeforeMinutes: 0 = 제시간 (기본), null = 알리지 않음 */
     @Transactional
@@ -76,7 +76,7 @@ class HabitService(
             scheduleRepository.deleteAllByHabitId(habit.id)
             saveSchedule(habit.id, schedule)
         } else {
-            schedulesOf(listOf(habit))[habit.id].orEmpty()
+            scheduleOf(habit)
         }
         log.info { "습관 수정 #${habit.id} ${habit.name}" }
         return view(habit, schedules)
@@ -86,7 +86,7 @@ class HabitService(
     @Transactional
     fun delete(chatId: Long, ref: String): HabitView {
         val habit = habit(chatId, ref)
-        val before = view(habit, schedulesOf(listOf(habit))[habit.id].orEmpty())
+        val before = view(habit, scheduleOf(habit))
         checkRepository.deleteAllByHabitId(habit.id)
         scheduleRepository.deleteAllByHabitId(habit.id)
         habitRepository.delete(habit)
@@ -103,8 +103,7 @@ class HabitService(
         val schedules = schedulesOf(habits)
         val checks = checksOf(habits, monday(today), today)
         val due = habits.mapNotNull { habit ->
-            val time = schedules[habit.id].orEmpty().firstOrNull { it.day == today.dayOfWeek }?.time ?: return@mapNotNull null
-            if (today.isBefore(habit.startsOn)) return@mapNotNull null
+            val time = dueTime(habit, schedules[habit.id].orEmpty(), today) ?: return@mapNotNull null
             val check = checks[habit.id to today]
             TodayHabit(view(habit, schedules[habit.id].orEmpty()), time, status(check, today, today), check?.comment)
         }.sortedBy { it.time }
@@ -120,44 +119,45 @@ class HabitService(
     @Transactional
     fun done(chatId: Long, ref: String, on: LocalDate, comment: String?, now: ZonedDateTime): CheckResult {
         val habit = habit(chatId, ref)
-        val schedule = schedulesOf(listOf(habit))[habit.id].orEmpty()
+        val schedule = scheduleOf(habit)
         val dueOn = target(habit, schedule, on) ?: botError(notDue(habit, schedule, on))
         val check = checkOf(habit.id, dueOn)
         check.done(now, on)
         comment?.let { check.comment(trimComment(it)) }
         log.info { "습관 완료 #${habit.id} ${habit.name} ${dueOn}${if (dueOn != on) " ($on 에 채움)" else ""}" }
-        return result(habit, schedule, check)
+        return result(habit, check, schedule)
     }
 
     /** 알림 · 정리 메시지 버튼: 그 날 몫을 바로 완료 (늦게 눌러도 그 날 것) */
     @Transactional
     fun doneByCheck(chatId: Long, checkId: Long, now: ZonedDateTime): CheckResult {
         val (habit, check) = checkOf(chatId, checkId)
-        if (check.status == HabitCheckStatus.DONE) return result(habit, schedulesOf(listOf(habit))[habit.id].orEmpty(), check)
-        check.done(now, now.toLocalDate())
-        log.info { "습관 완료 #${habit.id} ${habit.name} ${check.dueOn} (알림 버튼)" }
-        return result(habit, schedulesOf(listOf(habit))[habit.id].orEmpty(), check)
+        if (check.status != HabitCheckStatus.DONE) {
+            check.done(now, now.toLocalDate())
+            log.info { "습관 완료 #${habit.id} ${habit.name} ${check.dueOn} (알림 버튼)" }
+        }
+        return result(habit, check)
     }
 
     /** 그 날은 쉼 (못한 것과 따로 본다). 해야 하는 날만 */
     @Transactional
     fun skip(chatId: Long, ref: String, on: LocalDate, now: ZonedDateTime): CheckResult {
         val habit = habit(chatId, ref)
-        val schedule = schedulesOf(listOf(habit))[habit.id].orEmpty()
-        if (schedule.none { it.day == on.dayOfWeek } || on.isBefore(habit.startsOn)) botError("${on.label()} 은 ${habit.name} 하는 날이 아니다옹")
-        val check = checkOf(habit.id, on)
-        if (check.status == HabitCheckStatus.DONE) botError("${on.label()} ${habit.name} 은 이미 했다옹 (되돌리려면 undo)")
-        check.skip(now, on)
-        log.info { "습관 쉼 #${habit.id} ${habit.name} $on" }
-        return result(habit, schedule, check)
+        val schedule = scheduleOf(habit)
+        if (dueTime(habit, schedule, on) == null) botError("${on.label()} 은 ${habit.name} 하는 날이 아니다옹")
+        return skipped(habit, checkOf(habit.id, on), now, on, schedule).also { log.info { "습관 쉼 #${habit.id} ${habit.name} $on" } }
     }
 
     @Transactional
     fun skipByCheck(chatId: Long, checkId: Long, now: ZonedDateTime): CheckResult {
         val (habit, check) = checkOf(chatId, checkId)
+        return skipped(habit, check, now, now.toLocalDate())
+    }
+
+    private fun skipped(habit: Habit, check: HabitCheck, now: ZonedDateTime, on: LocalDate, schedule: List<HabitSchedule> = scheduleOf(habit)): CheckResult {
         if (check.status == HabitCheckStatus.DONE) botError("${check.dueOn.label()} ${habit.name} 은 이미 했다옹 (되돌리려면 undo)")
-        check.skip(now, now.toLocalDate())
-        return result(habit, schedulesOf(listOf(habit))[habit.id].orEmpty(), check)
+        check.skip(now, on)
+        return result(habit, check, schedule)
     }
 
     /** 그 날 남긴 완료 · 쉼을 되돌린다 (그 날 채운 것 포함, 가장 최근 것) */
@@ -167,19 +167,19 @@ class HabitService(
         val check = closedOn(habit, on) ?: botError("${on.label()} 에 남긴 ${habit.name} 기록이 없다옹")
         check.reopen()
         log.info { "습관 되돌림 #${habit.id} ${habit.name} ${check.dueOn}" }
-        return result(habit, schedulesOf(listOf(habit))[habit.id].orEmpty(), check)
+        return result(habit, check)
     }
 
     /** 그 날 남긴 기록(완료 · 쉼, 없으면 그 날 몫)에 코멘트를 단다. 빈 글이면 지운다 */
     @Transactional
     fun comment(chatId: Long, ref: String, on: LocalDate, text: String): CheckResult {
         val habit = habit(chatId, ref)
-        val schedule = schedulesOf(listOf(habit))[habit.id].orEmpty()
+        val schedule = scheduleOf(habit)
         val check = closedOn(habit, on)
             ?: checkRepository.findByHabitIdAndDueOn(habit.id, on)
             ?: botError("${on.label()} 에 남긴 ${habit.name} 기록이 없다옹. 먼저 완료해줘라옹 (완료할 때 코멘트를 같이 줘도 된다옹)")
         check.comment(trimComment(text).ifEmpty { null })
-        return result(habit, schedule, check)
+        return result(habit, check, schedule)
     }
 
     /** 알림 메시지에 답장: 코멘트로 달고, 아직 안 했으면 완료로. 알림 메시지가 아니면 null */
@@ -190,7 +190,7 @@ class HabitService(
         if (check.status == HabitCheckStatus.PENDING) check.done(now, now.toLocalDate())
         check.comment(trimComment(text))
         log.info { "습관 코멘트 #${habit.id} ${habit.name} ${check.dueOn} (알림 답장)" }
-        return result(habit, schedulesOf(listOf(habit))[habit.id].orEmpty(), check)
+        return result(habit, check)
     }
 
     // ---------- 기록 ----------
@@ -201,7 +201,7 @@ class HabitService(
         if (to.isBefore(from)) botError("끝 날짜($to)가 시작 날짜($from)보다 앞이다옹")
         if (Duration.between(from.atStartOfDay(), to.atStartOfDay()).toDays() > MAX_HISTORY_DAYS) botError("기록은 한 번에 ${MAX_HISTORY_DAYS}일까지 볼 수 있다옹")
         val habit = habit(chatId, ref)
-        return historyOf(habit, schedulesOf(listOf(habit))[habit.id].orEmpty(), from, to, today)
+        return historyOf(habit, scheduleOf(habit), from, to, today)
     }
 
     /** 습관마다 기록 (웹 잔디) */
@@ -225,8 +225,7 @@ class HabitService(
         val local = now.toLocalDateTime()
         return habits.flatMap { habit ->
             listOf(today.minusDays(1), today, today.plusDays(1)).mapNotNull { date ->
-                val time = schedules[habit.id].orEmpty().firstOrNull { it.day == date.dayOfWeek }?.time ?: return@mapNotNull null
-                if (date.isBefore(habit.startsOn)) return@mapNotNull null
+                val time = dueTime(habit, schedules[habit.id].orEmpty(), date) ?: return@mapNotNull null
                 val remindAt = date.atTime(time).minusMinutes(habit.remindBeforeMinutes!!.toLong())
                 if (remindAt.isAfter(local) || !local.isBefore(remindAt.plus(LATE_LIMIT))) return@mapNotNull null
                 val check = checks[habit.id to date]
@@ -274,22 +273,27 @@ class HabitService(
      * 아니면(매일 하는 습관 제외) 이번 주 월요일 ~ 어제 중 놓친 가장 이른 날. 없으면 null
      */
     private fun target(habit: Habit, schedule: List<HabitSchedule>, on: LocalDate): LocalDate? {
-        val days = schedule.map { it.day }.toSet()
-        fun open(date: LocalDate) = !date.isBefore(habit.startsOn) && date.dayOfWeek in days &&
-            checkRepository.findByHabitIdAndDueOn(habit.id, date)?.closed != true
+        fun open(date: LocalDate) = dueTime(habit, schedule, date) != null && checkRepository.findByHabitIdAndDueOn(habit.id, date)?.closed != true
         if (open(on)) return on
-        if (days.size == DayOfWeek.entries.size) return null
-        return generateSequence(monday(on)) { it.plusDays(1) }.takeWhile { it.isBefore(on) }.firstOrNull { open(it) }
+        if (daily(schedule)) return null
+        return earlierThisWeek(on).firstOrNull { open(it) }
     }
 
-    private fun notDue(habit: Habit, schedule: List<HabitSchedule>, on: LocalDate): String {
-        val scheduled = schedule.any { it.day == on.dayOfWeek } && !on.isBefore(habit.startsOn)
-        return when {
-            scheduled -> "${on.label()} ${habit.name} 은 이미 남겼다옹 (되돌리려면 undo)"
-            schedule.size == DayOfWeek.entries.size -> "${on.label()} 은 ${habit.name} 하는 날이 아니다옹"
-            else -> "${on.label()} 은 ${habit.name} 하는 날이 아니고, 이번 주에 채울 날도 없다옹"
-        }
+    private fun notDue(habit: Habit, schedule: List<HabitSchedule>, on: LocalDate): String = when {
+        dueTime(habit, schedule, on) != null -> "${on.label()} ${habit.name} 은 이미 남겼다옹 (되돌리려면 undo)"
+        daily(schedule) -> "${on.label()} 은 ${habit.name} 하는 날이 아니다옹"
+        else -> "${on.label()} 은 ${habit.name} 하는 날이 아니고, 이번 주에 채울 날도 없다옹"
     }
+
+    /** 그 날 해야 하는 시각. 그 요일에 하지 않거나 시작 전이면 null */
+    private fun dueTime(habit: Habit, schedule: List<HabitSchedule>, date: LocalDate): LocalTime? = schedule.firstOrNull { it.day == date.dayOfWeek }?.time?.takeIf { habit.started(date) }
+
+    private fun daily(schedule: List<HabitSchedule>) = schedule.size == DayOfWeek.entries.size
+
+    /** 이번 주 월요일 ~ 그 전날 */
+    private fun earlierThisWeek(date: LocalDate) = days(monday(date), date.minusDays(1))
+
+    private fun days(from: LocalDate, to: LocalDate) = generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(to) }
 
     /** 그 날 남긴 완료 · 쉼 (그 날 채운 것 포함). 가장 최근 것 */
     private fun closedOn(habit: Habit, on: LocalDate): HabitCheck? = checkRepository.findAllByHabitIdInAndDueOnBetween(listOf(habit.id), monday(on), on)
@@ -297,43 +301,34 @@ class HabitService(
         .maxByOrNull { it.doneAt ?: it.updatedAt }
 
     private fun fillable(habits: List<Habit>, schedules: Map<Long, List<HabitSchedule>>, checks: Map<Pair<Long, LocalDate>, HabitCheck>, today: LocalDate): List<FillableDay> = habits.flatMap { habit ->
-        val days = schedules[habit.id].orEmpty().map { it.day }.toSet()
-        if (days.size == DayOfWeek.entries.size) return@flatMap emptyList()
-        generateSequence(monday(today)) { it.plusDays(1) }.takeWhile { it.isBefore(today) }
-            .filter { !it.isBefore(habit.startsOn) && it.dayOfWeek in days && checks[habit.id to it]?.closed != true }
+        val schedule = schedules[habit.id].orEmpty()
+        if (daily(schedule)) return@flatMap emptyList()
+        earlierThisWeek(today)
+            .filter { dueTime(habit, schedule, it) != null && checks[habit.id to it]?.closed != true }
             .map { FillableDay(habit.id, habit.name, it) }
             .toList()
     }
 
     private fun historyOf(habit: Habit, schedule: List<HabitSchedule>, from: LocalDate, to: LocalDate, today: LocalDate): HabitHistory {
-        val days = schedule.map { it.day }.toSet()
         // 연속 일수는 시작일부터 센다
         val start = minOf(from, habit.startsOn)
         val checks = checkRepository.findAllByHabitIdInAndDueOnBetween(listOf(habit.id), start, to).associateBy { it.dueOn }
         fun state(date: LocalDate): HabitDay {
             val check = checks[date]
-            val status = if (date.isBefore(habit.startsOn) || date.dayOfWeek !in days) HabitDayStatus.OFF else status(check, date, today)
+            val status = if (dueTime(habit, schedule, date) == null) HabitDayStatus.OFF else status(check, date, today)
             return HabitDay(date, status, check?.doneOn, check?.doneAt, check?.comment)
         }
-        val all = generateSequence(start) { it.plusDays(1) }.takeWhile { !it.isAfter(minOf(to, today)) }.map { state(it) }.toList()
-        val shown = generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(to) }.map { state(it) }.toList()
+        val all = days(start, minOf(to, today)).map { state(it) }.toList()
+        val shown = days(from, to).map { state(it) }.toList()
 
         var best = 0
         var run = 0
         for (day in all) {
-            when (day.status) {
-                HabitDayStatus.DONE, HabitDayStatus.MADE_UP -> {
-                    run++
-                    best = maxOf(best, run)
-                }
-
-                HabitDayStatus.MISSED -> run = 0
-
-                else -> Unit
-            }
+            if (day.status.done) best = maxOf(best, ++run)
+            if (day.status == HabitDayStatus.MISSED) run = 0
         }
-        val counted = shown.filter { it.status in COUNTED }
-        val done = counted.count { it.status == HabitDayStatus.DONE || it.status == HabitDayStatus.MADE_UP }
+        val counted = shown.filter { it.status.counted }
+        val done = counted.count { it.status.done }
         return HabitHistory(view(habit, schedule), shown, done, counted.size, if (counted.isEmpty()) null else done * 100 / counted.size, run, best)
     }
 
@@ -345,7 +340,7 @@ class HabitService(
         else -> HabitDayStatus.UPCOMING
     }
 
-    private fun result(habit: Habit, schedule: List<HabitSchedule>, check: HabitCheck) = CheckResult(
+    private fun result(habit: Habit, check: HabitCheck, schedule: List<HabitSchedule> = scheduleOf(habit)) = CheckResult(
         checkId = check.id,
         habit = view(habit, schedule),
         dueOn = check.dueOn,
@@ -363,17 +358,17 @@ class HabitService(
         return habit to check
     }
 
-    private fun checksOf(habits: List<Habit>, from: LocalDate, to: LocalDate): Map<Pair<Long, LocalDate>, HabitCheck> = if (habits.isEmpty()) {
-        emptyMap()
-    } else {
-        checkRepository.findAllByHabitIdInAndDueOnBetween(habits.map { it.id }, from, to).associateBy { it.habitId to it.dueOn }
+    private fun checksOf(habits: List<Habit>, from: LocalDate, to: LocalDate): Map<Pair<Long, LocalDate>, HabitCheck> {
+        if (habits.isEmpty()) return emptyMap()
+        return checkRepository.findAllByHabitIdInAndDueOnBetween(habits.map { it.id }, from, to).associateBy { it.habitId to it.dueOn }
     }
 
-    private fun schedulesOf(habits: List<Habit>): Map<Long, List<HabitSchedule>> = if (habits.isEmpty()) {
-        emptyMap()
-    } else {
-        scheduleRepository.findAllByHabitIdIn(habits.map { it.id }).groupBy { it.habitId }
+    private fun schedulesOf(habits: List<Habit>): Map<Long, List<HabitSchedule>> {
+        if (habits.isEmpty()) return emptyMap()
+        return scheduleRepository.findAllByHabitIdIn(habits.map { it.id }).groupBy { it.habitId }
     }
+
+    private fun scheduleOf(habit: Habit): List<HabitSchedule> = scheduleRepository.findAllByHabitIdIn(listOf(habit.id))
 
     private fun saveSchedule(habitId: Long, slots: List<ScheduleSlot>): List<HabitSchedule> {
         if (slots.isEmpty()) botError(HabitScheduleText.USAGE)
@@ -382,9 +377,9 @@ class HabitService(
         return scheduleRepository.saveAll(byDay.map { (day, time) -> HabitSchedule(habitId, day.value, time) })
     }
 
-    /** id(숫자) 또는 이름. 이름은 똑같은 것, 없으면 그 글이 든 습관이 하나일 때 */
     private fun spaces(text: String) = text.trim().replace(Regex("\\s+"), " ")
 
+    /** id(숫자) 또는 이름. 이름은 똑같은 것, 없으면 그 글이 든 습관이 하나일 때 */
     private fun habit(chatId: Long, ref: String): Habit {
         val trimmed = spaces(ref).removePrefix("#")
         trimmed.toLongOrNull()?.let { id -> habitRepository.findById(id).orElse(null)?.takeIf { it.chatId == chatId }?.let { return it } }
@@ -428,84 +423,13 @@ class HabitService(
 
     private fun byDay(schedule: List<HabitSchedule>): Map<DayOfWeek, LocalTime> = schedule.sortedBy { it.dayOfWeek }.associate { it.day to it.time }
 
-    private fun LocalDate.label() = "$monthValue/$dayOfMonth(${HabitScheduleText.dayName(dayOfWeek)})"
+    private fun LocalDate.label() = HabitScheduleText.date(this)
 
     companion object {
         /** 알릴 때를 이만큼 넘기면 보내지 않는다 (봇이 꺼져 있다가 늦게 뜬 경우) */
         val LATE_LIMIT: Duration = Duration.ofHours(2)
         const val MAX_HISTORY_DAYS = 400L
-        private val COUNTED = setOf(HabitDayStatus.DONE, HabitDayStatus.MADE_UP, HabitDayStatus.MISSED)
 
         fun monday(date: LocalDate): LocalDate = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
     }
 }
-
-/** 알림 설정을 바꿀 때: minutes null = 알리지 않음, 0 = 제시간 */
-data class ReminderSetting(val minutes: Int?)
-
-data class HabitView(
-    val id: Long,
-    val name: String,
-    /** "월수금 19:00 · 토 10:00" */
-    val schedule: String,
-    /** 요일(MONDAY ...) → "19:00" */
-    val times: Map<String, String>,
-    val daily: Boolean,
-    val remindBeforeMinutes: Int?,
-    /** "제시간 알림" · "10분 전 알림" · "알림 없음" */
-    val reminder: String,
-    val startsOn: LocalDate,
-)
-
-enum class HabitDayStatus {
-    /** 해야 하는 날 아님 (또는 시작 전) */
-    OFF,
-    DONE,
-
-    /** 그 주 다른 날에 채움 */
-    MADE_UP,
-    SKIPPED,
-    MISSED,
-
-    /** 오늘, 아직 */
-    PENDING,
-    UPCOMING,
-}
-
-data class TodayHabit(val habit: HabitView, val time: LocalTime, val status: HabitDayStatus, val comment: String?)
-
-/** 이번 주에 놓쳐서 아직 채울 수 있는 날 */
-data class FillableDay(val habitId: Long, val name: String, val dueOn: LocalDate)
-
-data class TodayHabits(val date: LocalDate, val due: List<TodayHabit>, val fillable: List<FillableDay>)
-
-data class CheckResult(
-    val checkId: Long,
-    val habit: HabitView,
-    val dueOn: LocalDate,
-    val status: HabitCheckStatus,
-    /** 실제로 한 날. dueOn 과 다르면 채운 것 */
-    val doneOn: LocalDate?,
-    val doneAt: ZonedDateTime?,
-    val comment: String?,
-) {
-    val madeUp: Boolean get() = status == HabitCheckStatus.DONE && doneOn != null && doneOn.isAfter(dueOn)
-}
-
-data class HabitDay(val date: LocalDate, val status: HabitDayStatus, val doneOn: LocalDate?, val doneAt: ZonedDateTime?, val comment: String?)
-
-data class HabitHistory(
-    val habit: HabitView,
-    val days: List<HabitDay>,
-    /** 기간 안에서 한 날 (채운 날 포함) */
-    val done: Int,
-    /** 기간 안에서 셀 날 (한 날 + 못한 날. 쉼 · 오늘 · 앞날은 빼고) */
-    val counted: Int,
-    /** 달성률 %. 셀 날이 없으면 null */
-    val rate: Int?,
-    /** 지금 연속 (쉼은 건너뛴다) */
-    val streak: Int,
-    val bestStreak: Int,
-)
-
-data class Reminder(val habitId: Long, val chatId: Long, val name: String, val dueOn: LocalDate, val time: LocalTime)

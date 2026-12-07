@@ -2,6 +2,7 @@ package com.nokchax.toy.common.habit
 
 import com.nokchax.toy.common.exception.botError
 import java.time.DayOfWeek
+import java.time.LocalDate
 import java.time.LocalTime
 
 /** 요일 묶음 하나의 시각 ("월수금 19:00") */
@@ -54,6 +55,9 @@ object HabitScheduleText {
     }
 
     fun dayName(day: DayOfWeek): String = NAMES[day.value - 1]
+
+    /** "12/5(금)" */
+    fun date(date: LocalDate): String = "${date.monthValue}/${date.dayOfMonth}(${dayName(date.dayOfWeek)})"
 
     private fun LocalTime.format(): String = "%02d:%02d".format(hour, minute)
 

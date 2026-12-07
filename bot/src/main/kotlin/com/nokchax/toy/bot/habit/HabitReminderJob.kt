@@ -51,24 +51,23 @@ class HabitReminderJob(
         if (!sender.enabled) return 0
         return lock.withLock {
             val now = ZonedDateTime.now(clock)
-            habitService.recapChats(now, recapTime).count { chatId ->
-                val recap = habitService.recap(chatId, now)
-                val sent = if (recap.due.isEmpty() && recap.fillable.isEmpty()) {
-                    false
-                } else {
-                    try {
-                        sender.send(chatId, HabitFormats.recap(recap), HabitFormats.todayButtons(recap))
-                        true
-                    } catch (e: SendException) {
-                        log.warn { "습관 저녁 정리 발송 실패 (다시 안 보냄=${e.permanent}): ${e.message}" }
-                        if (!e.permanent) return@count false
-                        false
-                    }
-                }
-                habitService.recapped(chatId, now.toLocalDate())
-                sent
-            }
+            habitService.recapChats(now, recapTime).count { recap(it, now) }
         }
+    }
+
+    /** 보냈으면 true. 잠깐 실패면 오늘 정리를 끝내지 않는다 (다음 차례에 다시) */
+    private fun recap(chatId: Long, now: ZonedDateTime): Boolean {
+        val recap = habitService.recap(chatId, now)
+        val sent = !recap.empty && try {
+            sender.send(chatId, HabitFormats.recap(recap), HabitFormats.todayButtons(recap))
+            true
+        } catch (e: SendException) {
+            log.warn { "습관 저녁 정리 발송 실패 (다시 안 보냄=${e.permanent}): ${e.message}" }
+            if (!e.permanent) return false
+            false
+        }
+        habitService.recapped(chatId, now.toLocalDate())
+        return sent
     }
 
     private fun remind(reminder: Reminder, now: ZonedDateTime): Boolean = try {
