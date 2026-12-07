@@ -151,6 +151,8 @@ class HabitService(
     @Transactional
     fun skipByCheck(chatId: Long, checkId: Long, now: ZonedDateTime): CheckResult {
         val (habit, check) = checkOf(chatId, checkId)
+        // 완료 버튼처럼 이미 한 기록은 바꾸지 않고 그대로 돌려준다
+        if (check.status == HabitCheckStatus.DONE) return result(habit, check)
         return skipped(habit, check, now, now.toLocalDate())
     }
 
