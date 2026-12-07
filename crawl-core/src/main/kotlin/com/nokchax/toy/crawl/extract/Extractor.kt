@@ -9,7 +9,6 @@ import com.nokchax.toy.crawl.config.CrawlProperties
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import org.jsoup.select.Elements
-import org.jsoup.select.Selector
 import org.springframework.stereotype.Component
 
 data class ExtractedItem(
@@ -61,9 +60,8 @@ class Extractor(
             SelectorType.CSS -> root.select(selector)
             SelectorType.XPATH -> root.selectXpath(selector)
         }
-    } catch (e: Selector.SelectorParseException) {
-        botError("selector 문법이 잘못됐다옹: ${e.message}")
     } catch (e: IllegalStateException) {
+        // Selector.SelectorParseException 도 IllegalStateException 이다
         botError("selector 문법이 잘못됐다옹: ${e.message}")
     }
 

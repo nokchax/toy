@@ -78,8 +78,11 @@ class Crawl(
     @OrderBy("seq")
     val filters: MutableList<Filter> = mutableListOf()
 
+    /** 주기로 본 now 다음 실행 시각 */
+    fun nextRunAfter(now: ZonedDateTime): ZonedDateTime? = CronSchedule.next(cron, now)
+
     fun schedule(now: ZonedDateTime) {
-        nextRunAt = CronSchedule.next(cron, now)
+        nextRunAt = nextRunAfter(now)
     }
 
     fun changeCron(cron: String, now: ZonedDateTime) {

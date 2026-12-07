@@ -4,6 +4,7 @@ import com.nokchax.toy.common.domain.crawl.SelectorType
 import com.nokchax.toy.crawl.config.CrawlProperties
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.openqa.selenium.By
+import org.openqa.selenium.Capabilities
 import org.openqa.selenium.InvalidSelectorException
 import org.openqa.selenium.TimeoutException
 import org.openqa.selenium.WebDriver
@@ -15,6 +16,7 @@ import org.openqa.selenium.support.ui.ExpectedConditions
 import org.openqa.selenium.support.ui.WebDriverWait
 import org.springframework.stereotype.Component
 import java.net.URI
+import java.time.Duration
 
 /**
  * 계속 떠 있는 원격 브라우저(Selenium, compose 의 browser 서비스)에 붙어서 JS 를 실행한 뒤의 HTML 을 받는다.
@@ -35,7 +37,7 @@ class BrowserFetcher(
         } catch (e: TimeoutException) {
             throw FetchException("브라우저 페이지 로딩 시간 초과 (${properties.browser.pageLoadTimeout.seconds}초)", e)
         } catch (e: WebDriverException) {
-            throw FetchException("브라우저 오류: ${e.rawMessage?.lineSequence()?.firstOrNull() ?: e.javaClass.simpleName}", e)
+            throw FetchException("브라우저 오류: ${e.firstLine()}", e)
         } finally {
             runCatching { driver.quit() }.onFailure { log.warn(it) { "browser session quit failed" } }
         }
@@ -47,15 +49,7 @@ class BrowserFetcher(
         val options = ChromeOptions()
             .addArguments("--headless=new", "--window-size=1366,2000")
             .setPageLoadTimeout(properties.browser.pageLoadTimeout)
-        val config = ClientConfig.defaultConfig()
-            .baseUri(URI(address))
-            .readTimeout(properties.browser.readTimeout)
-
-        return try {
-            RemoteWebDriver.builder().oneOf(options).config(config).build()
-        } catch (e: WebDriverException) {
-            throw FetchException("브라우저에 연결하지 못함: ${e.rawMessage?.lineSequence()?.firstOrNull() ?: e.javaClass.simpleName}", e)
-        }
+        return remoteDriver(address, options, properties.browser.readTimeout, "브라우저에 연결하지 못함")
     }
 
     /** 안 나타나도 지금 HTML 로 진행한다. 항목이 없으면 실행 쪽에서 실패로 기록한다. */
@@ -74,3 +68,13 @@ class BrowserFetcher(
         }
     }
 }
+
+/** 원격 브라우저(Selenium)에 세션을 연다. 연결하지 못하면 "failure: 이유" 로 FetchException */
+internal fun remoteDriver(address: String, options: Capabilities, readTimeout: Duration, failure: String): WebDriver = try {
+    RemoteWebDriver.builder().oneOf(options).config(ClientConfig.defaultConfig().baseUri(URI(address)).readTimeout(readTimeout)).build()
+} catch (e: WebDriverException) {
+    throw FetchException("$failure: ${e.firstLine()}", e)
+}
+
+/** Selenium 오류의 첫 줄 (뒤는 긴 진단 정보). 없으면 예외 이름 */
+internal fun WebDriverException.firstLine(): String = rawMessage?.lineSequence()?.firstOrNull() ?: javaClass.simpleName
