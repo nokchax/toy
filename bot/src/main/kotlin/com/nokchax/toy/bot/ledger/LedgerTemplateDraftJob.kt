@@ -3,8 +3,8 @@ package com.nokchax.toy.bot.ledger
 import com.nokchax.toy.bot.telegram.SendException
 import com.nokchax.toy.bot.telegram.TelegramSender
 import com.nokchax.toy.common.domain.ledger.LedgerTemplateProposalStatus
-import com.nokchax.toy.common.ledger.DraftTarget
-import com.nokchax.toy.common.ledger.LedgerTemplateService
+import com.nokchax.toy.common.ledger.template.DraftTarget
+import com.nokchax.toy.common.ledger.template.LedgerTemplateService
 import com.nokchax.toy.common.logging.LogFields
 import com.nokchax.toy.common.logging.inJob
 import com.nokchax.toy.common.logging.withLogFields

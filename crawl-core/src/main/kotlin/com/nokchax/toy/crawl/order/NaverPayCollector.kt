@@ -1,7 +1,7 @@
 package com.nokchax.toy.crawl.order
 
 import com.nokchax.toy.common.domain.ledger.LedgerOrderSource
-import com.nokchax.toy.common.ledger.CollectedOrder
+import com.nokchax.toy.common.ledger.order.CollectedOrder
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
 import java.text.DecimalFormat

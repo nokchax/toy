@@ -6,10 +6,10 @@ import com.nokchax.toy.common.domain.ledger.Category
 import com.nokchax.toy.common.domain.ledger.ChatDirection
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
-import com.nokchax.toy.common.ledger.ChatLine
-import com.nokchax.toy.common.ledger.ItemView
-import com.nokchax.toy.common.ledger.PaymentInfo
-import com.nokchax.toy.common.ledger.TransactionView
+import com.nokchax.toy.common.ledger.chat.ChatLine
+import com.nokchax.toy.common.ledger.item.ItemView
+import com.nokchax.toy.common.ledger.item.PaymentInfo
+import com.nokchax.toy.common.ledger.query.TransactionView
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.mock

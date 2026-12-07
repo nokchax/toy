@@ -2,10 +2,10 @@ package com.nokchax.toy.external.web
 
 import com.nokchax.toy.common.domain.ledger.Category
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
-import com.nokchax.toy.common.ledger.CategoryAmount
-import com.nokchax.toy.common.ledger.MonthBreakdown
-import com.nokchax.toy.common.ledger.Total
-import com.nokchax.toy.common.ledger.TransactionView
+import com.nokchax.toy.common.ledger.query.TransactionView
+import com.nokchax.toy.common.ledger.summary.CategoryAmount
+import com.nokchax.toy.common.ledger.summary.MonthBreakdown
+import com.nokchax.toy.common.ledger.summary.Total
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal

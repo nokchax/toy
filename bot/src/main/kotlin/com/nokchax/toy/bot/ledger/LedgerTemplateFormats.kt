@@ -5,12 +5,12 @@ import com.nokchax.toy.bot.command.buttons
 import com.nokchax.toy.bot.ledger.LedgerFormats.money
 import com.nokchax.toy.common.domain.ledger.LedgerParseStatus
 import com.nokchax.toy.common.function.ellipsis
-import com.nokchax.toy.common.ledger.ApprovedTemplate
-import com.nokchax.toy.common.ledger.FilterView
-import com.nokchax.toy.common.ledger.PaymentKind
-import com.nokchax.toy.common.ledger.ProposalView
-import com.nokchax.toy.common.ledger.TemplatePreview
-import com.nokchax.toy.common.ledger.TemplateView
+import com.nokchax.toy.common.ledger.parse.PaymentKind
+import com.nokchax.toy.common.ledger.template.ApprovedTemplate
+import com.nokchax.toy.common.ledger.template.FilterView
+import com.nokchax.toy.common.ledger.template.ProposalView
+import com.nokchax.toy.common.ledger.template.TemplatePreview
+import com.nokchax.toy.common.ledger.template.TemplateView
 import java.time.format.DateTimeFormatter
 
 /** 알림 템플릿 · 필터 · 새 형식 초안 메시지 */

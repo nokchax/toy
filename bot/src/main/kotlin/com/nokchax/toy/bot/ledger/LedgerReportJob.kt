@@ -2,7 +2,7 @@ package com.nokchax.toy.bot.ledger
 
 import com.nokchax.toy.bot.telegram.SendException
 import com.nokchax.toy.bot.telegram.TelegramSender
-import com.nokchax.toy.common.ledger.LedgerSummaryService
+import com.nokchax.toy.common.ledger.summary.LedgerSummaryService
 import com.nokchax.toy.common.logging.LogFields
 import com.nokchax.toy.common.logging.inJob
 import com.nokchax.toy.common.logging.withLogFields

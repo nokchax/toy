@@ -8,8 +8,8 @@ import com.nokchax.toy.common.domain.ledger.LedgerQuestionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
 import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
-import com.nokchax.toy.common.ledger.LedgerChatService
-import com.nokchax.toy.common.ledger.LedgerIngestService
+import com.nokchax.toy.common.ledger.chat.LedgerChatService
+import com.nokchax.toy.common.ledger.ingest.LedgerIngestService
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test

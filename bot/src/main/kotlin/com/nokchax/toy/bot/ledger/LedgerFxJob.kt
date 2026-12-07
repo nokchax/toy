@@ -1,6 +1,6 @@
 package com.nokchax.toy.bot.ledger
 
-import com.nokchax.toy.common.ledger.LedgerFxService
+import com.nokchax.toy.common.ledger.fx.LedgerFxService
 import com.nokchax.toy.common.logging.inJob
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component

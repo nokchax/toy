@@ -1,6 +1,6 @@
 package com.nokchax.toy.bot.ledger
 
-import com.nokchax.toy.common.ledger.LedgerChatService
+import com.nokchax.toy.common.ledger.chat.LedgerChatService
 import com.nokchax.toy.common.logging.inJob
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.scheduling.annotation.Scheduled

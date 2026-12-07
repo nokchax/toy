@@ -16,10 +16,10 @@ import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTemplateProposalRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTemplateProposalStatus
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
-import com.nokchax.toy.common.ledger.LedgerFilterService
-import com.nokchax.toy.common.ledger.LedgerIngestService
-import com.nokchax.toy.common.ledger.LedgerTemplateService
-import com.nokchax.toy.common.ledger.TemplateDraft
+import com.nokchax.toy.common.ledger.ingest.LedgerIngestService
+import com.nokchax.toy.common.ledger.template.LedgerFilterService
+import com.nokchax.toy.common.ledger.template.LedgerTemplateService
+import com.nokchax.toy.common.ledger.template.TemplateDraft
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach

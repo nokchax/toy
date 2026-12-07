@@ -8,7 +8,7 @@ import com.nokchax.toy.bot.config.TelegramProperties
 import com.nokchax.toy.bot.ledger.LedgerAnswerHandler
 import com.nokchax.toy.bot.ledger.LedgerFormats
 import com.nokchax.toy.common.domain.ledger.ChatDirection
-import com.nokchax.toy.common.ledger.LedgerChatService
+import com.nokchax.toy.common.ledger.chat.LedgerChatService
 import com.nokchax.toy.common.logging.LogFields
 import com.nokchax.toy.common.logging.withLogFields
 import io.github.oshai.kotlinlogging.KotlinLogging

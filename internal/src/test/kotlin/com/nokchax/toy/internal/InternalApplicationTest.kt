@@ -4,7 +4,7 @@ import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import com.nokchax.toy.common.domain.ledger.LedgerCategoryRepository
-import com.nokchax.toy.common.ledger.resetTestCategories
+import com.nokchax.toy.common.ledger.category.resetTestCategories
 import com.nokchax.toy.common.logging.RequestLogFilter
 import com.nokchax.toy.internal.mcp.McpToolLogAspect
 import org.assertj.core.api.Assertions.assertThat
