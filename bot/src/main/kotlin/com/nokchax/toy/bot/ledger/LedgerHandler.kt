@@ -12,6 +12,7 @@ import com.nokchax.toy.common.domain.ledger.LedgerParseStatus
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
 import com.nokchax.toy.common.exception.botError
 import com.nokchax.toy.common.ledger.LedgerCategoryService
+import com.nokchax.toy.common.ledger.LedgerFilterService
 import com.nokchax.toy.common.ledger.LedgerIngestService
 import com.nokchax.toy.common.ledger.LedgerItemService
 import com.nokchax.toy.common.ledger.LedgerQueryService
@@ -45,6 +46,7 @@ class LedgerHandler(
     private val tagService: LedgerTagService,
     private val withdrawalService: LedgerWithdrawalService,
     private val templateService: LedgerTemplateService,
+    private val filterService: LedgerFilterService,
     private val clock: Clock,
 ) : CommandHandler {
 
@@ -289,7 +291,7 @@ class LedgerHandler(
     /** 알림 템플릿 · 필터 · 답을 기다리는 새 형식 초안. 템플릿 추가는 새 형식 알림이 오면 묻고, 직접 넣을 때는 MCP ledger_add_template */
     @SubCommand("tpl", aliases = ["template"], usage = TPL_USAGE, description = "알림 템플릿 목록 · 지우기")
     fun templates(request: BotRequest): TextResponse = when (request.arg(0)?.lowercase()) {
-        null, "list", "ls" -> TextResponse(LedgerTemplateFormats.list(templateService.templates(), templateService.filters(), templateService.openProposals(request.chatId)))
+        null, "list", "ls" -> TextResponse(LedgerTemplateFormats.list(templateService.templates(), filterService.filters(), templateService.openProposals(request.chatId)))
 
         "del", "rm" -> {
             val template = templateService.deleteTemplate(request.longArg(1, TPL_USAGE))
@@ -308,10 +310,10 @@ class LedgerHandler(
     /** 템플릿 앞의 보낸 앱 필터. 값을 주지 않으면 그 필터를 지운다 */
     @SubCommand("filter", usage = FILTER_USAGE, description = "알림 필터 (받는 앱 · 거르는 앱)")
     fun filter(request: BotRequest): TextResponse {
-        val typeArg = request.arg(0) ?: return TextResponse(LedgerTemplateFormats.filters(templateService.filters()))
+        val typeArg = request.arg(0) ?: return TextResponse(LedgerTemplateFormats.filters(filterService.filters()))
         val type = enumArg<LedgerNotificationFilterType>(typeArg, FILTER_USAGE)
         val values = request.arg(1)?.let { request.rest(1, FILTER_USAGE).split(',', ' ').filter { it.isNotBlank() } } ?: emptyList()
-        return TextResponse(LedgerTemplateFormats.filter(type.name, templateService.setFilter(type, values)))
+        return TextResponse(LedgerTemplateFormats.filter(type.name, filterService.setFilter(type, values)))
     }
 
     private inline fun <reified T : Enum<T>> enumArg(text: String, usage: String): T = enumValues<T>().firstOrNull { it.name.equals(text, ignoreCase = true) } ?: botError(usage)

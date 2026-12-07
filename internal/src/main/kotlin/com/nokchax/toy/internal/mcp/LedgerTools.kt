@@ -10,6 +10,7 @@ import com.nokchax.toy.common.ledger.ApprovedTemplate
 import com.nokchax.toy.common.ledger.DeletedPayment
 import com.nokchax.toy.common.ledger.FilterView
 import com.nokchax.toy.common.ledger.LedgerCategoryService
+import com.nokchax.toy.common.ledger.LedgerFilterService
 import com.nokchax.toy.common.ledger.LedgerIngestService
 import com.nokchax.toy.common.ledger.LedgerItemService
 import com.nokchax.toy.common.ledger.LedgerQueryService
@@ -54,6 +55,7 @@ class LedgerTools(
     private val tagService: LedgerTagService,
     private val withdrawalService: LedgerWithdrawalService,
     private val templateService: LedgerTemplateService,
+    private val filterService: LedgerFilterService,
     private val clock: Clock,
     toyProperties: ToyProperties,
 ) {
@@ -317,7 +319,7 @@ class LedgerTools(
         name = "ledger_templates",
         description = "알림 템플릿(맞춰 보는 순서대로) · 필터 · 사람의 답을 기다리는 새 형식 초안. 알림 원문은 필터를 모두 통과한 뒤 처음 맞은 템플릿으로 읽는다",
     )
-    fun templates(): TemplateOverview = TemplateOverview(templateService.templates(), templateService.filters(), templateService.openProposals(chatId))
+    fun templates(): TemplateOverview = TemplateOverview(templateService.templates(), filterService.filters(), templateService.openProposals(chatId))
 
     @McpTool(
         name = "ledger_add_template",
@@ -363,7 +365,7 @@ class LedgerTools(
     fun setFilter(
         @McpToolParam(description = "SENDER 또는 SENDER_EXCLUDE") type: LedgerNotificationFilterType,
         @McpToolParam(description = "앱 패키지 이름 목록 (예: [\"com.samsung.android.spay\"]). 지금 목록을 바꾸므로 남길 앱도 모두 넣는다") values: List<String>,
-    ): FilterView? = templateService.setFilter(type, values)
+    ): FilterView? = filterService.setFilter(type, values)
 
     data class TemplateOverview(
         val templates: List<TemplateView>,

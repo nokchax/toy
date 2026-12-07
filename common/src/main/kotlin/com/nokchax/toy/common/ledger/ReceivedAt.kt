@@ -1,0 +1,36 @@
+package com.nokchax.toy.common.ledger
+
+import java.time.DateTimeException
+import java.time.LocalDateTime
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
+
+object ReceivedAt {
+    private val FULL_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+    private val SHORT_TIME = Regex("""(\d{1,2})[-/.](\d{1,2})\s+(\d{1,2}):(\d{2})""")
+
+    fun parse(text: String, now: ZonedDateTime): ZonedDateTime? {
+        val trimmed = text.trim()
+        return fullTime(trimmed, now) ?: shortTime(trimmed, now)
+    }
+
+    private fun fullTime(text: String, now: ZonedDateTime): ZonedDateTime? = try {
+        LocalDateTime.parse(text, FULL_TIME).atZone(now.zone)
+    } catch (_: DateTimeParseException) {
+        null
+    }
+
+    private fun shortTime(text: String, now: ZonedDateTime): ZonedDateTime? {
+        val (month, day, hour, minute) = SHORT_TIME.matchEntire(text)?.destructured ?: return null
+        val thisYear = thisYear(now, month.toInt(), day.toInt(), hour.toInt(), minute.toInt()) ?: return null
+        if (thisYear.isAfter(now)) return thisYear.minusYears(1)
+        return thisYear
+    }
+
+    private fun thisYear(now: ZonedDateTime, month: Int, day: Int, hour: Int, minute: Int): ZonedDateTime? = try {
+        ZonedDateTime.of(now.year, month, day, hour, minute, 0, 0, now.zone)
+    } catch (_: DateTimeException) {
+        null
+    }
+}
