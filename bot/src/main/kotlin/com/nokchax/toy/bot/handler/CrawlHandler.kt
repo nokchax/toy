@@ -20,29 +20,22 @@ class CrawlHandler(
 ) : CommandHandler {
 
     @SubCommand("")
-    fun usage() = TextResponse(USAGE, buttons(listOf(Button("📋 목록", "/cr list"))))
+    fun usage() = TextResponse(USAGE, LIST_BUTTONS)
 
-    @SubCommand("test", aliases = ["t"], usage = "/crawl test <url> <selector> [-xpath] [-fetch http|browser]", description = "저장하지 않고 미리보기")
+    @SubCommand("test", aliases = ["t"], usage = TEST_USAGE, description = "저장하지 않고 미리보기")
     fun test(request: BotRequest): String {
-        val usage = "/crawl test <url> <selector> [-xpath] [-fetch http|browser]"
-        val preview = crawlService.preview(request.arg(0, usage), request.rest(1, usage), request.selectorType(), request.fetchMethod())
+        val preview = crawlService.preview(request.arg(0, TEST_USAGE), request.rest(1, TEST_USAGE), request.selectorType(), request.fetchMethod())
         return "🔍 미리보기\n${CrawlFormats.preview(preview)}"
     }
 
-    @SubCommand(
-        "add",
-        aliases = ["a"],
-        usage = "/crawl add <이름> <url> <selector> [-cron 10m] [-mode new|changed|always] [-xpath] [-fetch http|browser]",
-        description = "크롤 등록",
-    )
+    @SubCommand("add", aliases = ["a"], usage = ADD_USAGE, description = "크롤 등록")
     fun add(request: BotRequest): TextResponse {
-        val usage = "/crawl add <이름> <url> <selector> [-cron 10m] [-mode new|changed|always] [-xpath] [-fetch http|browser]"
         val (crawl, preview) = crawlService.register(
             RegisterCrawl(
                 chatId = request.chatId,
-                name = request.arg(0, usage),
-                url = request.arg(1, usage),
-                selector = request.rest(2, usage),
+                name = request.arg(0, ADD_USAGE),
+                url = request.arg(1, ADD_USAGE),
+                selector = request.rest(2, ADD_USAGE),
                 selectorType = request.selectorType(),
                 cron = request.option("cron") ?: "10m",
                 notifyMode = request.option("mode")?.let { NotifyMode.from(it) } ?: NotifyMode.NEW_ITEMS,
@@ -66,15 +59,12 @@ class CrawlHandler(
 
         return TextResponse(
             "📋 크롤 ${crawls.size}개\n\n" + crawls.joinToString("\n") { CrawlFormats.summary(it) },
-            crawls.map { Button("${if (it.active) "🟢" else "⚪"} ${it.name}", "/cr show ${it.id}") }.chunked(2),
+            crawls.map { Button("${CrawlFormats.dot(it)} ${it.name}", "/cr show ${it.id}") }.chunked(2),
         )
     }
 
     @SubCommand("show", aliases = ["s"], usage = "/crawl show <id>", description = "상세")
-    fun show(request: BotRequest): TextResponse {
-        val crawl = crawlService.get(request.chatId, request.id("/crawl show <id>"))
-        return TextResponse(CrawlFormats.detail(crawl), detailButtons(crawl))
-    }
+    fun show(request: BotRequest) = detail(crawlService.get(request.chatId, request.id("/crawl show <id>")))
 
     @SubCommand("on", usage = "/crawl on <id>", description = "켜기")
     fun on(request: BotRequest) = detail(crawlService.setActive(request.chatId, request.id("/crawl on <id>"), true))
@@ -86,7 +76,7 @@ class CrawlHandler(
     fun run(request: BotRequest): TextResponse {
         val id = request.id("/crawl run <id>")
         val result = crawlService.runNow(request.chatId, id)
-        return TextResponse(CrawlFormats.run(result), buttons(listOf(Button("◀️ 상세", "/cr show $id"))))
+        return TextResponse(CrawlFormats.run(result), backButtons(id))
     }
 
     @SubCommand("cron", usage = "/crawl cron <id> <10m | 1h | cron식>", description = "주기 변경")
@@ -95,17 +85,14 @@ class CrawlHandler(
         return detail(crawlService.changeCron(request.chatId, request.id(usage), request.rest(1, usage)))
     }
 
-    @SubCommand("mode", usage = "/crawl mode <id> <new|changed|always>", description = "알림 모드 변경")
-    fun mode(request: BotRequest): TextResponse {
-        val usage = "/crawl mode <id> <new|changed|always>"
-        return detail(crawlService.changeMode(request.chatId, request.id(usage), NotifyMode.from(request.arg(1, usage))))
-    }
+    @SubCommand("mode", usage = MODE_USAGE, description = "알림 모드 변경")
+    fun mode(request: BotRequest): TextResponse = detail(crawlService.changeMode(request.chatId, request.id(MODE_USAGE), NotifyMode.from(request.arg(1, MODE_USAGE))))
 
     @SubCommand("fetch", usage = "/crawl fetch <id> <http|browser>", description = "가져오는 방법 변경")
     fun fetch(request: BotRequest): TextResponse {
         val usage = "/crawl fetch <id> <http|browser>\nhttp: 기본. HTML 만 받는다\nbrowser: 브라우저로 열어서 JS 가 그린 내용까지 받는다 (느림)"
         val crawl = crawlService.changeFetchMethod(request.chatId, request.id(usage), FetchMethod.from(request.arg(1, usage)))
-        return TextResponse("🔄 가져오는 방법: ${crawl.fetchMethod.description}\n지금 보이는 항목을 기준값으로 다시 잡았다옹\n\n${CrawlFormats.detail(crawl)}", detailButtons(crawl))
+        return detail(crawl, "🔄 가져오는 방법: ${crawl.fetchMethod.description}\n지금 보이는 항목을 기준값으로 다시 잡았다옹")
     }
 
     @SubCommand("track", usage = "/crawl track <id> <on|off>", description = "값 추이 저장 켜기/끄기")
@@ -124,7 +111,7 @@ class CrawlHandler(
         } else {
             "값 추이 저장을 껐다옹. 쌓인 값은 남겨 둔다옹"
         }
-        return TextResponse("$message\n\n${CrawlFormats.detail(result.crawl)}", detailButtons(result.crawl))
+        return detail(result.crawl, message)
     }
 
     @SubCommand("values", aliases = ["value", "v"], usage = "/crawl values <id>", description = "최근 값 추이")
@@ -133,7 +120,7 @@ class CrawlHandler(
         val crawl = crawlService.get(request.chatId, id)
         return TextResponse(
             CrawlFormats.values(crawl, crawlService.values(request.chatId, id)),
-            buttons(listOf(Button("◀️ 상세", "/cr show $id"))),
+            backButtons(id),
         )
     }
 
@@ -176,7 +163,7 @@ class CrawlHandler(
         val crawl = crawlService.get(request.chatId, id)
         return TextResponse(
             CrawlFormats.history(crawl, crawlService.history(request.chatId, id)),
-            buttons(listOf(Button("◀️ 상세", "/cr show $id"))),
+            backButtons(id),
         )
     }
 
@@ -192,10 +179,13 @@ class CrawlHandler(
         }
 
         val name = crawlService.delete(request.chatId, id)
-        return TextResponse("🗑 $name 삭제했다옹", buttons(listOf(Button("📋 목록", "/cr list"))))
+        return TextResponse("🗑 $name 삭제했다옹", LIST_BUTTONS)
     }
 
-    private fun detail(crawl: CrawlView) = TextResponse(CrawlFormats.detail(crawl), detailButtons(crawl))
+    /** 상세 (앞에 알릴 말이 있으면 그 뒤에) */
+    private fun detail(crawl: CrawlView, message: String? = null) = TextResponse(listOfNotNull(message, CrawlFormats.detail(crawl)).joinToString("\n\n"), detailButtons(crawl))
+
+    private fun backButtons(id: Long) = buttons(listOf(Button("◀️ 상세", "/cr show $id")))
 
     private fun detailButtons(crawl: CrawlView) = buttons(
         listOf(
@@ -219,6 +209,10 @@ class CrawlHandler(
     private fun BotRequest.fetchMethod() = option("fetch")?.let { FetchMethod.from(it) } ?: FetchMethod.HTTP
 
     companion object {
+        private const val TEST_USAGE = "/crawl test <url> <selector> [-xpath] [-fetch http|browser]"
+        private const val ADD_USAGE = "/crawl add <이름> <url> <selector> [-cron 10m] [-mode new|changed|always] [-xpath] [-fetch http|browser]"
+        private const val MODE_USAGE = "/crawl mode <id> <new|changed|always>"
+        private val LIST_BUTTONS = buttons(listOf(Button("📋 목록", "/cr list")))
         private const val ADD_HINT = "/cr add 핫딜 https://example.com/board \"ul.list li a\" -cron 10m"
 
         private val USAGE = """

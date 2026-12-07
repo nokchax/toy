@@ -62,28 +62,25 @@ object MessageRenderer {
 
         return buildString {
             append("🔄 [$name] 결과가 바뀌었다옹 (추가 ${added.size} · 사라짐 ${removed.size})")
-            if (added.isNotEmpty()) {
-                append("\n")
-                added.take(maxItems).forEach { item ->
-                    append("\n+ ").append(item.text)
-                    item.url?.let { append("\n  ").append(it) }
-                }
-                if (added.size > maxItems) append("\n…외 ${added.size - maxItems}개")
-            }
-            if (removed.isNotEmpty()) {
-                append("\n")
-                removed.take(maxItems).forEach { append("\n- ").append(it) }
-                if (removed.size > maxItems) append("\n…외 ${removed.size - maxItems}개")
-            }
+            section(added, maxItems) { "\n+ ${it.text}${it.url?.let { url -> "\n  $url" } ?: ""}" }
+            section(removed, maxItems) { "\n- $it" }
         }.ellipsis(NotificationMessage.MAX_LENGTH)
+    }
+
+    /** 빈 줄 하나 + 앞 maxItems 개 + 남은 수. 비었으면 아무것도 쓰지 않는다 */
+    private fun <T> StringBuilder.section(list: List<T>, maxItems: Int, line: (T) -> String) {
+        if (list.isEmpty()) return
+        append("\n")
+        list.take(maxItems).forEach { append(line(it)) }
+        if (list.size > maxItems) append("\n…외 ${list.size - maxItems}개")
     }
 
     private val NUMBER = Regex("""-?\d[\d,]*(\.\d+)?""")
 
     /** 두 값의 마지막 숫자를 비교한다. "2,249,000원" → "2,204,000원" 이면 "-45,000 (-2.0%)" */
     fun delta(before: String, after: String): String? {
-        val b = NUMBER.findAll(before).lastOrNull()?.value?.replace(",", "")?.toBigDecimalOrNull() ?: return null
-        val a = NUMBER.findAll(after).lastOrNull()?.value?.replace(",", "")?.toBigDecimalOrNull() ?: return null
+        val b = lastNumber(before) ?: return null
+        val a = lastNumber(after) ?: return null
         val diff = a - b
         if (diff.signum() == 0) return null
         val sign = if (diff.signum() > 0) "+" else "-"
@@ -91,6 +88,8 @@ object MessageRenderer {
         val percent = if (b.signum() == 0) "" else " (%s%.1f%%)".format(sign, diff.abs().multiply(java.math.BigDecimal(100)).divide(b.abs(), 1, java.math.RoundingMode.HALF_UP))
         return "$sign$amount$percent"
     }
+
+    private fun lastNumber(text: String) = NUMBER.findAll(text).lastOrNull()?.value?.replace(",", "")?.toBigDecimalOrNull()
 
     fun disabled(name: String, crawlId: Long, failures: Int, error: String?): String = "⚠️ [$name] 크롤이 ${failures}번 연속 실패해서 껐다옹\n마지막 오류: ${error ?: "알 수 없음"}\n\n다시 켜려면 /crawl on $crawlId"
 }
