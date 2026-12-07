@@ -37,13 +37,9 @@ class CrawlResultRecorder(
     @Transactional
     fun recordSuccess(crawl: Crawl, items: List<ExtractedItem>, startedAt: ZonedDateTime): CrawlRunResult {
         val now = ZonedDateTime.now(clock)
-        val seen = if (items.isEmpty()) emptySet() else itemRepository.findSeenHashes(crawl.id, items.map { it.hash })
-
         // 필터와 상관없이 뽑은 항목은 모두 "이미 본 항목"으로 저장한다.
         // 나중에 필터를 바꿔도 예전 글이 새 글로 쏟아지지 않게 하기 위함.
-        itemRepository.saveAll(
-            items.filter { it.hash !in seen }.map { CrawlItem(crawl.id, it.hash, it.text, it.url) },
-        )
+        val seen = itemRepository.saveUnseen(crawl.id, items)
 
         val passed = items.applyFilters(crawl.filters)
         val hash = passed.resultHash()
@@ -72,18 +68,10 @@ class CrawlResultRecorder(
         }
 
         crawlRepository.markSuccess(crawl.id, now, hash, passed.snapshot())
-        historyRepository.save(
-            CrawlHistory(
-                crawlId = crawl.id,
-                startedAt = startedAt,
-                durationMs = Duration.between(startedAt, now).toMillis(),
-                status = CrawlStatus.SUCCESS,
-                itemCount = items.size,
-                newCount = toNotify?.size ?: 0,
-            ),
-        )
+        val notified = toNotify?.size ?: 0
+        historyRepository.save(history(crawl, startedAt, now, CrawlStatus.SUCCESS, itemCount = items.size, newCount = notified))
 
-        return CrawlRunResult(CrawlStatus.SUCCESS, items.size, passed.size, toNotify?.size ?: 0, value = value?.numValue)
+        return CrawlRunResult(CrawlStatus.SUCCESS, items.size, passed.size, notified, value = value?.numValue)
     }
 
     @Transactional
@@ -91,15 +79,7 @@ class CrawlResultRecorder(
         val now = ZonedDateTime.now(clock)
         val message = error.ellipsis(1000)
 
-        historyRepository.save(
-            CrawlHistory(
-                crawlId = crawl.id,
-                startedAt = startedAt,
-                durationMs = Duration.between(startedAt, now).toMillis(),
-                status = CrawlStatus.FAILURE,
-                error = message,
-            ),
-        )
+        historyRepository.save(history(crawl, startedAt, now, CrawlStatus.FAILURE, error = message))
         crawlRepository.increaseFailCount(crawl.id, now)
 
         val failures = crawlRepository.findFailCount(crawl.id) ?: 0
@@ -110,6 +90,8 @@ class CrawlResultRecorder(
 
         return CrawlRunResult(CrawlStatus.FAILURE, error = message, disabled = disabled)
     }
+
+    private fun history(crawl: Crawl, startedAt: ZonedDateTime, now: ZonedDateTime, status: CrawlStatus, itemCount: Int = 0, newCount: Int = 0, error: String? = null) = CrawlHistory(crawl.id, startedAt, Duration.between(startedAt, now).toMillis(), status, itemCount, newCount, error)
 
     private fun enqueue(chatId: Long, crawlId: Long, body: String, now: ZonedDateTime) {
         notificationRepository.save(NotificationMessage(chatId, body, crawlId, now))
@@ -129,3 +111,10 @@ data class CrawlRunResult(
 )
 
 fun ExtractedItem.toValue(crawlId: Long, observedAt: ZonedDateTime) = CrawlValue(crawlId, observedAt, NumberParser.parse(text), text)
+
+/** 처음 보는 항목만 "이미 본 항목"으로 저장하고, 원래 봤던 해시를 돌려준다 */
+fun CrawlItemRepository.saveUnseen(crawlId: Long, items: List<ExtractedItem>): Set<String> {
+    val seen = if (items.isEmpty()) emptySet() else findSeenHashes(crawlId, items.map { it.hash })
+    saveAll(items.filter { it.hash !in seen }.map { CrawlItem(crawlId, it.hash, it.text, it.url) })
+    return seen
+}

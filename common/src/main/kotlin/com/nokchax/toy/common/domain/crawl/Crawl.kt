@@ -17,28 +17,32 @@ class Crawl(
     val chatId: Long,
 
     @Column(nullable = false, length = 64)
-    var name: String,
+    val name: String,
 
     @Column(nullable = false, length = 512)
-    var selector: String,
+    val selector: String,
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
-    var selectorType: SelectorType = SelectorType.CSS,
+    val selectorType: SelectorType = SelectorType.CSS,
 
     cron: String,
-
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 16)
-    var notifyMode: NotifyMode = NotifyMode.NEW_ITEMS,
-
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 16)
-    var fetchMethod: FetchMethod = FetchMethod.HTTP,
+    notifyMode: NotifyMode = NotifyMode.NEW_ITEMS,
+    fetchMethod: FetchMethod = FetchMethod.HTTP,
 ) : BaseEntity() {
 
     @Column(nullable = false, length = 64)
     var cron: String = cron
+        protected set
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 16)
+    var notifyMode: NotifyMode = notifyMode
+        protected set
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 16)
+    var fetchMethod: FetchMethod = fetchMethod
         protected set
 
     @Column(nullable = false, length = 5)
@@ -91,6 +95,14 @@ class Crawl(
 
     fun deactivate() {
         active = false
+    }
+
+    fun changeMode(mode: NotifyMode) {
+        notifyMode = mode
+    }
+
+    fun changeFetchMethod(method: FetchMethod) {
+        fetchMethod = method
     }
 
     fun changeTrackValue(track: Boolean) {

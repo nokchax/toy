@@ -20,7 +20,10 @@ object CrawlFormats {
 
     fun ZonedDateTime?.short(): String = this?.format(TIME) ?: "-"
 
-    fun summary(crawl: CrawlView): String = "${if (crawl.active) "🟢" else "⚪"} #${crawl.id} ${crawl.name} · ${crawl.cron.humanCron()}" +
+    /** 켜짐 🟢 · 꺼짐 ⚪ */
+    fun dot(crawl: CrawlView) = if (crawl.active) "🟢" else "⚪"
+
+    fun summary(crawl: CrawlView): String = "${dot(crawl)} #${crawl.id} ${crawl.name} · ${crawl.cron.humanCron()}" +
         (if (crawl.fetchMethod == FetchMethod.BROWSER) " · 브라우저" else "") +
         if (crawl.filters.isEmpty()) "" else " · 필터 ${crawl.filters.size}"
 

@@ -14,7 +14,7 @@ enum class NotifyMode(val description: String, private vararg val aliases: Strin
     ;
 
     companion object {
-        fun from(value: String): NotifyMode = entries.firstOrNull { it.name.equals(value, true) || it.aliases.any { alias -> alias.equals(value, true) } }
+        fun from(value: String): NotifyMode = entries.firstOrNull { it.named(value, it.aliases) }
             ?: botError("알림 모드는 ${entries.joinToString { it.aliases.first() }} 중 하나다옹")
     }
 }
@@ -28,7 +28,7 @@ enum class FetchMethod(val description: String, private vararg val aliases: Stri
     val keyword: String get() = aliases.first()
 
     companion object {
-        fun from(value: String): FetchMethod = entries.firstOrNull { it.name.equals(value, true) || it.aliases.any { alias -> alias.equals(value, true) } }
+        fun from(value: String): FetchMethod = entries.firstOrNull { it.named(value, it.aliases) }
             ?: botError("가져오기 방식은 ${entries.joinToString { it.keyword }} 중 하나다옹")
     }
 }
@@ -73,7 +73,7 @@ enum class FilterOp(private vararg val aliases: String) {
     val keyword: String get() = aliases.first()
 
     companion object {
-        fun from(value: String): FilterOp = entries.firstOrNull { op -> op.aliases.any { it.equals(value, true) } || op.name.equals(value, true) }
+        fun from(value: String): FilterOp = entries.firstOrNull { it.named(value, it.aliases) }
             ?: botError("필터 조건은 ${entries.joinToString { it.keyword }} 중 하나다옹")
     }
 }
@@ -82,3 +82,6 @@ enum class CrawlStatus {
     SUCCESS,
     FAILURE,
 }
+
+/** 이름(NEW_ITEMS) 이나 별칭(new) 중 하나와 같은가 (대소문자 무시) */
+private fun Enum<*>.named(value: String, aliases: Array<out String>): Boolean = name.equals(value, true) || aliases.any { it.equals(value, true) }

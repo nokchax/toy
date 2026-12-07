@@ -6,15 +6,12 @@ import com.nokchax.toy.crawl.config.CrawlProperties
 import com.nokchax.toy.crawl.engine.CrawlRunResult
 import com.nokchax.toy.crawl.engine.CrawlRunner
 import com.nokchax.toy.crawl.engine.applyFilters
+import com.nokchax.toy.crawl.engine.saveUnseen
 import com.nokchax.toy.crawl.engine.toValue
 import com.nokchax.toy.crawl.extract.ExtractedItem
-import com.nokchax.toy.crawl.extract.Extractor
 import com.nokchax.toy.crawl.extract.resultHash
 import com.nokchax.toy.crawl.extract.snapshot
 import com.nokchax.toy.crawl.fetch.FetchException
-import com.nokchax.toy.crawl.fetch.FetchRequest
-import com.nokchax.toy.crawl.fetch.Fetcher
-import com.nokchax.toy.crawl.fetch.WaitFor
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
 import java.net.URI
@@ -24,7 +21,7 @@ import java.time.ZonedDateTime
 
 /**
  * 크롤 설정을 다루는 유일한 입구.
- * 텔레그램 명령어, (추후) MCP 도구 모두 이 서비스를 호출하므로 검증 규칙은 여기에만 둔다.
+ * 텔레그램 명령어, MCP 도구 · API(internal) 모두 이 서비스를 호출하므로 검증 규칙은 여기에만 둔다.
  * 모든 조회·수정은 chatId 로 소유자를 확인한다.
  */
 @Service
@@ -34,8 +31,6 @@ class CrawlService(
     private val itemRepository: CrawlItemRepository,
     private val historyRepository: CrawlHistoryRepository,
     private val valueRepository: CrawlValueRepository,
-    private val fetcher: Fetcher,
-    private val extractor: Extractor,
     private val runner: CrawlRunner,
     private val transaction: TransactionTemplate,
     private val properties: CrawlProperties,
@@ -45,7 +40,7 @@ class CrawlService(
     /** 저장하지 않고 바로 가져와서 selector 결과를 보여준다. */
     fun preview(url: String, selector: String, selectorType: SelectorType = SelectorType.CSS, fetchMethod: FetchMethod = FetchMethod.HTTP): Preview {
         val items = fetchItems(validateUrl(url), selector, selectorType, fetchMethod)
-        return Preview(url, items.size, items.take(properties.previewSize))
+        return preview(url, items)
     }
 
     fun register(command: RegisterCrawl): Pair<CrawlView, Preview> {
@@ -62,7 +57,6 @@ class CrawlService(
         val items = fetchItems(url, command.selector, command.selectorType, command.fetchMethod)
 
         val view = transaction.execute {
-            val now = ZonedDateTime.now(clock)
             val page = pageRepository.findFirstByUrl(url) ?: pageRepository.save(Page(url))
             val crawl = crawlRepository.save(
                 Crawl(
@@ -77,13 +71,11 @@ class CrawlService(
                 ),
             )
             // 지금 보이는 항목은 기준값. 첫 실행 때 알림이 쏟아지지 않게 한다.
-            itemRepository.saveAll(items.map { CrawlItem(crawl.id, it.hash, it.text, it.url) })
-            val passed = items.applyFilters(crawl.filters)
-            crawl.markBaseline(now, passed.resultHash(), passed.snapshot())
+            baseline(crawl, items)
             CrawlView.of(crawl)
         }
 
-        return view to Preview(url, items.size, items.take(properties.previewSize))
+        return view to preview(url, items)
     }
 
     fun list(chatId: Long): List<CrawlView> = crawlRepository.findAllByChatIdOrderById(chatId).map { CrawlView.of(it) }
@@ -95,14 +87,14 @@ class CrawlService(
     fun removeFilter(chatId: Long, id: Long, seq: Int): CrawlView = modify(chatId, id) { it.removeFilter(seq) }
 
     fun setActive(chatId: Long, id: Long, active: Boolean): CrawlView = modify(chatId, id) {
-        if (active) it.activate(ZonedDateTime.now(clock)) else it.deactivate()
+        if (active) it.activate(now()) else it.deactivate()
     }
 
     fun changeCron(chatId: Long, id: Long, cron: String): CrawlView = modify(chatId, id) {
-        it.changeCron(cron, ZonedDateTime.now(clock))
+        it.changeCron(cron, now())
     }
 
-    fun changeMode(chatId: Long, id: Long, mode: NotifyMode): CrawlView = modify(chatId, id) { it.notifyMode = mode }
+    fun changeMode(chatId: Long, id: Long, mode: NotifyMode): CrawlView = modify(chatId, id) { it.changeMode(mode) }
 
     /**
      * 가져오는 방법을 바꾼다. 바꾼 방법으로 실제로 가져와서 selector 에 걸리는지 먼저 확인한다.
@@ -116,16 +108,17 @@ class CrawlService(
         // 네트워크 작업은 트랜잭션 밖에서
         val items = fetchItems(crawl.page.url, crawl.selector, crawl.selectorType, fetchMethod)
 
-        return transaction.execute {
-            val target = load(chatId, id)
-            val seen = itemRepository.findSeenHashes(target.id, items.map { it.hash })
-            itemRepository.saveAll(items.filter { it.hash !in seen }.map { CrawlItem(target.id, it.hash, it.text, it.url) })
-            target.fetchMethod = fetchMethod
-            val passed = items.applyFilters(target.filters)
-            target.markBaseline(ZonedDateTime.now(clock), passed.resultHash(), passed.snapshot())
-            crawlRepository.flush()
-            CrawlView.of(target)
+        return modify(chatId, id) {
+            it.changeFetchMethod(fetchMethod)
+            baseline(it, items)
         }
+    }
+
+    /** 지금 보이는 항목을 이미 본 것으로 저장하고, 필터를 통과한 결과를 기준값으로 잡는다 */
+    private fun baseline(crawl: Crawl, items: List<ExtractedItem>) {
+        itemRepository.saveUnseen(crawl.id, items)
+        val passed = items.applyFilters(crawl.filters)
+        crawl.markBaseline(now(), passed.resultHash(), passed.snapshot())
     }
 
     fun delete(chatId: Long, id: Long): String = transaction.execute {
@@ -159,7 +152,7 @@ class CrawlService(
         return transaction.execute {
             val target = load(chatId, id)
             target.changeTrackValue(true)
-            val value = valueRepository.save(first.toValue(target.id, ZonedDateTime.now(clock)))
+            val value = valueRepository.save(first.toValue(target.id, now()))
             crawlRepository.flush()
             TrackResult(CrawlView.of(target), ValueView.of(value))
         }
@@ -190,15 +183,18 @@ class CrawlService(
 
     private fun fetchItems(url: String, selector: String, selectorType: SelectorType, fetchMethod: FetchMethod): List<ExtractedItem> {
         if (selector.isBlank()) botError("selector 가 비어있다옹")
-        val page = try {
-            fetcher.fetch(FetchRequest(url, fetchMethod, WaitFor(selector, selectorType)))
+        val items = try {
+            runner.items(url, selector, selectorType, fetchMethod)
         } catch (e: FetchException) {
             botError("페이지를 가져오지 못했다옹: ${e.message}")
         }
-        val items = extractor.extract(page.html, page.url, selector, selectorType)
         if (items.isEmpty()) botError("selector 에 걸리는 항목이 없다옹: $selector")
         return items
     }
+
+    private fun preview(url: String, items: List<ExtractedItem>) = Preview(url, items.size, items.take(properties.previewSize))
+
+    private fun now() = ZonedDateTime.now(clock)
 
     private fun validateUrl(url: String): String {
         val uri = runCatching { URI(url.trim()) }.getOrNull()
