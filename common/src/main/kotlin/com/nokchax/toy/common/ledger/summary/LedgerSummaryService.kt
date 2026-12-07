@@ -101,7 +101,7 @@ class LedgerSummaryService(
         return transactionRepository.findChatIdsPaidBetween(from, from.plusMonths(1))
     }
 
-    private fun live(list: List<LedgerTransaction>) = list.filter { it.canceledAt == null }
+    private fun live(list: List<LedgerTransaction>) = list.filter { !it.canceled }
 
     /** 대분류별 금액 · 비율 (원화 환산 전 결제는 뺀다). 태그 보고서도 쓴다 */
     fun shares(list: List<LedgerTransaction>): List<CategoryShare> {

@@ -40,43 +40,31 @@ class LedgerRawMessage(
     var parseStatus: LedgerParseStatus = LedgerParseStatus.PENDING
         protected set
 
-    @Column(length = 1000)
+    @Column(length = ERROR_LENGTH)
     var parseError: String? = null
         protected set
 
-    fun markParsed() {
-        parseStatus = LedgerParseStatus.PARSED
-        parseError = null
-    }
+    fun markParsed() = mark(LedgerParseStatus.PARSED, null)
 
-    fun markIgnored(reason: String) {
-        parseStatus = LedgerParseStatus.IGNORED
-        parseError = reason.ellipsis(1000)
-    }
+    fun markIgnored(reason: String) = mark(LedgerParseStatus.IGNORED, reason)
 
-    fun markFailed(reason: String) {
-        parseStatus = LedgerParseStatus.FAILED
-        parseError = reason.ellipsis(1000)
-    }
+    fun markFailed(reason: String) = mark(LedgerParseStatus.FAILED, reason)
 
-    fun awaitTemplate(reason: String) {
-        parseStatus = LedgerParseStatus.PENDING
-        parseError = reason.ellipsis(1000)
-    }
+    fun awaitTemplate(reason: String) = mark(LedgerParseStatus.PENDING, reason)
 
-    fun dismiss(reason: String) {
-        parseStatus = LedgerParseStatus.DISMISSED
-        parseError = reason.ellipsis(1000)
-    }
+    fun dismiss(reason: String) = mark(LedgerParseStatus.DISMISSED, reason)
 
-    fun reopen() {
-        parseStatus = LedgerParseStatus.PENDING
-        parseError = null
+    fun reopen() = mark(LedgerParseStatus.PENDING, null)
+
+    private fun mark(status: LedgerParseStatus, reason: String?) {
+        parseStatus = status
+        parseError = reason?.ellipsis(ERROR_LENGTH)
     }
 
     companion object {
         const val SENDER_LENGTH = 64
         const val BODY_LENGTH = 4000
+        private const val ERROR_LENGTH = 1000
     }
 }
 

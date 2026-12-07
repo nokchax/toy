@@ -36,9 +36,12 @@ class LedgerNotificationFilter(
     @Column(nullable = false, length = 16)
     val type: LedgerNotificationFilterType,
 
-    @Column(name = "filter_values", nullable = false, length = VALUES_LENGTH)
-    var filterValues: String,
+    filterValues: String,
 ) : BaseEntity() {
+    @Column(name = "filter_values", nullable = false, length = VALUES_LENGTH)
+    var filterValues: String = filterValues
+        protected set
+
     val values: List<String> get() = filterValues.lines().map { it.trim() }.filter { it.isNotEmpty() }
 
     fun change(values: List<String>) {

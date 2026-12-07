@@ -85,7 +85,7 @@ class LedgerTagService(
         val transactions = transactionRepository.findAllById(links.values.flatten().toSet()).associateBy { it.id }
         return tags.map { tag ->
             val tagged = links[tag.id].orEmpty().mapNotNull { transactions[it] }
-            TagSummary(tag.name, tag.startsOn, tag.endsOn, Total.of(tagged.filter { it.canceledAt == null }))
+            TagSummary(tag.name, tag.startsOn, tag.endsOn, Total.of(tagged.filter { !it.canceled }))
         }
     }
 
@@ -94,7 +94,7 @@ class LedgerTagService(
     fun report(chatId: Long, name: String): TagReport {
         val tag = tag(chatId, name)
         val tagged = transactionRepository.findAllById(linkRepository.findAllByTagId(tag.id).map { it.transactionId }).sortedBy { it.paidAt }
-        val live = tagged.filter { it.canceledAt == null }
+        val live = tagged.filter { !it.canceled }
         val merchants = merchantRepository.findAllById(tagged.mapNotNull { it.merchantId }.toSet()).associate { it.id to it.displayName }
         return TagReport(
             name = tag.name,
@@ -112,7 +112,7 @@ class LedgerTagService(
                     currency = it.currency,
                     amountKrw = it.amountKrw,
                     category = it.category,
-                    canceled = it.canceledAt != null,
+                    canceled = it.canceled,
                 )
             },
         )

@@ -21,15 +21,19 @@ class LedgerMerchant(
     @Column(nullable = false, length = RAW_NAME_LENGTH)
     val rawName: String,
 
+    displayName: String,
+) : BaseEntity() {
     // 묶어 볼 이름 (스타벅스강남점 → 스타벅스). 지금은 rawName 과 같다
     @Column(nullable = false, length = DISPLAY_NAME_LENGTH)
-    var displayName: String,
-) : BaseEntity() {
+    var displayName: String = displayName
+        protected set
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
     var askPolicy: LedgerAskPolicy = LedgerAskPolicy.ASK
         protected set
+
+    val asks: Boolean get() = askPolicy == LedgerAskPolicy.ASK
 
     fun neverAsk() {
         askPolicy = LedgerAskPolicy.NEVER

@@ -62,6 +62,8 @@ class LedgerTransaction(
     var canceledAt: ZonedDateTime? = null
         protected set
 
+    val canceled: Boolean get() = canceledAt != null
+
     // 금액이 가장 큰 품목의 분류
     @Column(length = LedgerCategoryEntry.NAME_LENGTH)
     var categoryMajor: String? = null

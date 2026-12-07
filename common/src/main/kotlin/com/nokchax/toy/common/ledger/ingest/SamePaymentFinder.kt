@@ -45,7 +45,7 @@ class SamePaymentFinder(
 
     private fun LedgerTransaction.mayBeSameAs(raw: LedgerRawMessage, payment: ParseResult.Payment): Boolean = source == LedgerTransactionSource.NOTIFICATION &&
         rawMessageId != raw.id &&
-        canceledAt == null &&
+        !canceled &&
         amount.compareTo(payment.amount) == 0 &&
         currency == payment.currency &&
         (paymentMethod == null || payment.paymentMethod == null)

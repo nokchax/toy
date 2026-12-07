@@ -68,7 +68,9 @@ class LedgerQuestion(
         interpretError = error.ellipsis(1000)
     }
 
-    val open: Boolean get() = status == LedgerQuestionStatus.WAITING || status == LedgerQuestionStatus.ASKED
+    val open: Boolean get() = status.open
+
+    val firstAskPending: Boolean get() = status == LedgerQuestionStatus.WAITING && telegramMessageId == null && answerText == null
 
     fun attachMessage(messageId: Int) {
         telegramMessageId = messageId
@@ -114,12 +116,15 @@ class LedgerQuestion(
     }
 }
 
-enum class LedgerQuestionStatus {
-    WAITING,
-    ASKED,
-    ANSWERED,
-    SKIPPED,
-    CANCELED,
+enum class LedgerQuestionStatus(
+    val open: Boolean,
+    val label: String,
+) {
+    WAITING(true, "답을 기다리는"),
+    ASKED(true, "답을 기다리는"),
+    ANSWERED(false, "답한"),
+    SKIPPED(false, "건너뛴"),
+    CANCELED(false, "결제가 취소된"),
 }
 
 enum class LedgerAskPolicy {
