@@ -14,12 +14,13 @@ import com.nokchax.toy.common.ledger.item.PaymentItems
 import com.nokchax.toy.common.ledger.query.RawMessageView
 import com.nokchax.toy.common.ledger.query.TransactionView
 import com.nokchax.toy.common.ledger.question.QuestionView
+import com.nokchax.toy.common.ledger.withdrawal.WithdrawalTarget
 import java.math.BigDecimal
 import java.text.DecimalFormat
 import java.time.format.DateTimeFormatter
 
 object LedgerFormats {
-    private val TIME = DateTimeFormatter.ofPattern("MM-dd HH:mm")
+    internal val TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm")
     private val DAY = DateTimeFormatter.ofPattern("MM-dd")
     private const val PICK_MERCHANT_LENGTH = 18
     private const val UNHANDLED_TEXT_LENGTH = 100
@@ -217,7 +218,7 @@ object LedgerFormats {
             when {
                 it.items.isNotEmpty() -> append(" → ${it.items.joinToString(", ") { item -> item.name }.ellipsis(30)} (${it.category?.label ?: "-"})")
                 it.questionStatus == LedgerQuestionStatus.ANSWERED -> append(" → ${it.answer?.ellipsis(30)}")
-                it.questionStatus == LedgerQuestionStatus.WAITING || it.questionStatus == LedgerQuestionStatus.ASKED -> append(" → ❔")
+                it.questionStatus?.open == true -> append(" → ❔")
             }
         }
         if (list.size > MAX_LIST) append("\n… 외 ${list.size - MAX_LIST}건")
@@ -286,6 +287,14 @@ object LedgerFormats {
         m.parseError?.let { append(" (").append(it.ellipsis(CHOICE_LENGTH * 2)).append(')') }
         append("\n").append(m.body.replace('\n', ' ').ellipsis(RAW_BODY_LENGTH))
     }
+
+    fun withdrawals(list: List<WithdrawalTarget>, usage: String): String = if (list.isEmpty()) {
+        "🏦 출금을 결제로 넣는 상대가 없다옹\n$usage"
+    } else {
+        "🏦 출금을 결제로 넣는 상대\n" + list.joinToString("\n") { "· ${it.counterparty} → ${it.name} (${it.category ?: "분류 없음"})" }
+    }
+
+    fun withdrawalAdded(target: WithdrawalTarget): String = "🏦 다음 출금부터 ${target.counterparty} 로 나가는 돈을 ${target.name} (${target.category}) 로 넣는다옹"
 
     /** 취소로 표시한 결제: 되돌리기 버튼 */
     fun canceledButtons(transactionId: Long): List<List<Button>> = buttons(listOf(Button("↩️ 취소 되돌리기", "/lg uncancel $transactionId")))
