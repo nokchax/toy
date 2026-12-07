@@ -37,6 +37,20 @@
   <div class="stats-off-list" id="stat-off-list" hidden></div>
   </div>
 
+  <!-- 태그별 합계 (취소 · 환산 전 외화 빼고). 태그가 붙은 결제가 없으면 숨긴다. 누르면 결제 내역이 그 태그만 남는다 (ledger.js) -->
+  <section th:unless="${#lists.isEmpty(tagRows)}" class="tag-summary">
+    <div class="h2-row"><h2>태그별</h2><span class="faint">이 달 합계 대비 · 눌러서 그 태그 결제만 봐요</span></div>
+    <div class="legend" id="tag-legend">
+      <a class="row" th:each="t : ${tagRows}" th:href="'#' + ${t.anchor}" th:data-tag="${t.name}">
+        <span class="dot tag-dot"></span>
+        <span class="name"><span th:text="${'🔖 ' + t.name}">🔖 공주여행</span> <span class="sub" th:text="${t.count} + '건'">3건</span>
+          <span class="tag-track"><span class="tag-fill" th:style="${t.widthStyle}"></span></span></span>
+        <span class="amount" th:text="${t.amount}">0원</span>
+        <span class="pct" th:text="${t.percent} + '%'">0%</span>
+      </a>
+    </div>
+  </section>
+
   <h2>달력</h2>
   <!-- 칸마다 그 날 쓴 돈 (취소 · 환산 전 외화 빼고). 누르면 아래 결제 내역이 그 날 것만 남는다 (ledger.js). 스크립트가 없으면 그 날로 내려간다 -->
   <div class="cal ledger-cal" id="ledger-cal" role="grid" aria-label="날짜별 쓴 돈">
@@ -55,7 +69,7 @@
   </div>
 
   <section id="payments" class="payments">
-  <div class="h2-row"><h2 id="payments-title">결제 내역</h2><button type="button" class="link-button" id="payments-all" hidden>모든 날 보기</button></div>
+  <div class="h2-row"><h2 id="payments-title">결제 내역</h2><button type="button" class="link-button" id="payments-all" hidden>모두 보기</button></div>
   <p th:if="${#lists.isEmpty(days)}" class="empty">이 달 결제가 없어요.</p>
   <section class="ledger-day" th:each="d : ${days}" th:id="${d.anchor}" th:data-date="${d.date}">
     <div class="day" th:text="${d.label}">11월 29일 토요일</div>

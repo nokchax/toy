@@ -217,6 +217,15 @@ h2 { font-size: 18px; margin: 56px 0 12px; }
 .stats-off-list[hidden] { display: none; }
 .off-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; font: inherit; font-size: 13px; color: var(--muted); background: none; border: none; padding: 0; text-align: left; cursor: pointer; }
 .off-head .chevron { color: var(--accent); font-weight: 600; flex: none; }
+/* 태그별 합계: 분류 목록과 같은 줄 모양, 이름 아래 이 달 합계 대비 막대. 누르면 결제 내역을 그 태그만 남긴다 */
+.legend a.row { color: inherit; min-height: 44px; }
+.legend a.row:hover { text-decoration: none; background: var(--soft); }
+.legend a.row.picked .name { font-weight: 600; }
+.legend .tag-dot { background: var(--muted); }
+.legend a.row.picked .tag-dot { background: var(--accent); }
+.tag-track { display: block; height: 4px; margin-top: 6px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.tag-fill { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
+
 .item .stats-off-tag { display: none; background: var(--line); color: var(--muted); }
 .item.stats-off .stats-off-tag { display: inline-block; }
 .item.stats-off .amount { color: var(--faint); }
