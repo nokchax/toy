@@ -26,7 +26,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * 가계부 화면 (읽기 전용): 한 달 합계 · 분류별 비중 · 달력 · 날짜별 결제 · 달마다 합계. 고치는 건 텔레그램에서 한다.
+ * 가계부 화면 (읽기 전용): 한 달 합계 · 분류별 비중 · 태그별 합계 · 달력 · 날짜별 결제 · 달마다 합계. 고치는 건 텔레그램에서 한다.
  * 템플릿에서 계산하지 않도록 보여 줄 글자 · 막대 너비를 여기서 만든다.
  */
 @Controller
@@ -57,6 +57,7 @@ class LedgerPageController(
         model.addAttribute("nextMonth", selected.plusMonths(1).takeIf { !it.isAfter(current) }?.toString())
         model.addAttribute("stats", MonthStats.of(report))
         model.addAttribute("shares", ShareRow.top(report.categories))
+        model.addAttribute("tagRows", TagRow.of(transactions, report.total.amount))
         model.addAttribute("calendar", LedgerCalendar.of(selected, transactions, LocalDate.now(clock)))
         val firstDays = DayGroup.of(rows.take(FIRST_ROWS))
         model.addAttribute("days", firstDays)
@@ -140,6 +141,34 @@ data class ShareRow(
         private fun row(major: String, minors: String, amount: BigDecimal, ratio: Double, index: Int): ShareRow {
             val percent = (ratio * 100).roundToInt()
             return ShareRow(major, minors, "${amount.number()}원", percent, "width: ${(ratio * 100).coerceIn(0.0, 100.0)}%", "c${index + 1}")
+        }
+    }
+}
+
+/**
+ * 태그 한 줄: 이 달 결제 중 그 태그가 붙은 것의 합계 (많이 쓴 태그부터).
+ * 합계는 분류 요약과 같이 취소 · 환산 전 외화를 뺀다. 한 결제에 태그가 여럿이면 태그마다 들어가서 비율을 더하면 100% 를 넘을 수 있다.
+ * percent · 막대는 이 달 합계 대비, anchor 는 결제 내역을 그 태그만 남길 주소 ("t-공주여행", ledger.js 가 읽는다)
+ */
+data class TagRow(
+    val name: String,
+    val count: Int,
+    val amount: String,
+    val percent: Int,
+    val widthStyle: String,
+    val anchor: String,
+) {
+    companion object {
+        fun of(transactions: List<TransactionView>, monthTotal: BigDecimal): List<TagRow> {
+            val counted = transactions.filter { it.canceledAt == null && it.amountKrw != null }
+            return counted.flatMap { t -> t.tags.distinct().map { it to t.amountKrw!! } }
+                .groupBy({ it.first }, { it.second })
+                .map { (name, amounts) -> Triple(name, amounts.size, amounts.fold(BigDecimal.ZERO, BigDecimal::add)) }
+                .sortedWith(compareByDescending<Triple<String, Int, BigDecimal>> { it.third }.thenBy { it.first })
+                .map { (name, count, amount) ->
+                    val ratio = if (monthTotal.signum() > 0) (amount.toDouble() / monthTotal.toDouble()).coerceIn(0.0, 1.0) else 0.0
+                    TagRow(name, count, "${amount.number()}원", (ratio * 100).roundToInt(), "width: ${ratio * 100}%", "t-$name")
+                }
         }
     }
 }

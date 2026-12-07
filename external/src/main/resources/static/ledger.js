@@ -223,40 +223,66 @@ function cellAmount(won) {
 }
 
 /*
- * 가계부 달력에서 날짜 고르기: 칸을 누르면 아래 결제 내역에 그 날 결제만 남긴다 (주소는 #d-2026-11-29).
- * 같은 칸을 다시 누르거나 "모든 날 보기" 를 누르면 다시 전부 보인다. 뒤로 가기로도 돌아간다
+ * 결제 내역 거르기: 달력 칸을 누르면 그 날 결제만 (주소는 #d-2026-11-29), 태그별 줄을 누르면 그 태그 결제만 (#t-공주여행) 남긴다.
+ * 같은 것을 다시 누르거나 "모두 보기" 를 누르면 다시 전부 보인다. 뒤로 가기로도 돌아간다
  */
 (() => {
   const cal = document.getElementById('ledger-cal');
   const payments = document.getElementById('payments');
   if (!cal || !payments) return;
+  const tags = document.getElementById('tag-legend');
   const title = document.getElementById('payments-title');
   const all = document.getElementById('payments-all');
   const more = payments.querySelector('details.more');
   let moreOpen = more ? more.open : false;
 
-  function picked() {
-    const m = /^#d-(\d{4}-\d{2}-\d{2})$/.exec(location.hash);
+  function hash() {
+    try {
+      return decodeURIComponent(location.hash);
+    } catch (e) {
+      return location.hash;
+    }
+  }
+
+  function pickedDate() {
+    const m = /^#d-(\d{4}-\d{2}-\d{2})$/.exec(hash());
     return m && cal.querySelector(`.cal-day[data-date="${m[1]}"]`) ? m[1] : null;
   }
 
+  function pickedTag() {
+    const m = /^#t-(\S+)$/.exec(hash());
+    return m && tags && [...tags.querySelectorAll('.row[data-tag]')].some((r) => r.dataset.tag === m[1]) ? m[1] : null;
+  }
+
+  const hasTag = (item, tag) => (item.dataset.tags || '').split(' ').includes(tag);
+
   function show(scroll) {
-    const date = picked();
+    const date = pickedDate();
+    const tag = date ? null : pickedTag();
+    const filtered = !!(date || tag);
     cal.querySelectorAll('.cal-day').forEach((c) => c.classList.toggle('picked', !!date && c.dataset.date === date));
-    payments.classList.toggle('filtered', !!date);
-    payments.querySelectorAll('.ledger-day').forEach((d) => { d.hidden = !!date && d.dataset.date !== date; });
-    // 그 날 결제가 "더 보기" 안에 있을 수 있어서 고른 동안은 펴 두고, 풀면 원래대로
-    if (more) more.open = date ? true : moreOpen;
-    all.hidden = !date;
+    if (tags) tags.querySelectorAll('.row[data-tag]').forEach((r) => r.classList.toggle('picked', r.dataset.tag === tag));
+    payments.classList.toggle('filtered', filtered);
+    payments.querySelectorAll('.ledger-day').forEach((d) => {
+      let visible = 0;
+      d.querySelectorAll('.item').forEach((item) => {
+        item.hidden = !!tag && !hasTag(item, tag);
+        if (!item.hidden) visible++;
+      });
+      d.hidden = (!!date && d.dataset.date !== date) || visible === 0;
+    });
+    // 고른 결제가 "더 보기" 안에 있을 수 있어서 고른 동안은 펴 두고, 풀면 원래대로
+    if (more) more.open = filtered ? true : moreOpen;
+    all.hidden = !filtered;
     const day = date && payments.querySelector(`.ledger-day[data-date="${date}"] .day`);
-    title.textContent = day ? `${day.textContent} 결제` : '결제 내역';
-    if (date && scroll && payments.getBoundingClientRect().top > window.innerHeight * 0.6) {
+    title.textContent = day ? `${day.textContent} 결제` : tag ? `🔖 ${tag} 결제` : '결제 내역';
+    if (filtered && scroll && payments.getBoundingClientRect().top > window.innerHeight * 0.6) {
       payments.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
     }
   }
 
-  function go(hash) {
-    history.pushState(null, '', hash || location.pathname + location.search);
+  function go(next) {
+    history.pushState(null, '', next || location.pathname + location.search);
     show(true);
   }
 
@@ -264,10 +290,18 @@ function cellAmount(won) {
     const cell = e.target.closest('.cal-day[data-date]');
     if (!cell) return;
     e.preventDefault();
-    go(picked() === cell.dataset.date ? null : `#d-${cell.dataset.date}`);
+    go(pickedDate() === cell.dataset.date ? null : `#d-${cell.dataset.date}`);
   });
+  if (tags) {
+    tags.addEventListener('click', (e) => {
+      const row = e.target.closest('.row[data-tag]');
+      if (!row) return;
+      e.preventDefault();
+      go(pickedTag() === row.dataset.tag ? null : `#t-${encodeURIComponent(row.dataset.tag)}`);
+    });
+  }
   all.addEventListener('click', () => go(null));
-  if (more) more.addEventListener('toggle', () => { if (!picked()) moreOpen = more.open; });
+  if (more) more.addEventListener('toggle', () => { if (!pickedDate() && !pickedTag()) moreOpen = more.open; });
   window.addEventListener('popstate', () => show(false));
   show(false);
 })();
