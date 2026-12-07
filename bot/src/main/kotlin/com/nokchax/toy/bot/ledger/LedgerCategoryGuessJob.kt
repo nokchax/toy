@@ -1,8 +1,8 @@
 package com.nokchax.toy.bot.ledger
 
-import com.nokchax.toy.common.ledger.GuessTask
-import com.nokchax.toy.common.ledger.LedgerCategoryGuessService
-import com.nokchax.toy.common.ledger.LedgerCategoryService
+import com.nokchax.toy.common.ledger.category.GuessTask
+import com.nokchax.toy.common.ledger.category.LedgerCategoryGuessService
+import com.nokchax.toy.common.ledger.category.LedgerCategoryService
 import com.nokchax.toy.common.logging.inJob
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.scheduling.annotation.Scheduled

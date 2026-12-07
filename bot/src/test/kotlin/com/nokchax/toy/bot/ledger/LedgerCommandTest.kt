@@ -17,7 +17,7 @@ import com.nokchax.toy.common.domain.ledger.LedgerTransaction
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionTagRepository
-import com.nokchax.toy.common.ledger.resetTestCategories
+import com.nokchax.toy.common.ledger.category.resetTestCategories
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test

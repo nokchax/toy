@@ -3,9 +3,9 @@ package com.nokchax.toy.bot.ledger
 import com.anthropic.models.messages.ContentBlockParam
 import com.nokchax.toy.common.domain.ledger.ChatDirection
 import com.nokchax.toy.common.function.ellipsis
-import com.nokchax.toy.common.ledger.ChatLine
-import com.nokchax.toy.common.ledger.QuestionView
-import com.nokchax.toy.common.ledger.TransactionView
+import com.nokchax.toy.common.ledger.chat.ChatLine
+import com.nokchax.toy.common.ledger.query.TransactionView
+import com.nokchax.toy.common.ledger.question.QuestionView
 import org.springframework.stereotype.Component
 import java.text.DecimalFormat
 import java.time.ZonedDateTime

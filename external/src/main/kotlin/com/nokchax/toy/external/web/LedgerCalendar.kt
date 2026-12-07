@@ -1,6 +1,6 @@
 package com.nokchax.toy.external.web
 
-import com.nokchax.toy.common.ledger.TransactionView
+import com.nokchax.toy.common.ledger.query.TransactionView
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.DecimalFormat

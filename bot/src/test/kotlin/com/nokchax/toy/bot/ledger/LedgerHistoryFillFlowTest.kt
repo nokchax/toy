@@ -10,10 +10,10 @@ import com.nokchax.toy.common.domain.ledger.LedgerQuestionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
 import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
-import com.nokchax.toy.common.ledger.LedgerIngestService
-import com.nokchax.toy.common.ledger.LedgerItemService
-import com.nokchax.toy.common.ledger.LedgerQuestionService
-import com.nokchax.toy.common.ledger.NewItem
+import com.nokchax.toy.common.ledger.ingest.LedgerIngestService
+import com.nokchax.toy.common.ledger.item.LedgerItemService
+import com.nokchax.toy.common.ledger.item.NewItem
+import com.nokchax.toy.common.ledger.question.LedgerQuestionService
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test

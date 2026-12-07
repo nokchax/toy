@@ -1,10 +1,10 @@
 package com.nokchax.toy.bot.ledger
 
 import com.nokchax.toy.bot.ledger.LedgerFormats.money
-import com.nokchax.toy.common.ledger.TagReport
-import com.nokchax.toy.common.ledger.TagSummary
-import com.nokchax.toy.common.ledger.TagView
-import com.nokchax.toy.common.ledger.Total
+import com.nokchax.toy.common.ledger.summary.Total
+import com.nokchax.toy.common.ledger.tag.TagReport
+import com.nokchax.toy.common.ledger.tag.TagSummary
+import com.nokchax.toy.common.ledger.tag.TagView
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale

@@ -4,8 +4,8 @@ import com.nokchax.toy.common.config.ToyProperties
 import com.nokchax.toy.common.domain.notification.NotificationMessage
 import com.nokchax.toy.common.domain.notification.NotificationRepository
 import com.nokchax.toy.common.domain.notification.NotificationsEnqueued
-import com.nokchax.toy.common.ledger.LedgerOrderService
-import com.nokchax.toy.common.ledger.OrderLookup
+import com.nokchax.toy.common.ledger.order.LedgerOrderService
+import com.nokchax.toy.common.ledger.order.OrderLookup
 import com.nokchax.toy.common.logging.LogFields
 import com.nokchax.toy.common.logging.inJob
 import com.nokchax.toy.common.logging.withLogFields

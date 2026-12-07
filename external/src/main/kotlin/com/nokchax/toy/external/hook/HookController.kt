@@ -2,7 +2,7 @@ package com.nokchax.toy.external.hook
 
 import com.nokchax.toy.common.config.ToyProperties
 import com.nokchax.toy.common.domain.ledger.LedgerRawMessage
-import com.nokchax.toy.common.ledger.LedgerIngestService
+import com.nokchax.toy.common.ledger.ingest.LedgerIngestService
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
