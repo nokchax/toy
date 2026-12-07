@@ -6,6 +6,7 @@ import com.nokchax.toy.common.ledger.CategoryShare
 import com.nokchax.toy.common.ledger.ItemView
 import com.nokchax.toy.common.ledger.LedgerQueryService
 import com.nokchax.toy.common.ledger.LedgerSummaryService
+import com.nokchax.toy.common.ledger.MinorShare
 import com.nokchax.toy.common.ledger.MonthBreakdown
 import com.nokchax.toy.common.ledger.MonthReport
 import com.nokchax.toy.common.ledger.TransactionView
@@ -26,7 +27,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * 가계부 화면 (읽기 전용): 한 달 합계 · 분류별 비중 · 태그별 합계 · 달력 · 날짜별 결제 · 달마다 합계. 고치는 건 텔레그램에서 한다.
+ * 가계부 화면 (읽기 전용): 한 달 합계 · 분류별 비중 (태그 줄 + 태그 안 붙은 분류 줄) · 달력 · 날짜별 결제 · 달마다 합계. 고치는 건 텔레그램에서 한다.
  * 템플릿에서 계산하지 않도록 보여 줄 글자 · 막대 너비를 여기서 만든다.
  */
 @Controller
@@ -56,8 +57,10 @@ class LedgerPageController(
         model.addAttribute("prevMonth", selected.minusMonths(1).toString())
         model.addAttribute("nextMonth", selected.plusMonths(1).takeIf { !it.isAfter(current) }?.toString())
         model.addAttribute("stats", MonthStats.of(report))
-        model.addAttribute("shares", ShareRow.top(report.categories))
+        // 분류 요약: 위에 태그 줄, 아래에 태그가 붙지 않은 결제만의 분류 줄. 비율 · 막대는 둘 다 이 달 합계 대비
+        model.addAttribute("shares", ShareRow.untagged(transactions, report.total.amount))
         model.addAttribute("tagRows", TagRow.of(transactions, report.total.amount))
+        model.addAttribute("tagStackStyle", TagRow.stackStyle(transactions, report.total.amount))
         model.addAttribute("calendar", LedgerCalendar.of(selected, transactions, LocalDate.now(clock)))
         val firstDays = DayGroup.of(rows.take(FIRST_ROWS))
         model.addAttribute("days", firstDays)
@@ -68,7 +71,7 @@ class LedgerPageController(
         model.addAttribute("months", MonthRow.of(breakdown, selected))
         // 통계에서 뺄 분류를 고르면 브라우저(ledger.js)가 이것으로 다시 계산한다. 하루 평균은 MonthReport 와 같은 날 수로 나눈다
         val days = if (selected == current) LocalDate.now(clock).dayOfMonth else selected.lengthOfMonth()
-        model.addAttribute("statsData", JSON.writeValueAsString(StatsData.of(breakdown, days)))
+        model.addAttribute("statsData", JSON.writeValueAsString(StatsData.of(breakdown, days, StatsData.tagged(transactions))))
         return "ledger"
     }
 
@@ -138,6 +141,29 @@ data class ShareRow(
             return shown + row("그 외", rest.joinToString(" · ") { it.major }, rest.sumOf { it.amount }, rest.sumOf { it.ratio }, SHOWN)
         }
 
+        /**
+         * 태그가 하나도 붙지 않은 결제만으로 낸 분류 줄. 태그 붙은 결제는 위 태그 줄로 따로 보이므로 분류 합계에서 뺀다.
+         * 취소 · 환산 전 외화는 분류 요약과 같이 빼고, 비율은 이 달 합계(태그 붙은 것 포함) 대비
+         */
+        fun untagged(transactions: List<TransactionView>, monthTotal: BigDecimal): List<ShareRow> {
+            val rows = counted(transactions).filter { it.tags.isEmpty() }
+            fun List<TransactionView>.sum() = fold(BigDecimal.ZERO) { a, t -> a + t.amountKrw!! }
+            val shares = rows.groupBy { it.category?.major ?: LedgerSummaryService.UNCATEGORIZED }
+                .map { (major, list) ->
+                    CategoryShare(
+                        major = major,
+                        amount = list.sum(),
+                        ratio = if (monthTotal.signum() > 0) list.sum().toDouble() / monthTotal.toDouble() else 0.0,
+                        minors = list.filter { it.category?.minor != null }.groupBy { it.category!!.minor!! }
+                            .map { (minor, minorRows) -> MinorShare(minor, minorRows.sum()) }
+                            .sortedByDescending { it.amount },
+                    )
+                }
+                .filter { it.amount.signum() > 0 }
+                .sortedByDescending { it.amount }
+            return top(shares)
+        }
+
         private fun row(major: String, minors: String, amount: BigDecimal, ratio: Double, index: Int): ShareRow {
             val percent = (ratio * 100).roundToInt()
             return ShareRow(major, minors, "${amount.number()}원", percent, "width: ${(ratio * 100).coerceIn(0.0, 100.0)}%", "c${index + 1}")
@@ -145,9 +171,13 @@ data class ShareRow(
     }
 }
 
+/** 분류 요약 · 태그 줄에 드는 결제: 취소된 것과 환산 전 외화는 뺀다 (LedgerSummaryService 합계와 같다) */
+private fun counted(transactions: List<TransactionView>) = transactions.filter { it.canceledAt == null && it.amountKrw != null }
+
 /**
- * 태그 한 줄: 이 달 결제 중 그 태그가 붙은 것의 합계 (많이 쓴 태그부터).
- * 합계는 분류 요약과 같이 취소 · 환산 전 외화를 뺀다. 한 결제에 태그가 여럿이면 태그마다 들어가서 비율을 더하면 100% 를 넘을 수 있다.
+ * 분류 요약 맨 위의 태그 한 줄: 이 달 결제 중 그 태그가 붙은 것의 합계 (많이 쓴 태그부터).
+ * 태그가 붙은 결제는 아래 분류 줄에서 빠진다 (ShareRow.untagged). 합계는 분류 요약과 같이 취소 · 환산 전 외화를 뺀다.
+ * 한 결제에 태그가 여럿이면 태그마다 들어가서 (분류에서는 한 번만 빠진다) 비율을 더하면 100% 를 넘을 수 있다.
  * percent · 막대는 이 달 합계 대비, anchor 는 결제 내역을 그 태그만 남길 주소 ("t-공주여행", ledger.js 가 읽는다)
  */
 data class TagRow(
@@ -159,17 +189,22 @@ data class TagRow(
     val anchor: String,
 ) {
     companion object {
-        fun of(transactions: List<TransactionView>, monthTotal: BigDecimal): List<TagRow> {
-            val counted = transactions.filter { it.canceledAt == null && it.amountKrw != null }
-            return counted.flatMap { t -> t.tags.distinct().map { it to t.amountKrw!! } }
-                .groupBy({ it.first }, { it.second })
-                .map { (name, amounts) -> Triple(name, amounts.size, amounts.fold(BigDecimal.ZERO, BigDecimal::add)) }
-                .sortedWith(compareByDescending<Triple<String, Int, BigDecimal>> { it.third }.thenBy { it.first })
-                .map { (name, count, amount) ->
-                    val ratio = if (monthTotal.signum() > 0) (amount.toDouble() / monthTotal.toDouble()).coerceIn(0.0, 1.0) else 0.0
-                    TagRow(name, count, "${amount.number()}원", (ratio * 100).roundToInt(), "width: ${ratio * 100}%", "t-$name")
-                }
+        /** 분류 비중 막대 맨 앞의 태그 몫 (태그 붙은 결제를 한 번씩 더한 합계, 이 달 합계 대비). 태그 붙은 결제가 없으면 null */
+        fun stackStyle(transactions: List<TransactionView>, monthTotal: BigDecimal): String? {
+            val tagged = counted(transactions).filter { it.tags.isNotEmpty() }
+            if (tagged.isEmpty() || monthTotal.signum() <= 0) return null
+            val ratio = (tagged.fold(BigDecimal.ZERO) { a, t -> a + t.amountKrw!! }.toDouble() / monthTotal.toDouble()).coerceIn(0.0, 1.0)
+            return "width: ${ratio * 100}%"
         }
+
+        fun of(transactions: List<TransactionView>, monthTotal: BigDecimal): List<TagRow> = counted(transactions).flatMap { t -> t.tags.distinct().map { it to t.amountKrw!! } }
+            .groupBy({ it.first }, { it.second })
+            .map { (name, amounts) -> Triple(name, amounts.size, amounts.fold(BigDecimal.ZERO, BigDecimal::add)) }
+            .sortedWith(compareByDescending<Triple<String, Int, BigDecimal>> { it.third }.thenBy { it.first })
+            .map { (name, count, amount) ->
+                val ratio = if (monthTotal.signum() > 0) (amount.toDouble() / monthTotal.toDouble()).coerceIn(0.0, 1.0) else 0.0
+                TagRow(name, count, "${amount.number()}원", (ratio * 100).roundToInt(), "width: ${ratio * 100}%", "t-$name")
+            }
     }
 }
 
@@ -276,20 +311,34 @@ data class MonthRow(val label: String, val month: String, val amount: String, va
 data class StatsData(val days: Int, val months: List<StatsMonth>) {
     data class StatsMonth(val label: String, val count: Int, val unconverted: Int, val groups: List<StatsGroup>)
 
-    /** key: "대분류>소분류" (소분류가 없으면 "대분류>"). 결제 줄의 data-stats-key 와 같다 */
-    data class StatsGroup(val key: String, val major: String, val minor: String?, val amount: Long, val count: Int)
+    /**
+     * key: "대분류>소분류" (소분류가 없으면 "대분류>"). 결제 줄의 data-stats-key 와 같다.
+     * tagged: amount 중 태그가 붙은 결제 몫 (고른 달만, 다른 달은 0). 분류 줄은 amount - tagged 를 보이고, 합계 · 달마다 막대는 amount 를 쓴다
+     */
+    data class StatsGroup(val key: String, val major: String, val minor: String?, val amount: Long, val count: Int, val tagged: Long = 0)
 
     companion object {
         fun key(major: String, minor: String?) = "$major>${minor ?: ""}"
 
-        fun of(breakdown: List<MonthBreakdown>, days: Int) = StatsData(
+        /** 분류(key)별로 태그가 붙은 결제의 합계 (취소 · 환산 전 외화 빼고, 원 단위) */
+        fun tagged(transactions: List<TransactionView>): Map<String, Long> = counted(transactions).filter { it.tags.isNotEmpty() }
+            .groupBy { key(it.category?.major ?: LedgerSummaryService.UNCATEGORIZED, it.category?.minor) }
+            .mapValues { (_, list) -> list.fold(BigDecimal.ZERO) { a, t -> a + t.amountKrw!! }.setScale(0, RoundingMode.HALF_UP).toLong() }
+
+        /** tagged 는 고른 달(breakdown 의 마지막)에만 붙인다 */
+        fun of(breakdown: List<MonthBreakdown>, days: Int, tagged: Map<String, Long> = emptyMap()) = StatsData(
             days = days,
-            months = breakdown.map { m ->
+            months = breakdown.mapIndexed { i, m ->
+                val last = i == breakdown.lastIndex
                 StatsMonth(
                     label = "${m.month.monthValue}월",
                     count = m.total.count,
                     unconverted = m.total.unconverted,
-                    groups = m.categories.map { StatsGroup(key(it.major, it.minor), it.major, it.minor, it.amount.setScale(0, RoundingMode.HALF_UP).toLong(), it.count) },
+                    groups = m.categories.map {
+                        val key = key(it.major, it.minor)
+                        val amount = it.amount.setScale(0, RoundingMode.HALF_UP).toLong()
+                        StatsGroup(key, it.major, it.minor, amount, it.count, if (last) (tagged[key] ?: 0L).coerceAtMost(amount) else 0L)
+                    },
                 )
             },
         )
