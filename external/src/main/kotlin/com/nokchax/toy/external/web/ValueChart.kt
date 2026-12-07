@@ -126,3 +126,6 @@ data class ChartTick(val position: Double, val label: String, val anchor: String
 
 /** 2249000.00 → 2,249,000 · 1299.90 → 1,299.9 */
 fun BigDecimal?.number(): String = this?.let { DecimalFormat("#,##0.##").format(it) } ?: "-"
+
+/** 64140 → "64,140원" */
+fun BigDecimal.won(): String = "${number()}원"

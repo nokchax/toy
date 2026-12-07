@@ -32,21 +32,18 @@ data class MonthStats(
         fun of(r: MonthReport): MonthStats {
             val prev = r.previous.amount
             val diff = r.total.amount - prev
-            val change = if (prev.signum() > 0) {
-                val percent = (diff.abs().toDouble() / prev.toDouble() * 100).roundToInt()
-                when {
-                    diff.signum() > 0 -> "${diff.number()}원 더 썼어요 (▲$percent%)"
-                    diff.signum() < 0 -> "${diff.abs().number()}원 덜 썼어요 (▼$percent%)"
-                    else -> "똑같이 썼어요"
-                }
-            } else {
-                null
+            val percent = if (prev.signum() > 0) (diff.abs().toDouble() / prev.toDouble() * 100).roundToInt() else 0
+            val change = when {
+                prev.signum() <= 0 -> null
+                diff.signum() > 0 -> "${diff.won()} 더 썼어요 (▲$percent%)"
+                diff.signum() < 0 -> "${diff.abs().won()} 덜 썼어요 (▼$percent%)"
+                else -> "똑같이 썼어요"
             }
             return MonthStats(
-                total = "${r.total.amount.number()}원",
+                total = r.total.amount.won(),
                 count = r.total.count,
-                dailyAverage = "${r.dailyAverage.number()}원",
-                previous = "${prev.number()}원",
+                dailyAverage = r.dailyAverage.won(),
+                previous = prev.won(),
                 change = change,
                 up = diff.signum() > 0,
                 unconverted = r.total.unconverted,
@@ -80,15 +77,14 @@ data class ShareRow(
          */
         fun untagged(transactions: List<TransactionView>, monthTotal: BigDecimal): List<ShareRow> {
             val rows = counted(transactions).filter { it.tags.isEmpty() }
-            fun List<TransactionView>.sum() = fold(BigDecimal.ZERO) { a, t -> a + t.amountKrw!! }
-            val shares = rows.groupBy { it.category?.major ?: LedgerSummaryService.UNCATEGORIZED }
+            val shares = rows.groupBy { it.major }
                 .map { (major, list) ->
                     CategoryShare(
                         major = major,
-                        amount = list.sum(),
-                        ratio = if (monthTotal.signum() > 0) list.sum().toDouble() / monthTotal.toDouble() else 0.0,
+                        amount = list.krwSum(),
+                        ratio = share(list.krwSum(), monthTotal),
                         minors = list.filter { it.category?.minor != null }.groupBy { it.category!!.minor!! }
-                            .map { (minor, minorRows) -> MinorShare(minor, minorRows.sum()) }
+                            .map { (minor, minorRows) -> MinorShare(minor, minorRows.krwSum()) }
                             .sortedByDescending { it.amount },
                     )
                 }
@@ -99,13 +95,25 @@ data class ShareRow(
 
         private fun row(major: String, minors: String, amount: BigDecimal, ratio: Double, index: Int): ShareRow {
             val percent = (ratio * 100).roundToInt()
-            return ShareRow(major, minors, "${amount.number()}원", percent, "width: ${(ratio * 100).coerceIn(0.0, 100.0)}%", "c${index + 1}")
+            return ShareRow(major, minors, amount.won(), percent, "width: ${(ratio * 100).coerceIn(0.0, 100.0)}%", "c${index + 1}")
         }
     }
 }
 
 /** 분류 요약 · 태그 줄에 드는 결제: 취소된 것과 환산 전 외화는 뺀다 (LedgerSummaryService 합계와 같다) */
 private fun counted(transactions: List<TransactionView>) = transactions.filter { it.canceledAt == null && it.amountKrw != null }
+
+/** 원화 합계. counted 를 거친 결제(원화 금액이 있는 것)에만 쓴다 */
+private fun List<TransactionView>.krwSum() = fold(BigDecimal.ZERO) { a, t -> a + t.amountKrw!! }
+
+/** 대분류. 분류 전이면 "미분류" (LedgerSummaryService 와 같다) */
+private val TransactionView.major get() = category?.major ?: LedgerSummaryService.UNCATEGORIZED
+
+/** 이 달 합계 대비 비율. 합계가 0 이하면 0 */
+private fun share(amount: BigDecimal, monthTotal: BigDecimal) = if (monthTotal.signum() > 0) amount.toDouble() / monthTotal.toDouble() else 0.0
+
+/** 원 단위 정수 (반올림) */
+private fun BigDecimal.wholeWon() = setScale(0, RoundingMode.HALF_UP).toLong()
 
 /**
  * 분류 요약 맨 위의 태그 한 줄: 이 달 결제 중 그 태그가 붙은 것의 합계 (많이 쓴 태그부터).
@@ -126,7 +134,7 @@ data class TagRow(
         fun stackStyle(transactions: List<TransactionView>, monthTotal: BigDecimal): String? {
             val tagged = counted(transactions).filter { it.tags.isNotEmpty() }
             if (tagged.isEmpty() || monthTotal.signum() <= 0) return null
-            val ratio = (tagged.fold(BigDecimal.ZERO) { a, t -> a + t.amountKrw!! }.toDouble() / monthTotal.toDouble()).coerceIn(0.0, 1.0)
+            val ratio = share(tagged.krwSum(), monthTotal).coerceIn(0.0, 1.0)
             return "width: ${ratio * 100}%"
         }
 
@@ -135,8 +143,8 @@ data class TagRow(
             .map { (name, amounts) -> Triple(name, amounts.size, amounts.fold(BigDecimal.ZERO, BigDecimal::add)) }
             .sortedWith(compareByDescending<Triple<String, Int, BigDecimal>> { it.third }.thenBy { it.first })
             .map { (name, count, amount) ->
-                val ratio = if (monthTotal.signum() > 0) (amount.toDouble() / monthTotal.toDouble()).coerceIn(0.0, 1.0) else 0.0
-                TagRow(name, count, "${amount.number()}원", (ratio * 100).roundToInt(), "width: ${ratio * 100}%", "t-$name")
+                val ratio = share(amount, monthTotal).coerceIn(0.0, 1.0)
+                TagRow(name, count, amount.won(), (ratio * 100).roundToInt(), "width: ${ratio * 100}%", "t-$name")
             }
     }
 }
@@ -186,12 +194,9 @@ data class LedgerRow(
         fun of(t: TransactionView): LedgerRow {
             val merchant = t.merchant ?: "(가맹점 모름)"
             val waiting = t.questionStatus == LedgerQuestionStatus.WAITING || t.questionStatus == LedgerQuestionStatus.ASKED
-            val what = when {
-                t.items.isNotEmpty() -> items(t.items)
-                waiting -> "답 기다리는 중"
-                else -> t.answer
-            }
-            val bought = if (t.items.isNotEmpty()) items(t.items) else t.answer?.takeIf { !waiting && it.isNotBlank() }
+            val itemText = t.items.takeIf { it.isNotEmpty() }?.let { items(it) }
+            val what = itemText ?: if (waiting) "답 기다리는 중" else t.answer
+            val bought = itemText ?: t.answer?.takeIf { !waiting && it.isNotBlank() }
             val shownWhat = what?.takeIf { it.isNotBlank() } ?: t.paymentMethod ?: ""
             return LedgerRow(
                 paidAt = t.paidAt,
@@ -203,12 +208,12 @@ data class LedgerRow(
                 sub = if (bought != null) merchant else shownWhat,
                 category = t.category?.let { it.minor ?: it.major },
                 tags = t.tags,
-                amount = if (t.currency == "KRW") "${t.amount.number()}원" else "${t.amount.number()} ${t.currency}",
-                krw = t.amountKrw?.takeIf { t.currency != "KRW" }?.let { "≈${it.number()}원" },
+                amount = if (t.currency == "KRW") t.amount.won() else "${t.amount.number()} ${t.currency}",
+                krw = t.amountKrw?.takeIf { t.currency != "KRW" }?.let { "≈${it.won()}" },
                 paymentMethod = t.paymentMethod ?: "",
                 canceled = t.canceledAt != null,
-                statsKey = if (t.canceledAt != null) null else StatsData.key(t.category?.major ?: LedgerSummaryService.UNCATEGORIZED, t.category?.minor),
-                krwValue = t.amountKrw?.takeIf { t.canceledAt == null }?.setScale(0, RoundingMode.HALF_UP)?.toLong(),
+                statsKey = if (t.canceledAt != null) null else StatsData.key(t.major, t.category?.minor),
+                krwValue = t.amountKrw?.takeIf { t.canceledAt == null }?.wholeWon(),
             )
         }
 
@@ -231,7 +236,7 @@ data class MonthRow(val label: String, val month: String, val amount: String, va
             val max = totals.maxOfOrNull { it.total.amount }?.takeIf { it.signum() > 0 } ?: BigDecimal.ONE
             return totals.asReversed().map {
                 val ratio = (it.total.amount.max(BigDecimal.ZERO).toDouble() / max.toDouble() * 100).coerceIn(0.0, 100.0)
-                MonthRow("${it.month.monthValue}월", it.month.toString(), "${it.total.amount.number()}원", "width: $ratio%", it.month == selected)
+                MonthRow("${it.month.monthValue}월", it.month.toString(), it.total.amount.won(), "width: $ratio%", it.month == selected)
             }
         }
     }
@@ -255,8 +260,8 @@ data class StatsData(val days: Int, val months: List<StatsMonth>) {
 
         /** 분류(key)별로 태그가 붙은 결제의 합계 (취소 · 환산 전 외화 빼고, 원 단위) */
         fun tagged(transactions: List<TransactionView>): Map<String, Long> = counted(transactions).filter { it.tags.isNotEmpty() }
-            .groupBy { key(it.category?.major ?: LedgerSummaryService.UNCATEGORIZED, it.category?.minor) }
-            .mapValues { (_, list) -> list.fold(BigDecimal.ZERO) { a, t -> a + t.amountKrw!! }.setScale(0, RoundingMode.HALF_UP).toLong() }
+            .groupBy { key(it.major, it.category?.minor) }
+            .mapValues { (_, list) -> list.krwSum().wholeWon() }
 
         /** tagged 는 고른 달(breakdown 의 마지막)에만 붙인다 */
         fun of(breakdown: List<MonthBreakdown>, days: Int, tagged: Map<String, Long> = emptyMap()) = StatsData(
@@ -269,7 +274,7 @@ data class StatsData(val days: Int, val months: List<StatsMonth>) {
                     unconverted = m.total.unconverted,
                     groups = m.categories.map {
                         val key = key(it.major, it.minor)
-                        val amount = it.amount.setScale(0, RoundingMode.HALF_UP).toLong()
+                        val amount = it.amount.wholeWon()
                         StatsGroup(key, it.major, it.minor, amount, it.count, if (last) (tagged[key] ?: 0L).coerceAtMost(amount) else 0L)
                     },
                 )
