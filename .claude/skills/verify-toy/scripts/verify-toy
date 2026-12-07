@@ -96,10 +96,11 @@ EOF
     [[ $a == external ]] && port=$ext_port
     [[ $a == internal ]] && port=$int_port
     # env -i: 셸의 DB_URL · TOY_* 같은 값이 새어 들어오지 않게 한다
+    # TZ: 운영 이미지(Dockerfile ENV TZ=Asia/Seoul)와 같게. 다르면 한국 시간 0~9시에 화면 날짜가 하루 어긋난다
     (
       cd "$inst"
       # shellcheck disable=SC2046
-      env -i HOME="$inst" PATH="/usr/bin:/bin" JAVA_HOME="$jh" \
+      env -i HOME="$inst" PATH="/usr/bin:/bin" JAVA_HOME="$jh" TZ=Asia/Seoul \
         $(grep -vE '^(EXTERNAL_PORT|INTERNAL_PORT)=' verify.env) \
         ${port:+SERVER_PORT=$port} \
         nohup "$jh/bin/java" -Xmx512m -jar "$inst/$a.jar" >"$inst/logs/$a.log" 2>&1 &
