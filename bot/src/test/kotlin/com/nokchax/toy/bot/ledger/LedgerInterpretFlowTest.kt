@@ -16,6 +16,7 @@ import com.nokchax.toy.common.ledger.LedgerCategoryService
 import com.nokchax.toy.common.ledger.LedgerIngestService
 import com.nokchax.toy.common.ledger.NewItem
 import com.nokchax.toy.common.ledger.PaymentInfo
+import com.nokchax.toy.common.ledger.resetTestCategories
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -81,7 +82,7 @@ class LedgerInterpretFlowTest(
         transactionRepository.deleteAll()
         merchantRepository.deleteAll()
         rawMessageRepository.deleteAll()
-        categoryRepository.deleteAll()
+        categoryRepository.resetTestCategories(chatId)
         reset(sender, interpreter)
         interpretJob.resume()
         edits.clear()
@@ -315,6 +316,19 @@ class LedgerInterpretFlowTest(
 
         assertThat(answerHandler.handle(chatId, null, "안녕").reply).contains("답을 기다리는 결제가 없다옹")
         assertThat(transactionRepository.count()).isZero()
+    }
+
+    @Test
+    fun `분류가 하나도 없으면 채우지 않고 빈 목록, 맞추기는 기타, 추가는 된다`() {
+        categoryRepository.deleteAll()
+
+        assertThat(categoryService.list(chatId)).isEmpty()
+        assertThat(categoryService.choices(chatId)).isEmpty()
+        assertThat(categoryService.resolve(chatId, "식비 > 배달")).isEqualTo(Category.UNKNOWN)
+        assertThat(categoryRepository.count()).isZero()
+
+        categoryService.add(chatId, "식비", "배달")
+        assertThat(categoryService.resolve(chatId, "식비 > 배달")).isEqualTo(Category("식비", "배달"))
     }
 
     private fun payment() = PaymentInfo("", BigDecimal.ZERO, "KRW", java.time.ZonedDateTime.now(), null)

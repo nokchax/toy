@@ -1,5 +1,6 @@
 dependencies {
     implementation(project(":crawl-core"))
+    testImplementation(testFixtures(project(":common")))
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.springframework.boot:spring-boot-starter-thymeleaf")
     implementation("org.springframework.boot:spring-boot-starter-security")

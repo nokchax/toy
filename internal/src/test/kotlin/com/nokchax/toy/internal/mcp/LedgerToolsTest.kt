@@ -1,6 +1,7 @@
 package com.nokchax.toy.internal.mcp
 
 import com.nokchax.toy.common.domain.ledger.Category
+import com.nokchax.toy.common.domain.ledger.LedgerCategoryRepository
 import com.nokchax.toy.common.domain.ledger.LedgerItem
 import com.nokchax.toy.common.domain.ledger.LedgerItemRepository
 import com.nokchax.toy.common.domain.ledger.LedgerItemSource
@@ -15,8 +16,10 @@ import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionTagRepository
 import com.nokchax.toy.common.exception.BotException
+import com.nokchax.toy.common.ledger.resetTestCategories
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -37,7 +40,13 @@ class LedgerToolsTest(
     @Autowired private val tagRepository: LedgerTagRepository,
     @Autowired private val transactionTagRepository: LedgerTransactionTagRepository,
     @Autowired private val clock: Clock,
+    @Autowired private val categoryRepository: LedgerCategoryRepository,
 ) {
+    @BeforeEach
+    fun categories() {
+        categoryRepository.resetTestCategories(100L)
+    }
+
     @Test
     fun `분류 목록에서 고른 이름으로 결제와 품목의 분류를 바꾸고, 없는 분류는 거절한다`() {
         itemRepository.deleteAll()

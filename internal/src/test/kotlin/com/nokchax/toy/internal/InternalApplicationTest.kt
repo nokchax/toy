@@ -3,12 +3,15 @@ package com.nokchax.toy.internal
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import com.nokchax.toy.common.domain.ledger.LedgerCategoryRepository
+import com.nokchax.toy.common.ledger.resetTestCategories
 import com.nokchax.toy.common.logging.RequestLogFilter
 import com.nokchax.toy.internal.mcp.McpToolLogAspect
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.system.CapturedOutput
 import org.springframework.boot.test.system.OutputCaptureExtension
@@ -27,6 +30,9 @@ class InternalApplicationTest {
 
     @LocalServerPort
     private var port: Int = 0
+
+    @Autowired
+    private lateinit var categoryRepository: LedgerCategoryRepository
 
     private val client = HttpClient.newHttpClient()
     private val key = "test-key"
@@ -118,6 +124,7 @@ class InternalApplicationTest {
 
     @Test
     fun `MCP 도구를 부르면 도구 이름 · 결과를 로그로 남긴다`(output: CapturedOutput) {
+        categoryRepository.resetTestCategories(100L)
         val events = ListAppender<ILoggingEvent>().apply { start() }
         val loggers = listOf(McpToolLogAspect::class.java, RequestLogFilter::class.java).map { LoggerFactory.getLogger(it) as Logger }
         loggers.forEach { it.addAppender(events) }
