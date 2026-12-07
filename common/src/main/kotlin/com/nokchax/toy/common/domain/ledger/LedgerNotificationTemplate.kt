@@ -147,6 +147,7 @@ enum class LedgerTemplateProposalStatus(
 }
 
 interface LedgerNotificationTemplateRepository : JpaRepository<LedgerNotificationTemplate, Long> {
+    /** 맞춰 볼 순서 */
     fun findAllByOrderById(): List<LedgerNotificationTemplate>
 
     fun findFirstByPattern(pattern: String): LedgerNotificationTemplate?

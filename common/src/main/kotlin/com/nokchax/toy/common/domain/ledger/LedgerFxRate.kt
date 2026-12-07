@@ -8,7 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository
 import java.math.BigDecimal
 import java.time.LocalDate
 
-// 주말 · 휴일이면 sourceDate 에 직전 영업일이 들어간다
+/** 날짜별 환율 (외화 1 단위 = 원). 결제일로 요청하고, 주말 · 휴일이면 직전 영업일 환율이 들어간다 */
 @Entity
 @Table(name = "ledger_fx_rates")
 class LedgerFxRate(

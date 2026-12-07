@@ -94,6 +94,7 @@ interface LedgerRawMessageRepository : JpaRepository<LedgerRawMessage, Long> {
     @Query("SELECT m.id FROM LedgerRawMessage m WHERE m.chatId = :chatId AND m.parseStatus IN :statuses ORDER BY m.id")
     fun findIdsByStatus(chatId: Long, statuses: Collection<LedgerParseStatus>): List<Long>
 
+    /** 맞는 템플릿이 없어 PENDING 으로 남았고 아직 초안이 없는 원문 (오래된 것부터) */
     @Query(
         """
         SELECT m FROM LedgerRawMessage m
