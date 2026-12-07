@@ -3,6 +3,7 @@ package com.nokchax.toy.bot.ledger
 import com.nokchax.toy.bot.calendar.CalendarArgs
 import com.nokchax.toy.bot.command.BotCommand
 import com.nokchax.toy.bot.command.BotRequest
+import com.nokchax.toy.bot.command.Button
 import com.nokchax.toy.bot.command.CommandHandler
 import com.nokchax.toy.bot.command.SubCommand
 import com.nokchax.toy.bot.command.TextResponse
@@ -14,6 +15,7 @@ import com.nokchax.toy.common.exception.botError
 import com.nokchax.toy.common.ledger.category.LedgerCategoryService
 import com.nokchax.toy.common.ledger.ingest.LedgerIngestService
 import com.nokchax.toy.common.ledger.item.LedgerItemService
+import com.nokchax.toy.common.ledger.item.PaymentItems
 import com.nokchax.toy.common.ledger.query.LedgerQueryService
 import com.nokchax.toy.common.ledger.question.LedgerQuestionService
 import com.nokchax.toy.common.ledger.question.QuestionView
@@ -83,22 +85,21 @@ class LedgerHandler(
     fun category(request: BotRequest): TextResponse {
         val usage = "/ledger cat add <대분류> [소분류]\n/ledger cat del <대분류> [소분류]"
         val chatId = request.chatId
-        return when (request.arg(0)?.lowercase()) {
-            null, "list", "ls" -> TextResponse(LedgerFormats.categories(categoryService.list(chatId)))
+        val done = when (request.arg(0)?.lowercase()) {
+            null, "list", "ls" -> null
 
-            "add", "a" -> {
-                val added = categoryService.add(chatId, request.arg(1, usage), request.arg(2))
-                TextResponse("🏷 ${added.label} 추가했다옹\n\n${LedgerFormats.categories(categoryService.list(chatId))}")
-            }
+            "add", "a" -> "🏷 ${categoryService.add(chatId, request.arg(1, usage), request.arg(2)).label} 추가했다옹"
 
             "del", "delete", "rm" -> {
                 val removed = Category(request.arg(1, usage), request.arg(2))
                 val movedTo = categoryService.remove(chatId, removed.major, removed.minor)
-                TextResponse("🏷 ${removed.label} 지웠다옹. 그 분류 품목은 ${movedTo.label} 로 옮겼다옹\n\n${LedgerFormats.categories(categoryService.list(chatId))}")
+                "🏷 ${removed.label} 지웠다옹. 그 분류 품목은 ${movedTo.label} 로 옮겼다옹"
             }
 
             else -> botError(usage)
         }
+        val list = LedgerFormats.categories(categoryService.list(chatId))
+        return TextResponse(done?.let { "$it\n\n$list" } ?: list)
     }
 
     @SubCommand("pick", usage = "/ledger pick <질문 id> <번호>", description = "최근 답 고르기 (버튼)")
@@ -135,7 +136,7 @@ class LedgerHandler(
         val index = request.arg(1, usage).toIntOrNull() ?: botError(usage)
         val category = categoryService.choices(request.chatId).getOrNull(index - 1) ?: botError("분류 목록이 바뀌었다옹. 다시 골라줘라옹")
         val payment = itemService.recategorize(request.chatId, transactionId, category)
-        return TextResponse("${LedgerFormats.paymentItems(payment)}\n🏷 분류를 바꿨다옹", LedgerFormats.itemButtons(transactionId))
+        return paymentReply(payment, "🏷 분류를 바꿨다옹")
     }
 
     @SubCommand("edit", aliases = ["e"], usage = EDIT_USAGE, description = "결제의 가게 · 결제수단 고치기 (결제수단 - 는 지우기)")
@@ -150,7 +151,7 @@ class LedgerHandler(
 
             else -> botError(EDIT_USAGE)
         }
-        return TextResponse("${LedgerFormats.paymentItems(payment)}\n✏️ $done", LedgerFormats.itemButtons(transactionId))
+        return paymentReply(payment, "✏️ $done")
     }
 
     @SubCommand("items", usage = "/ledger items <결제 id>", description = "결제 품목 보기")
@@ -176,7 +177,7 @@ class LedgerHandler(
         val transactionId = ingestService.restoreDismissed(request.chatId, request.longArg(0, "/ledger undel <원문 id>"))
             ?: botError("원문을 다시 처리했지만 결제가 되지 않았다옹 (지금 파서로는 결제가 아님)")
         val payment = itemService.paymentItems(request.chatId, transactionId)
-        return TextResponse("${LedgerFormats.paymentItems(payment)}\n↩️ 되돌렸다옹 (다시 묻는다옹)", LedgerFormats.itemButtons(payment.transactionId))
+        return paymentReply(payment, "↩️ 되돌렸다옹 (다시 묻는다옹)")
     }
 
     @SubCommand("add", aliases = ["a"], usage = "/ledger add <글>", description = "카드 알림 없는 지출 직접 기록 (예: /lg add 점심 김치찌개 9000원)")
@@ -189,14 +190,14 @@ class LedgerHandler(
     fun cancel(request: BotRequest): TextResponse {
         val transactionId = request.longArg(0, "/ledger cancel <결제 id>")
         val payment = itemService.cancel(request.chatId, transactionId, ZonedDateTime.now(clock))
-        return TextResponse("${LedgerFormats.paymentItems(payment)}\n🚫 취소로 표시했다옹", LedgerFormats.canceledButtons(transactionId))
+        return paymentReply(payment, "🚫 취소로 표시했다옹", LedgerFormats.canceledButtons(transactionId))
     }
 
     @SubCommand("uncancel", usage = "/ledger uncancel <결제 id>", description = "취소 표시 되돌리기")
     fun uncancel(request: BotRequest): TextResponse {
         val transactionId = request.longArg(0, "/ledger uncancel <결제 id>")
         val payment = itemService.restore(request.chatId, transactionId)
-        return TextResponse("${LedgerFormats.paymentItems(payment)}\n↩️ 취소를 되돌렸다옹 (다시 물으려면 /lg reask $transactionId)", LedgerFormats.itemButtons(transactionId))
+        return paymentReply(payment, "↩️ 취소를 되돌렸다옹 (다시 물으려면 /lg reask $transactionId)")
     }
 
     @SubCommand("reask", usage = "/ledger reask <결제 id>", description = "그 결제를 다시 묻기 (답했거나 건너뛴 것도)")
@@ -221,25 +222,9 @@ class LedgerHandler(
     @SubCommand("wd", aliases = ["withdraw"], usage = WD_USAGE, description = "출금 알림을 결제로 넣을 상대 (전세대출 이자 · 월세 등)")
     fun withdrawals(request: BotRequest): TextResponse {
         val text = when (request.arg(0)?.lowercase()) {
-            null -> {
-                val list = withdrawalService.list(request.chatId)
-                if (list.isEmpty()) {
-                    "🏦 출금을 결제로 넣는 상대가 없다옹\n$WD_USAGE"
-                } else {
-                    "🏦 출금을 결제로 넣는 상대\n" + list.joinToString("\n") { "· ${it.counterparty} → ${it.name} (${it.category ?: "분류 없음"})" }
-                }
-            }
-
-            "add" -> {
-                val target = withdrawalService.add(request.chatId, request.arg(1, WD_USAGE), request.option("name"), request.rest(2, WD_USAGE))
-                "🏦 다음 출금부터 ${target.counterparty} 로 나가는 돈을 ${target.name} (${target.category}) 로 넣는다옹"
-            }
-
-            "rm", "del" -> {
-                val target = withdrawalService.remove(request.chatId, request.arg(1, WD_USAGE))
-                "🏦 ${target.counterparty} 출금은 이제 결제로 넣지 않는다옹 (넣은 결제는 그대로)"
-            }
-
+            null -> LedgerFormats.withdrawals(withdrawalService.list(request.chatId), WD_USAGE)
+            "add" -> LedgerFormats.withdrawalAdded(withdrawalService.add(request.chatId, request.arg(1, WD_USAGE), request.option("name"), request.rest(2, WD_USAGE)))
+            "rm", "del" -> "🏦 ${withdrawalService.remove(request.chatId, request.arg(1, WD_USAGE)).counterparty} 출금은 이제 결제로 넣지 않는다옹 (넣은 결제는 그대로)"
             else -> botError(WD_USAGE)
         }
         return TextResponse(text)
@@ -316,8 +301,6 @@ class LedgerHandler(
         return TextResponse(LedgerTemplateFormats.filter(type.name, filterService.setFilter(type, values)))
     }
 
-    private inline fun <reified T : Enum<T>> enumArg(text: String, usage: String): T = enumValues<T>().firstOrNull { it.name.equals(text, ignoreCase = true) } ?: botError(usage)
-
     @SubCommand("agentok", usage = "/ledger agentok <확인 id>", description = "Claude 가 하려는 작업 실행 (버튼)")
     fun agentApprove(request: BotRequest): TextResponse = agentDecision(request, approve = true)
 
@@ -330,6 +313,10 @@ class LedgerHandler(
     }
 
     private fun closed(question: QuestionView) = TextResponse(LedgerFormats.closed(question), LedgerFormats.closedButtons(question))
+
+    private fun paymentReply(payment: PaymentItems, note: String, buttons: List<List<Button>> = LedgerFormats.itemButtons(payment.transactionId)) = TextResponse("${LedgerFormats.paymentItems(payment)}\n$note", buttons)
+
+    private inline fun <reified T : Enum<T>> enumArg(text: String, usage: String): T = enumValues<T>().firstOrNull { it.name.equals(text, ignoreCase = true) } ?: botError(usage)
 
     companion object {
         private const val LIST_LIMIT = 20

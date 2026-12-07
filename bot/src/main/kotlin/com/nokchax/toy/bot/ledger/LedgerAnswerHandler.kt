@@ -94,7 +94,7 @@ class LedgerAnswerHandler(
         // 답장 없이 "기름값" 처럼 보낸 답도 질문을 조회하지 않고 알아보게 지금 답을 기다리는 질문을 함께 넘긴다
         if (replyToMessageId == null) {
             questionService.openQuestions(chatId).filter { it.status == LedgerQuestionStatus.ASKED }.take(AGENT_OPEN_QUESTIONS).forEach {
-                appendLine("[답을 기다리는 질문] 질문 #${it.id} · 결제 #${it.transactionId} · ${it.paidAt.format(AGENT_PAID_AT)} ${LedgerFormats.payment(it)}")
+                appendLine("[답을 기다리는 질문] 질문 #${it.id} · 결제 #${it.transactionId} · ${it.paidAt.format(LedgerFormats.TIME)} ${LedgerFormats.payment(it)}")
             }
         }
         append("[글] $text")
@@ -152,14 +152,8 @@ class LedgerAnswerHandler(
     }
 
     private fun execute(chatId: Long, text: String, context: RouteContext, decision: RouteDecision): AnswerOutcome = when (decision.action) {
-        RouteAction.ANSWER -> {
-            val question = context.openQuestions.find { it.id == decision.questionId }
-            if (question == null) {
-                unhandled(context, decision, "답할 질문 ${decision.questionId?.let { "#$it" } ?: ""}을(를) 답을 기다리는 질문에서 찾지 못함")
-            } else {
-                answered(questionService.answerQuestion(chatId, question.id, text, context.now))
-            }
-        }
+        RouteAction.ANSWER -> context.openQuestions.find { it.id == decision.questionId }?.let { answered(questionService.answerQuestion(chatId, it.id, text, context.now)) }
+            ?: unhandled(context, decision, "답할 질문 ${decision.questionId?.let { "#$it" } ?: ""}을(를) 답을 기다리는 질문에서 찾지 못함")
 
         RouteAction.REVISE -> knownTransaction(context, decision)?.let { revise(chatId, it, text) }
             ?: unhandled(context, decision, "고칠 결제를 정하지 못함")
@@ -273,8 +267,12 @@ class LedgerAnswerHandler(
             return AnswerOutcome("지금은 읽지 못했다옹 (${e.message}). 잠시 뒤 다시 보내줘라옹")
         } ?: return notExpense()
 
+        return record(chatId, expense, "📝 직접 기록했다옹")
+    }
+
+    private fun record(chatId: Long, expense: ManualExpense, done: String): AnswerOutcome {
         val result = itemService.createManual(chatId, expense.merchant, expense.amount, expense.items, ZonedDateTime.now(clock))
-        return AnswerOutcome("📝 직접 기록했다옹\n${LedgerFormats.manual(result)}", buttons = LedgerFormats.itemButtons(result.transactionId))
+        return AnswerOutcome("$done\n${LedgerFormats.manual(result)}", buttons = LedgerFormats.itemButtons(result.transactionId))
     }
 
     /**
@@ -318,8 +316,7 @@ class LedgerAnswerHandler(
     private fun manualPhoto(chatId: Long, jpeg: ByteArray, caption: String?, categories: List<Category>): AnswerOutcome {
         val expense = interpreter.interpretManualImage(jpeg, caption, categories)
             ?: return AnswerOutcome("답을 기다리는 결제가 없고, 영수증 · 주문 화면으로도 읽지 못했다옹")
-        val result = itemService.createManual(chatId, expense.merchant, expense.amount, expense.items, ZonedDateTime.now(clock))
-        return AnswerOutcome("📷 사진으로 직접 기록했다옹\n${LedgerFormats.manual(result)}", buttons = LedgerFormats.itemButtons(result.transactionId))
+        return record(chatId, expense, "📷 사진으로 직접 기록했다옹")
     }
 
     companion object {
@@ -338,7 +335,6 @@ class LedgerAnswerHandler(
 
         /** 답장 없이 보낸 글에 함께 넘기는 답을 기다리는 질문 수 (최근 것부터) */
         private const val AGENT_OPEN_QUESTIONS = 3
-        private val AGENT_PAID_AT = DateTimeFormatter.ofPattern("MM-dd HH:mm")
         private val WORD = Regex("""[가-힣A-Za-z0-9]+""")
 
         /** 끝에 붙은 조사 (정산서는 → 정산서) */

@@ -1,15 +1,15 @@
 package com.nokchax.toy.bot.ledger
 
 import com.anthropic.models.messages.ContentBlockParam
+import com.nokchax.toy.bot.ledger.LedgerFormats.TIME
+import com.nokchax.toy.bot.ledger.LedgerFormats.money
 import com.nokchax.toy.common.domain.ledger.ChatDirection
 import com.nokchax.toy.common.function.ellipsis
 import com.nokchax.toy.common.ledger.chat.ChatLine
 import com.nokchax.toy.common.ledger.query.TransactionView
 import com.nokchax.toy.common.ledger.question.QuestionView
 import org.springframework.stereotype.Component
-import java.text.DecimalFormat
 import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
 
 /**
  * 일반 글(명령어가 아닌 글)을 어떻게 처리할지 고른다 (LLM). 고르기만 하고 실행은 LedgerAnswerHandler 가 한다.
@@ -88,13 +88,10 @@ class ClaudeMessageRouter(
     internal fun routeParams(context: RouteContext) = claude.params(SYSTEM, listOf(ContentBlockParam.ofText(prompt(context))), RouteOutput::class.java)
 
     companion object {
-        private val TIME = DateTimeFormatter.ofPattern("MM-dd HH:mm")
         private const val LINE_LENGTH = 200
 
-        private fun money(view: TransactionView) = DecimalFormat("#,##0.##").format(view.amount) + if (view.currency == "KRW") "원" else " ${view.currency}"
-
         private fun payment(view: TransactionView) = buildString {
-            append("결제 #${view.id} · ${view.paidAt.format(TIME)} · ${view.merchant ?: "(가맹점 모름)"} ${money(view)}")
+            append("결제 #${view.id} · ${view.paidAt.format(TIME)} · ${view.merchant ?: "(가맹점 모름)"} ${view.amount.money(view.currency)}")
             view.category?.let { append(" · 분류 ${it.label}") }
             if (view.items.isNotEmpty()) append(" · 품목 ${view.items.take(3).joinToString(", ") { it.name }}${if (view.items.size > 3) " 외 ${view.items.size - 3}개" else ""}")
             if (view.tags.isNotEmpty()) append(" · 태그 ${view.tags.joinToString(" ") { "#$it" }}")
@@ -116,7 +113,7 @@ class ClaudeMessageRouter(
             appendLine("<now>${context.now.format(TIME)}</now>")
             context.replyTo?.let { appendLine("<reply_to>\n${line(it)}\n</reply_to>") } ?: appendLine("<reply_to>답장 아님</reply_to>")
             appendLine("<open_questions>")
-            context.openQuestions.forEach { appendLine("- 질문 #${it.id} · 결제 #${it.transactionId} · ${it.paidAt.format(TIME)} · ${it.merchant} ${DecimalFormat("#,##0.##").format(it.amount)}${if (it.currency == "KRW") "원" else " ${it.currency}"} · ${it.status}") }
+            context.openQuestions.forEach { appendLine("- 질문 #${it.id} · 결제 #${it.transactionId} · ${it.paidAt.format(TIME)} · ${it.merchant} ${it.amount.money(it.currency)} · ${it.status}") }
             appendLine("</open_questions>")
             appendLine("<recent_payments>")
             context.recentPayments.forEach { appendLine("- ${payment(it)}") }
