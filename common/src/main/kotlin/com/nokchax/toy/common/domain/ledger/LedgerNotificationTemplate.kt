@@ -7,6 +7,7 @@ import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 import jakarta.persistence.Table
+import org.springframework.data.jpa.repository.JpaRepository
 
 @Entity
 @Table(name = "ledger_notification_templates")
@@ -35,9 +36,12 @@ class LedgerNotificationFilter(
     @Column(nullable = false, length = 16)
     val type: LedgerNotificationFilterType,
 
-    @Column(name = "filter_values", nullable = false, length = VALUES_LENGTH)
-    var filterValues: String,
+    filterValues: String,
 ) : BaseEntity() {
+    @Column(name = "filter_values", nullable = false, length = VALUES_LENGTH)
+    var filterValues: String = filterValues
+        protected set
+
     val values: List<String> get() = filterValues.lines().map { it.trim() }.filter { it.isNotEmpty() }
 
     fun change(values: List<String>) {
@@ -140,4 +144,29 @@ enum class LedgerTemplateProposalStatus(
     ;
 
     val label: String get() = description ?: name
+}
+
+interface LedgerNotificationTemplateRepository : JpaRepository<LedgerNotificationTemplate, Long> {
+    /** 맞춰 볼 순서 */
+    fun findAllByOrderById(): List<LedgerNotificationTemplate>
+
+    fun findFirstByPattern(pattern: String): LedgerNotificationTemplate?
+}
+
+interface LedgerNotificationFilterRepository : JpaRepository<LedgerNotificationFilter, Long> {
+    fun findAllByOrderById(): List<LedgerNotificationFilter>
+
+    fun findFirstByType(type: LedgerNotificationFilterType): LedgerNotificationFilter?
+}
+
+interface LedgerTemplateProposalRepository : JpaRepository<LedgerTemplateProposal, Long> {
+    fun findByRawMessageId(rawMessageId: Long): LedgerTemplateProposal?
+
+    fun findAllByRawMessageIdIn(rawMessageIds: Collection<Long>): List<LedgerTemplateProposal>
+
+    fun findTop10ByStatusOrderById(status: LedgerTemplateProposalStatus): List<LedgerTemplateProposal>
+
+    fun findTop20ByChatIdAndStatusInOrderByIdDesc(chatId: Long, statuses: Collection<LedgerTemplateProposalStatus>): List<LedgerTemplateProposal>
+
+    fun findAllByChatIdAndStatusIn(chatId: Long, statuses: Collection<LedgerTemplateProposalStatus>): List<LedgerTemplateProposal>
 }

@@ -4,6 +4,7 @@ import com.nokchax.toy.common.domain.BaseEntity
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.Table
+import org.springframework.data.jpa.repository.JpaRepository
 import java.math.BigDecimal
 import java.time.LocalDate
 
@@ -23,3 +24,7 @@ class LedgerFxRate(
     @Column(nullable = false, precision = 18, scale = 6)
     val rate: BigDecimal,
 ) : BaseEntity()
+
+interface LedgerFxRateRepository : JpaRepository<LedgerFxRate, Long> {
+    fun findByCurrencyAndRateDate(currency: String, rateDate: LocalDate): LedgerFxRate?
+}

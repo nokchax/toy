@@ -1,7 +1,6 @@
 package com.nokchax.toy.common.ledger.item
 
 import com.nokchax.toy.common.domain.ledger.Category
-import com.nokchax.toy.common.domain.ledger.LedgerAskPolicy
 import com.nokchax.toy.common.domain.ledger.LedgerItem
 import com.nokchax.toy.common.domain.ledger.LedgerItemRepository
 import com.nokchax.toy.common.domain.ledger.LedgerItemSource
@@ -88,11 +87,11 @@ class LedgerItemService(
     @Transactional
     fun fillFromHistory(questionId: Long, now: ZonedDateTime): PaymentItems? {
         val question = questionRepository.findById(questionId).orElse(null) ?: return null
-        if (question.status != LedgerQuestionStatus.WAITING || question.telegramMessageId != null || question.answerText != null) return null
+        if (!question.firstAskPending) return null
         val transaction = transactionRepository.findById(question.transactionId).orElseThrow()
-        if (transaction.amount.signum() <= 0 || transaction.canceledAt != null) return null
+        if (transaction.amount.signum() <= 0 || transaction.canceled) return null
         val merchant = transaction.merchantId?.let { merchantRepository.findById(it).orElse(null) } ?: return null
-        if (merchant.askPolicy == LedgerAskPolicy.NEVER) return null
+        if (!merchant.asks) return null
         if (itemRepository.findAllByTransactionIdInOrderById(listOf(transaction.id)).isNotEmpty()) return null
 
         val candidates = transactionRepository.findTop20ByMerchantIdAndAmountAndCurrencyAndCanceledAtIsNullAndIdNotOrderByPaidAtDesc(
@@ -208,7 +207,7 @@ class LedgerItemService(
     @Transactional
     fun cancel(chatId: Long, transactionId: Long, now: ZonedDateTime): PaymentItems {
         val transaction = transaction(chatId, transactionId)
-        if (transaction.canceledAt != null) botError("이미 취소된 결제다옹: #$transactionId")
+        if (transaction.canceled) botError("이미 취소된 결제다옹: #$transactionId")
         transaction.cancel(now)
         questionService.cancelFor(transaction.id)
         changed(transaction) { "취소로 표시" }
@@ -219,7 +218,7 @@ class LedgerItemService(
     @Transactional
     fun restore(chatId: Long, transactionId: Long): PaymentItems {
         val transaction = transaction(chatId, transactionId)
-        if (transaction.canceledAt == null) botError("취소되지 않은 결제다옹: #$transactionId")
+        if (!transaction.canceled) botError("취소되지 않은 결제다옹: #$transactionId")
         transaction.restore()
         changed(transaction) { "취소를 되돌림" }
         return view(transaction)

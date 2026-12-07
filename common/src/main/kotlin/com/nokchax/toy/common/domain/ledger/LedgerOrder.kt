@@ -7,6 +7,8 @@ import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 import jakarta.persistence.Table
+import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Query
 import java.math.BigDecimal
 import java.time.ZonedDateTime
 
@@ -52,4 +54,12 @@ class LedgerOrder(
 
 enum class LedgerOrderSource {
     NAVERPAY,
+}
+
+interface LedgerOrderRepository : JpaRepository<LedgerOrder, Long> {
+    /** 이미 결제와 맞춘 주문 id (다시 맞추지 않는다) */
+    @Query("SELECT o.externalId FROM LedgerOrder o WHERE o.chatId = :chatId AND o.source = :source AND o.externalId IN :externalIds")
+    fun findUsedExternalIds(chatId: Long, source: LedgerOrderSource, externalIds: Collection<String>): List<String>
+
+    fun findByTransactionId(transactionId: Long): LedgerOrder?
 }

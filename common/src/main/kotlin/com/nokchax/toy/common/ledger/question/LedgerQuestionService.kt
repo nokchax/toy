@@ -1,6 +1,5 @@
 package com.nokchax.toy.common.ledger.question
 
-import com.nokchax.toy.common.domain.ledger.LedgerAskPolicy
 import com.nokchax.toy.common.domain.ledger.LedgerMerchant
 import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
 import com.nokchax.toy.common.domain.ledger.LedgerQuestion
@@ -35,7 +34,7 @@ class LedgerQuestionService(
 
     /** 결제가 생기면 같은 트랜잭션에서 부른다. 묻지 않기로 한 가맹점 · 음수(취소) 결제는 묻지 않는다 */
     fun createFor(transaction: LedgerTransaction, merchant: LedgerMerchant, now: ZonedDateTime) {
-        if (merchant.askPolicy == LedgerAskPolicy.NEVER || transaction.amount.signum() <= 0) return
+        if (!merchant.asks || transaction.amount.signum() <= 0) return
         if (questionRepository.findByTransactionId(transaction.id) != null) return
         // 그 사이 주문내역에서 품목을 찾으면 묻지 않는다 (LedgerOrderService)
         questionRepository.save(LedgerQuestion(transaction.chatId, transaction.id, now.plus(orderProperties.questionDelay)))
@@ -119,7 +118,7 @@ class LedgerQuestionService(
     @Transactional
     fun reask(chatId: Long, transactionId: Long, now: ZonedDateTime): QuestionView {
         val transaction = transactionRepository.findById(transactionId).orElse(null)?.takeIf { it.chatId == chatId } ?: botError("없는 결제다옹: #$transactionId")
-        if (transaction.canceledAt != null) botError("취소된 결제는 다시 묻지 않는다옹: #$transactionId")
+        if (transaction.canceled) botError("취소된 결제는 다시 묻지 않는다옹: #$transactionId")
         val question = questionRepository.findByTransactionId(transactionId)
         if (question != null && question.open) botError("이미 ${question.status.label} 질문이다옹")
         val reopened = question?.apply { reopen(now) } ?: questionRepository.save(LedgerQuestion(chatId, transactionId, now))
@@ -198,7 +197,7 @@ class LedgerQuestionService(
     }
 
     companion object {
-        private val OPEN = listOf(LedgerQuestionStatus.WAITING, LedgerQuestionStatus.ASKED)
+        private val OPEN = LedgerQuestionStatus.entries.filter { it.open }
 
         /** 버튼으로 보여줄 최근 답 수 */
         const val MAX_CHOICES = 3
@@ -221,11 +220,3 @@ data class QuestionView(
     val choices: List<String>,
     val answer: String?,
 )
-
-val LedgerQuestionStatus.label: String
-    get() = when (this) {
-        LedgerQuestionStatus.WAITING, LedgerQuestionStatus.ASKED -> "답을 기다리는"
-        LedgerQuestionStatus.ANSWERED -> "답한"
-        LedgerQuestionStatus.SKIPPED -> "건너뛴"
-        LedgerQuestionStatus.CANCELED -> "결제가 취소된"
-    }

@@ -7,6 +7,8 @@ import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 import jakarta.persistence.Table
+import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Query
 import java.time.ZonedDateTime
 
 /** 결제 하나에 대해 봇이 "무엇을 샀는지" 묻는 질문. 발송 큐 역할도 한다 */
@@ -68,7 +70,9 @@ class LedgerQuestion(
     }
 
     /** 아직 답할 수 있는 질문 (보내기 전이거나 보낸 뒤 답이 없음) */
-    val open: Boolean get() = status == LedgerQuestionStatus.WAITING || status == LedgerQuestionStatus.ASKED
+    val open: Boolean get() = status.open
+
+    val firstAskPending: Boolean get() = status == LedgerQuestionStatus.WAITING && telegramMessageId == null && answerText == null
 
     /** 묻지 않고 채운 결제(주문내역)를 알린 메시지. 그 메시지에 답장하면 품목을 고친다 */
     fun attachMessage(messageId: Int) {
@@ -118,17 +122,20 @@ class LedgerQuestion(
     }
 }
 
-enum class LedgerQuestionStatus {
+enum class LedgerQuestionStatus(
+    val open: Boolean,
+    val label: String,
+) {
     /** 보낼 차례를 기다림 */
-    WAITING,
-    ASKED,
-    ANSWERED,
+    WAITING(true, "답을 기다리는"),
+    ASKED(true, "답을 기다리는"),
+    ANSWERED(false, "답한"),
 
     /** 건너뜀 (버튼, 또는 보낼 수 없음) */
-    SKIPPED,
+    SKIPPED(false, "건너뛴"),
 
     /** 결제가 취소됨 */
-    CANCELED,
+    CANCELED(false, "결제가 취소된"),
 }
 
 enum class LedgerAskPolicy {
@@ -136,4 +143,43 @@ enum class LedgerAskPolicy {
 
     /** 묻지 않는다 (교통 · 구독 등) */
     NEVER,
+}
+
+interface LedgerQuestionRepository : JpaRepository<LedgerQuestion, Long> {
+    /** 보낼 차례가 된 질문 */
+    fun findTop20ByStatusAndAskAtLessThanEqualOrderByAskAt(status: LedgerQuestionStatus, now: ZonedDateTime): List<LedgerQuestion>
+
+    fun findByTransactionId(transactionId: Long): LedgerQuestion?
+
+    fun findAllByTransactionIdIn(transactionIds: Collection<Long>): List<LedgerQuestion>
+
+    fun findTop100ByChatIdOrderByIdDesc(chatId: Long): List<LedgerQuestion>
+
+    fun findTop100ByChatIdAndStatusOrderByIdDesc(chatId: Long, status: LedgerQuestionStatus): List<LedgerQuestion>
+
+    /** 질문 메시지에 답장한 경우 */
+    fun findByChatIdAndTelegramMessageId(chatId: Long, telegramMessageId: Int): LedgerQuestion?
+
+    /** 답장 없이 그냥 보낸 경우: 가장 최근에 물어본 미응답 질문 */
+    fun findFirstByChatIdAndStatusOrderByAskedAtDesc(chatId: Long, status: LedgerQuestionStatus): LedgerQuestion?
+
+    /** 답을 품목으로 바꿀 차례: 답했고, 아직 해석 안 했고, 시도가 남은 질문 */
+    fun findTop10ByStatusAndInterpretedAtIsNullAndInterpretAttemptsLessThanOrderByAnsweredAt(
+        status: LedgerQuestionStatus,
+        attempts: Int,
+    ): List<LedgerQuestion>
+
+    fun findTop20ByChatIdAndStatusInOrderByAskAtDesc(chatId: Long, statuses: Collection<LedgerQuestionStatus>): List<LedgerQuestion>
+
+    /** 같은 가맹점에 했던 답. 최근 것부터 (버튼 선택지로 쓴다) */
+    @Query(
+        """
+        SELECT q.answerText FROM LedgerQuestion q, LedgerTransaction t
+         WHERE t.id = q.transactionId AND t.merchantId = :merchantId
+           AND q.status = com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus.ANSWERED
+         ORDER BY q.answeredAt DESC
+         LIMIT 20
+        """,
+    )
+    fun findRecentAnswers(merchantId: Long): List<String>
 }

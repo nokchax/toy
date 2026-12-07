@@ -6,6 +6,9 @@ import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 import jakarta.persistence.Table
+import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Modifying
+import org.springframework.data.jpa.repository.Query
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.ZonedDateTime
@@ -61,6 +64,8 @@ class LedgerTransaction(
 
     var canceledAt: ZonedDateTime? = null
         protected set
+
+    val canceled: Boolean get() = canceledAt != null
 
     /** 대표 대분류 (금액이 가장 큰 품목의 분류). 품목이 없으면 null */
     @Column(length = LedgerCategoryEntry.NAME_LENGTH)
@@ -137,4 +142,68 @@ class LedgerTransaction(
 enum class LedgerTransactionSource {
     NOTIFICATION,
     MANUAL,
+}
+
+interface LedgerTransactionRepository : JpaRepository<LedgerTransaction, Long> {
+    fun findTop500ByChatIdAndPaidAtGreaterThanEqualOrderByPaidAtDesc(chatId: Long, since: ZonedDateTime): List<LedgerTransaction>
+
+    fun findByRawMessageId(rawMessageId: Long): LedgerTransaction?
+
+    /** 같은 결제를 알리는 다른 알림 찾기. paymentMethod 가 null 이면 결제수단이 없는 결제와 맞춘다 */
+    fun findFirstByChatIdAndSourceAndPaidAtAndAmountAndCurrencyAndPaymentMethod(
+        chatId: Long,
+        source: LedgerTransactionSource,
+        paidAt: ZonedDateTime,
+        amount: BigDecimal,
+        currency: String,
+        paymentMethod: String?,
+    ): LedgerTransaction?
+
+    /** 요약 · 결산: [from, to) 의 결제 전부 */
+    fun findAllByChatIdAndPaidAtGreaterThanEqualAndPaidAtLessThan(chatId: Long, from: ZonedDateTime, to: ZonedDateTime): List<LedgerTransaction>
+
+    /** 같은 가게 · 같은 금액의 다른 결제 (취소 제외), 최근 것부터. 지난 품목으로 채울 때 쓴다 */
+    fun findTop20ByMerchantIdAndAmountAndCurrencyAndCanceledAtIsNullAndIdNotOrderByPaidAtDesc(
+        merchantId: Long,
+        amount: BigDecimal,
+        currency: String,
+        id: Long,
+    ): List<LedgerTransaction>
+
+    /** 그 가게의 분류 없는 결제 (취소 제외) */
+    fun findAllByMerchantIdAndCategoryMajorIsNullAndCanceledAtIsNull(merchantId: Long): List<LedgerTransaction>
+
+    /** 월 결산을 보낼 채팅: 그 기간에 결제가 있는 채팅 */
+    @Query("SELECT DISTINCT t.chatId FROM LedgerTransaction t WHERE t.paidAt >= :from AND t.paidAt < :to")
+    fun findChatIdsPaidBetween(from: ZonedDateTime, to: ZonedDateTime): List<Long>
+
+    /** 주문내역을 찾아볼 차례인 결제 (취소되지 않은 것) */
+    fun findTop20ByChatIdAndOrderLookupAtLessThanEqualAndCanceledAtIsNullOrderByOrderLookupAt(chatId: Long, now: ZonedDateTime): List<LedgerTransaction>
+
+    /** 아직 원화로 환산하지 않은 외화 결제 */
+    fun findTop50ByAmountKrwIsNullOrderById(): List<LedgerTransaction>
+
+    /**
+     * 취소 알림의 원거래 후보: 같은 금액 · 통화, 아직 취소 안 됨, 취소 시각 이전. 최근 것부터.
+     * 가맹점은 주문내역으로 바뀌었을 수 있어서 여기서 거르지 않는다 (LedgerIngestService 가 거른다)
+     */
+    @Query(
+        """
+        SELECT t FROM LedgerTransaction t
+         WHERE t.chatId = :chatId AND t.amount = :amount AND t.currency = :currency
+           AND t.canceledAt IS NULL AND t.paidAt BETWEEN :from AND :to
+         ORDER BY t.paidAt DESC
+        """,
+    )
+    fun findCancelTargets(chatId: Long, amount: BigDecimal, currency: String, from: ZonedDateTime, to: ZonedDateTime): List<LedgerTransaction>
+
+    /** 지운 분류의 결제를 다른 분류로 옮긴다. minor 가 null 이면 그 대분류 전체 */
+    @Modifying
+    @Query(
+        """
+        UPDATE LedgerTransaction t SET t.categoryMajor = :toMajor, t.categoryMinor = :toMinor
+         WHERE t.chatId = :chatId AND t.categoryMajor = :major AND (:minor IS NULL OR t.categoryMinor = :minor)
+        """,
+    )
+    fun moveCategory(chatId: Long, major: String, minor: String?, toMajor: String, toMinor: String?): Int
 }
