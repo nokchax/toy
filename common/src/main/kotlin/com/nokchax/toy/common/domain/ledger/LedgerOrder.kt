@@ -10,7 +10,7 @@ import jakarta.persistence.Table
 import java.math.BigDecimal
 import java.time.ZonedDateTime
 
-/** 주문내역에서 가져와 카드 결제와 맞춘 주문 (7단계). 배송지 · 연락처 같은 개인정보는 저장하지 않는다 */
+// 배송지 · 연락처 같은 개인정보는 저장하지 않는다
 @Entity
 @Table(name = "ledger_orders")
 class LedgerOrder(

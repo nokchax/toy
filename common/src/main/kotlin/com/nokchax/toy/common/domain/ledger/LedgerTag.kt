@@ -6,7 +6,6 @@ import jakarta.persistence.Entity
 import jakarta.persistence.Table
 import java.time.LocalDate
 
-/** 결제를 분류와 상관없이 묶는 태그 ("공주여행"). 기간이 있으면 그 기간 결제에 자동으로 붙는다 */
 @Entity
 @Table(name = "ledger_tags")
 class LedgerTag(
@@ -20,7 +19,7 @@ class LedgerTag(
     var startsOn: LocalDate? = null
         protected set
 
-    /** 기간 마지막 날 (포함) */
+    // 마지막 날도 기간에 든다
     var endsOn: LocalDate? = null
         protected set
 
@@ -41,7 +40,6 @@ class LedgerTag(
     }
 }
 
-/** 결제 ↔ 태그 */
 @Entity
 @Table(name = "ledger_transaction_tags")
 class LedgerTransactionTag(
