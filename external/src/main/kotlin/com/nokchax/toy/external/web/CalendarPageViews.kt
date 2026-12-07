@@ -21,7 +21,6 @@ data class CalendarMonth(
 ) {
     companion object {
         private val TIME = DateTimeFormatter.ofPattern("HH:mm")
-        private val SHOWN = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
 
         /** 달력 칸에 이름을 쓰는 일정 수. 나머지는 "+N" */
         private const val CELL_TITLES = 2
@@ -30,13 +29,24 @@ data class CalendarMonth(
         fun gridRange(month: YearMonth): Pair<LocalDate, LocalDate> = month.atDay(1).with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY)) to
             month.atEndOfMonth().with(TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY))
 
+        val WEEKDAYS = listOf("일", "월", "화", "수", "목", "금", "토")
+
+        /** 달력에 보이는 날 (gridRange 의 첫날 ~ 마지막 날) */
+        fun gridDays(month: YearMonth): List<LocalDate> = gridRange(month).let { (first, last) -> generateSequence(first) { it.plusDays(1) }.takeWhile { !it.isAfter(last) }.toList() }
+
+        /** 글자색: "sun"(일요일 · 공휴일) · "sat" · "" */
+        fun weekday(day: LocalDate, publicHoliday: Boolean = false): String = when {
+            day.dayOfWeek == DayOfWeek.SUNDAY || publicHoliday -> "sun"
+            day.dayOfWeek == DayOfWeek.SATURDAY -> "sat"
+            else -> ""
+        }
+
         fun of(month: YearMonth, events: List<CalendarEventView>, today: LocalDate): CalendarMonth {
-            val (first, last) = gridRange(month)
             // 공휴일 · 기념일은 일정 수에 넣지 않고 날짜 옆에 이름만 쓴다 (공휴일이 먼저)
             val (holidays, mine) = events.partition { it.holiday != null }
             val spans = mine.map { Span.of(it) }.sortedWith(compareBy({ !it.allDay }, { it.start }))
             val holidaySpans = holidays.map { Span.of(it) }.sortedBy { it.event.holiday }
-            val days = generateSequence(first) { it.plusDays(1) }.takeWhile { !it.isAfter(last) }.toList()
+            val days = gridDays(month)
             val byDay = days.associateWith { day -> spans.filter { it.covers(day) } }
             val holidaysByDay = days.associateWith { day -> holidaySpans.filter { it.covers(day) }.map { it.event } }
 
@@ -47,11 +57,7 @@ data class CalendarMonth(
                     anchor = anchor(day),
                     inMonth = YearMonth.from(day) == month,
                     today = day == today,
-                    weekday = when {
-                        day.dayOfWeek == DayOfWeek.SUNDAY || dayHolidays.any { it.holiday == HolidayKind.PUBLIC } -> "sun"
-                        day.dayOfWeek == DayOfWeek.SATURDAY -> "sat"
-                        else -> ""
-                    },
+                    weekday = weekday(day, dayHolidays.any { it.holiday == HolidayKind.PUBLIC }),
                     titles = list.take(CELL_TITLES).map { it.event.title },
                     more = (list.size - CELL_TITLES).coerceAtLeast(0),
                     count = list.size,
@@ -71,7 +77,7 @@ data class CalendarMonth(
                 )
             }
             return CalendarMonth(
-                weekdays = listOf("일", "월", "화", "수", "목", "금", "토"),
+                weekdays = WEEKDAYS,
                 weeks = cells.chunked(7),
                 agenda = agenda,
                 count = spans.count { it.touches(month) },
@@ -116,11 +122,7 @@ data class CalendarMonth(
             }
 
             companion object {
-                fun of(e: CalendarEventView): Span = if (e.allDay) {
-                    Span(e, true, LocalDate.parse(e.start).atStartOfDay(), LocalDate.parse(e.end).atStartOfDay())
-                } else {
-                    Span(e, false, LocalDateTime.parse(e.start, SHOWN), LocalDateTime.parse(e.end, SHOWN))
-                }
+                fun of(e: CalendarEventView) = Span(e, e.allDay, e.startAt(), e.endAt())
             }
         }
     }

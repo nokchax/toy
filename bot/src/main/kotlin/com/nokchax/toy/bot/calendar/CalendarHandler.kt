@@ -5,6 +5,7 @@ import com.nokchax.toy.bot.command.BotRequest
 import com.nokchax.toy.bot.command.CommandHandler
 import com.nokchax.toy.bot.command.SubCommand
 import com.nokchax.toy.bot.command.TextResponse
+import com.nokchax.toy.common.calendar.CalendarEventView
 import com.nokchax.toy.common.calendar.CalendarService
 import com.nokchax.toy.common.exception.botError
 import org.springframework.stereotype.Component
@@ -27,7 +28,7 @@ class CalendarHandler(
         val today = today()
         val (from, to) = request.arg(0)?.let { CalendarArgs.dates(it, today, future = false) ?: botError(LIST_USAGE) } ?: (today to today.plusDays(6))
         val events = calendarService.list(from.toString(), to.toString(), null)
-        return TextResponse(CalendarFormats.list(from, to, events), CalendarFormats.listButtons(events))
+        return listed(from, to, events)
     }
 
     @SubCommand("find", aliases = ["f", "search"], usage = "/cal find <검색어>", description = "오늘부터 92일 일정에서 찾기 (제목 · 장소 · 메모)")
@@ -36,7 +37,7 @@ class CalendarHandler(
         val today = today()
         val to = today.plusDays(91)
         val events = calendarService.list(today.toString(), to.toString(), query)
-        return TextResponse(CalendarFormats.list(today, to, events, query), CalendarFormats.listButtons(events))
+        return listed(today, to, events, query)
     }
 
     @SubCommand(
@@ -48,7 +49,7 @@ class CalendarHandler(
     fun add(request: BotRequest): TextResponse {
         val (time, used) = CalendarArgs.whenOf(request.args, today(), ADD_USAGE)
         val event = calendarService.add(request.rest(used, ADD_USAGE), time.start, time.end, null, null)
-        return TextResponse("✅ 등록했다옹\n${CalendarFormats.one(event)}", CalendarFormats.eventButtons(event))
+        return saved("등록했다옹", event)
     }
 
     @SubCommand(
@@ -66,7 +67,7 @@ class CalendarHandler(
         val start = if (keepTime) "${time.start}T${existing.start.substringAfter(' ')}" else time.start
         val end = if (keepTime) null else time.end
         val moved = calendarService.update(id, null, start, end, null, null)
-        return TextResponse("✅ 옮겼다옹\n${CalendarFormats.one(moved)}", CalendarFormats.eventButtons(moved))
+        return saved("옮겼다옹", moved)
     }
 
     @SubCommand("rename", aliases = ["title"], usage = "/cal rename <id> <제목>", description = "일정 제목 바꾸기")
@@ -74,7 +75,7 @@ class CalendarHandler(
         val usage = "/cal rename <id> <제목>"
         val id = calendarService.resolve(request.arg(0, usage))
         val renamed = calendarService.update(id, request.rest(1, usage), null, null, null, null)
-        return TextResponse("✅ 바꿨다옹\n${CalendarFormats.one(renamed)}", CalendarFormats.eventButtons(renamed))
+        return saved("바꿨다옹", renamed)
     }
 
     /** 묻지 않고 바로 지운다 (구글 캘린더 휴지통에서 30일 안에 되살릴 수 있다) */
@@ -85,6 +86,10 @@ class CalendarHandler(
     }
 
     private fun today(): LocalDate = LocalDate.now(clock)
+
+    private fun listed(from: LocalDate, to: LocalDate, events: List<CalendarEventView>, query: String? = null) = TextResponse(CalendarFormats.list(from, to, events, query), CalendarFormats.listButtons(events))
+
+    private fun saved(done: String, event: CalendarEventView) = TextResponse("✅ $done\n${CalendarFormats.one(event)}", CalendarFormats.eventButtons(event))
 
     companion object {
         private const val LIST_USAGE = "/cal [날짜|날짜~날짜] (날짜: 오늘 · 내일 · 12/24 · 2026-12-24)"

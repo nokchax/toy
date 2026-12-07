@@ -41,9 +41,7 @@ class CalendarService(
         if (ChronoUnit.DAYS.between(start, end) >= MAX_DAYS) botError("한 번에 ${MAX_DAYS}일까지만 볼 수 있다옹")
 
         val q = query?.trim()?.ifBlank { null }
-        val events = call(null) {
-            api.list(calendarId, utc(start.atStartOfDay()), utc(end.plusDays(1).atStartOfDay()), q, true, "startTime", MAX_RESULTS, ZONE.id)
-        }.items.filter { it.status != "cancelled" }.map { view(it) }
+        val events = call(null) { events(calendarId, start, end.plusDays(1), q) }.map { view(it) }
         if (!holidays) return events
         val found = holidays(start, end).filter { q == null || it.title.contains(q, ignoreCase = true) }
         // 같은 날이면 공휴일을 앞에 (일정 시작 글은 날짜가 앞이라 글자 순이 시각 순이다)
@@ -71,9 +69,7 @@ class CalendarService(
 
     /** 공휴일 캘린더의 하루 종일 일정들. 법정 공휴일 캘린더에도 있거나 설명이 "공휴일" 이면 PUBLIC, 나머지는 OBSERVANCE */
     private fun loadHolidays(year: Int): List<CalendarEventView> {
-        val from = utc(LocalDate.of(year, 1, 1).atStartOfDay())
-        val to = utc(LocalDate.of(year + 1, 1, 1).atStartOfDay())
-        fun load(id: String) = api.list(id, from, to, null, true, "startTime", MAX_RESULTS, ZONE.id).items.filter { it.status != "cancelled" && it.start?.date != null }
+        fun load(id: String) = events(id, LocalDate.of(year, 1, 1), LocalDate.of(year + 1, 1, 1), null).filter { it.start?.date != null }
         val official = properties.officialHolidayCalendarId.takeIf { it.isNotBlank() }?.let { id ->
             runCatching { load(id) }.onFailure { log.warn(it) { "official holidays $year: failed to load" } }.getOrNull()
         }.orEmpty().map { view(it).copy(holiday = HolidayKind.PUBLIC) }
@@ -88,6 +84,11 @@ class CalendarService(
     }
 
     private class Holidays(val until: Instant, val events: List<CalendarEventView>)
+
+    /** 그 캘린더의 from 0시 ~ until 0시 일정 (반복은 회차마다, 시작 순, 취소된 것 빼고) */
+    private fun events(id: String, from: LocalDate, until: LocalDate, q: String?): List<GoogleEvent> = api.list(id, utc(from.atStartOfDay()), utc(until.atStartOfDay()), q, true, "startTime", MAX_RESULTS, ZONE.id).items.filter { !it.cancelled }
+
+    private fun fetch(eventId: String): GoogleEvent = call(eventId) { api.get(calendarId, eventId) }
 
     fun add(title: String, start: String, end: String?, location: String?, memo: String?): CalendarEventView {
         check()
@@ -105,7 +106,7 @@ class CalendarService(
         location?.let { fields["location"] = it }
         memo?.let { fields["description"] = it }
         if (start != null || end != null) {
-            val existing = call(eventId) { api.get(calendarId, eventId) }
+            val existing = fetch(eventId)
             val old = When.of(existing.start) to When.of(existing.end, end = true)
             val newStart = start?.let { parse(it) } ?: old.first
             val newEnd = end?.let { parse(it) } ?: if (start != null) null else old.second
@@ -120,16 +121,16 @@ class CalendarService(
     /** 지운 일정을 돌려준다 (무엇을 지웠는지 답할 수 있게) */
     fun delete(eventId: String): CalendarEventView {
         check()
-        val existing = call(eventId) { api.get(calendarId, eventId) }
-        if (existing.status == "cancelled") botError("이미 지운 일정이다옹 ($eventId)")
+        val existing = fetch(eventId)
+        if (existing.cancelled) botError("이미 지운 일정이다옹 ($eventId)")
         call(eventId) { api.delete(calendarId, eventId) }
         return view(existing)
     }
 
     fun get(eventId: String): CalendarEventView {
         check()
-        val event = call(eventId) { api.get(calendarId, eventId) }
-        if (event.status == "cancelled") botError("없는 일정이다옹 ($eventId)")
+        val event = fetch(eventId)
+        if (event.cancelled) botError("없는 일정이다옹 ($eventId)")
         return view(event)
     }
 
@@ -237,7 +238,7 @@ class CalendarService(
 
     companion object {
         private val ZONE: ZoneId = ZoneId.of("Asia/Seoul")
-        private val SHOWN: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+        internal val SHOWN: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
         private val RFC3339: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssXXX")
         private val DEFAULT_LENGTH: Duration = Duration.ofHours(1)
         private const val DEFAULT_DAYS = 7L
@@ -283,7 +284,15 @@ data class CalendarEventView(
     val memo: String?,
     /** 공휴일 캘린더에서 온 것 (고치거나 지울 수 없다). 내 일정이면 null */
     val holiday: HolidayKind? = null,
-)
+) {
+    /** 시작 시각 (하루 종일이면 그 날 0시). 함수로 두어 MCP 응답(JSON)에는 넣지 않는다 */
+    fun startAt(): LocalDateTime = at(start)
+
+    /** 끝 시각 (하루 종일이면 포함하는 마지막 날 0시) */
+    fun endAt(): LocalDateTime = at(end)
+
+    private fun at(text: String): LocalDateTime = if (allDay) LocalDate.parse(text).atStartOfDay() else LocalDateTime.parse(text, CalendarService.SHOWN)
+}
 
 /** PUBLIC = 쉬는 공휴일(대체공휴일 포함), OBSERVANCE = 쉬지 않는 기념일 */
 enum class HolidayKind { PUBLIC, OBSERVANCE }
