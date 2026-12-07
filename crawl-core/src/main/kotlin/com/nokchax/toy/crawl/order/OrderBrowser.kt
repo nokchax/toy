@@ -2,16 +2,15 @@ package com.nokchax.toy.crawl.order
 
 import com.nokchax.toy.crawl.config.CrawlProperties
 import com.nokchax.toy.crawl.fetch.FetchException
+import com.nokchax.toy.crawl.fetch.firstLine
+import com.nokchax.toy.crawl.fetch.remoteDriver
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.openqa.selenium.By
 import org.openqa.selenium.JavascriptExecutor
 import org.openqa.selenium.WebDriver
 import org.openqa.selenium.WebDriverException
 import org.openqa.selenium.chrome.ChromeOptions
-import org.openqa.selenium.remote.RemoteWebDriver
-import org.openqa.selenium.remote.http.ClientConfig
 import org.springframework.stereotype.Component
-import java.net.URI
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -63,66 +62,49 @@ class OrderBrowser(
     }
 
     /** 프로필로 페이지를 열고 주소 · 제목 · 본문 글자를 읽는다. 로그인 창이 열려 있으면 그 창을 닫은 뒤 연다 */
-    fun inspect(url: String, maxChars: Int = 4000): PageSnapshot {
-        closeLogin()
-        return lock.withLock {
-            val driver = connect()
-            try {
-                driver.get(url)
-                Thread.sleep(settings.settle)
-                val text = driver.findElement(By.tagName("body")).text.orEmpty()
-                PageSnapshot(
-                    url = driver.safeUrl() ?: url,
-                    title = driver.title.orEmpty(),
-                    text = text.take(maxChars),
-                    textLength = text.length,
-                    cookieNames = driver.manage().cookies.map { it.name }.sorted(),
-                    dataRequests = dataRequests(driver),
-                )
-            } catch (e: WebDriverException) {
-                throw FetchException("페이지를 열지 못함: ${e.firstLine()}", e)
-            } finally {
-                runCatching { driver.quit() }.onFailure { log.warn(it) { "order browser quit failed" } }
-            }
-        }
+    fun inspect(url: String, maxChars: Int = 4000): PageSnapshot = withDriver("페이지를 열지 못함") { driver ->
+        driver.get(url)
+        Thread.sleep(settings.settle)
+        val text = driver.findElement(By.tagName("body")).text.orEmpty()
+        PageSnapshot(
+            url = driver.safeUrl() ?: url,
+            title = driver.title.orEmpty(),
+            text = text.take(maxChars),
+            textLength = text.length,
+            cookieNames = driver.manage().cookies.map { it.name }.sorted(),
+            dataRequests = dataRequests(driver),
+        )
     }
 
     /**
      * pageUrl 을 연 뒤 그 페이지 안에서 apiUrl 을 GET 으로 부른다 (로그인 쿠키 포함). 페이지가 부르는 데이터 주소를 읽어 보는 용도.
      * GET 만 한다: 결제 · 송금 같은 동작은 하지 않는다.
      */
-    fun get(pageUrl: String, apiUrl: String, maxChars: Int = 8000): ApiResponse {
-        closeLogin()
-        return lock.withLock {
-            val driver = connect()
-            try {
-                driver.get(pageUrl)
-                Thread.sleep(settings.settle)
-                val result = (driver as JavascriptExecutor).executeAsyncScript(GET_SCRIPT, apiUrl) as? Map<*, *> ?: emptyMap<String, Any?>()
-                val body = result["body"]?.toString().orEmpty()
-                ApiResponse(
-                    status = (result["status"] as? Number)?.toInt() ?: 0,
-                    contentType = result["contentType"]?.toString().orEmpty(),
-                    body = body.take(maxChars),
-                    bodyLength = body.length,
-                )
-            } catch (e: WebDriverException) {
-                throw FetchException("데이터 주소를 부르지 못함: ${e.firstLine()}", e)
-            } finally {
-                runCatching { driver.quit() }.onFailure { log.warn(it) { "order browser quit failed" } }
-            }
-        }
+    fun get(pageUrl: String, apiUrl: String, maxChars: Int = 8000): ApiResponse = withDriver("데이터 주소를 부르지 못함") { driver ->
+        driver.get(pageUrl)
+        Thread.sleep(settings.settle)
+        val result = (driver as JavascriptExecutor).executeAsyncScript(GET_SCRIPT, apiUrl) as? Map<*, *> ?: emptyMap<String, Any?>()
+        val body = result["body"]?.toString().orEmpty()
+        ApiResponse(
+            status = (result["status"] as? Number)?.toInt() ?: 0,
+            contentType = result["contentType"]?.toString().orEmpty(),
+            body = body.take(maxChars),
+            bodyLength = body.length,
+        )
     }
 
     /** 수집기용: 프로필로 세션 하나를 열어 block 을 실행하고 닫는다. 로그인 창이 열려 있으면 먼저 닫는다 */
-    fun <T> session(block: (BrowserSession) -> T): T {
+    fun <T> session(block: (BrowserSession) -> T): T = withDriver("주문내역 브라우저 오류") { block(BrowserSession(it, settings.settle)) }
+
+    /** 로그인 창을 닫고, 프로필로 세션 하나를 열어 block 을 실행한 뒤 닫는다. 브라우저 오류는 "failure: 이유" 로 FetchException */
+    private fun <T> withDriver(failure: String, block: (WebDriver) -> T): T {
         closeLogin()
         return lock.withLock {
             val driver = connect()
             try {
-                block(BrowserSession(driver, settings.settle))
+                block(driver)
             } catch (e: WebDriverException) {
-                throw FetchException("주문내역 브라우저 오류: ${e.firstLine()}", e)
+                throw FetchException("$failure: ${e.firstLine()}", e)
             } finally {
                 runCatching { driver.quit() }.onFailure { log.warn(it) { "order browser quit failed" } }
             }
@@ -161,17 +143,10 @@ class OrderBrowser(
             )
             .setExperimentalOption("excludeSwitches", listOf("enable-automation"))
             .setPageLoadTimeout(settings.pageLoadTimeout)
-        val config = ClientConfig.defaultConfig().baseUri(URI(address)).readTimeout(settings.readTimeout)
-        return try {
-            RemoteWebDriver.builder().oneOf(options).config(config).build()
-        } catch (e: WebDriverException) {
-            throw FetchException("주문내역 브라우저에 연결하지 못함: ${e.firstLine()}", e)
-        }
+        return remoteDriver(address, options, settings.readTimeout, "주문내역 브라우저에 연결하지 못함")
     }
 
     private fun WebDriver.safeUrl(): String? = runCatching { currentUrl }.getOrNull()
-
-    private fun WebDriverException.firstLine() = rawMessage?.lineSequence()?.firstOrNull() ?: javaClass.simpleName
 
     private class LoginWindow(val driver: WebDriver, val closeAt: Instant)
 

@@ -18,27 +18,24 @@ class NaverPayCollector(
     private val clock: Clock,
 ) {
     /** 결제내역 첫 페이지 (최근 결제부터). 로그인이 풀렸으면 OrderLoginRequiredException */
-    fun recentPayments(session: BrowserSession): List<NaverPayment> {
-        session.open(HISTORY_URL)
-        if (session.url.contains(LOGIN_HOST)) throw OrderLoginRequiredException("네이버 로그인이 풀렸다")
-        val result = session.script(LIST_SCRIPT) as? Map<*, *> ?: throw OrderReadException("결제내역 응답이 없음")
-        result["error"]?.let { throw OrderReadException("결제내역을 읽지 못함: $it") }
-        return (result["items"] as? List<*>).orEmpty().filterIsInstance<Map<*, *>>().mapNotNull { it.toPayment() }
-    }
+    fun recentPayments(session: BrowserSession): List<NaverPayment> = items(session, HISTORY_URL, "결제내역 응답이 없음", "결제내역을 읽지 못함", LIST_SCRIPT).mapNotNull { it.toPayment() }
 
     /** 네이버 주문(ORDER)의 품목. 주문 상세 페이지를 연다 */
-    fun orderItems(session: BrowserSession, orderNo: String): List<NaverOrderItem> {
-        session.open("$ORDER_DETAIL_URL$orderNo")
+    fun orderItems(session: BrowserSession, orderNo: String): List<NaverOrderItem> = items(session, "$ORDER_DETAIL_URL$orderNo", "주문 상세 응답이 없음", "주문 상세를 읽지 못함", DETAIL_SCRIPT, orderNo).map {
+        NaverOrderItem(
+            name = it["name"]?.toString().orEmpty(),
+            quantity = (it["quantity"] as? Number)?.toInt() ?: 1,
+            amount = (it["amount"] as? Number)?.let { n -> BigDecimal.valueOf(n.toLong()) },
+        )
+    }
+
+    /** 페이지를 열고 그 안에서 script 를 돌려 { items } 를 받는다. 로그인이 풀렸거나 { error } 면 예외 */
+    private fun items(session: BrowserSession, url: String, noResponse: String, unreadable: String, script: String, vararg args: Any): List<Map<*, *>> {
+        session.open(url)
         if (session.url.contains(LOGIN_HOST)) throw OrderLoginRequiredException("네이버 로그인이 풀렸다")
-        val result = session.script(DETAIL_SCRIPT, orderNo) as? Map<*, *> ?: throw OrderReadException("주문 상세 응답이 없음")
-        result["error"]?.let { throw OrderReadException("주문 상세를 읽지 못함: $it") }
-        return (result["items"] as? List<*>).orEmpty().filterIsInstance<Map<*, *>>().map {
-            NaverOrderItem(
-                name = it["name"]?.toString().orEmpty(),
-                quantity = (it["quantity"] as? Number)?.toInt() ?: 1,
-                amount = (it["amount"] as? Number)?.let { n -> BigDecimal.valueOf(n.toLong()) },
-            )
-        }
+        val result = session.script(script, *args) as? Map<*, *> ?: throw OrderReadException(noResponse)
+        result["error"]?.let { throw OrderReadException("$unreadable: $it") }
+        return (result["items"] as? List<*>).orEmpty().filterIsInstance<Map<*, *>>()
     }
 
     /** 질문의 답으로 다는 품목 요약. 품목이 있으면 품목마다 이름 · 수량 · 금액 */

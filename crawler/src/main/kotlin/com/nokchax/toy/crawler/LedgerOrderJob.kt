@@ -65,10 +65,7 @@ class LedgerOrderJob(
         return try {
             browser.session { session ->
                 val payments = naverPay.recentPayments(session)
-                var matched = 0
-                for (lookup in due) {
-                    if (withLogFields(LogFields.TRANSACTION_ID to lookup.transactionId) { matchOne(session, payments, lookup, now) }) matched++
-                }
+                val matched = due.count { lookup -> withLogFields(LogFields.TRANSACTION_ID to lookup.transactionId) { matchOne(session, payments, lookup, now) } }
                 loginNoticeAt = null
                 matched
             }
@@ -97,14 +94,12 @@ class LedgerOrderJob(
         }
         val payment = payments.first { it.id == order.externalId }
         // 네이버 주문이면 상세에서 품목마다. 읽지 못하면 결제내역의 대표 이름으로
-        val items = if (payment.hasItems) {
-            runCatching { naverPay.orderItems(session, payment.orderNo!!) }.getOrElse {
+        val items = payment.orderNo?.takeIf { payment.hasItems }?.let { orderNo ->
+            runCatching { naverPay.orderItems(session, orderNo) }.getOrElse {
                 log.warn(it) { "주문 상세의 품목을 읽지 못해 결제내역의 대표 이름으로 씀" }
                 emptyList()
             }
-        } else {
-            emptyList()
-        }
+        }.orEmpty()
         orderService.found(lookup, naverPay.toOrder(payment, items), now)
         log.info { "네이버페이 결제와 맞춤 (품목 ${items.size}개)" }
         return true
