@@ -78,20 +78,18 @@ class TelegramSender(
     }
 
     fun edit(chatId: Long, messageId: Int, text: String, buttons: List<List<Button>> = emptyList()) {
-        throttled(chatId) { editMessage(chatId, messageId, text, buttons) }
+        throttled(chatId) {
+            client.execute(
+                EditMessageText.builder()
+                    .chatId(chatId)
+                    .messageId(messageId)
+                    .text(text)
+                    .disableWebPagePreview(true)
+                    .apply { if (buttons.isNotEmpty()) replyMarkup(buttons.toMarkup()) }
+                    .build(),
+            )
+        }
         logSent("고침", chatId, messageId, text, buttons)
-    }
-
-    private fun editMessage(chatId: Long, messageId: Int, text: String, buttons: List<List<Button>>) {
-        client.execute(
-            EditMessageText.builder()
-                .chatId(chatId)
-                .messageId(messageId)
-                .text(text)
-                .disableWebPagePreview(true)
-                .apply { if (buttons.isNotEmpty()) replyMarkup(buttons.toMarkup()) }
-                .build(),
-        )
     }
 
     /** 버튼을 누른 뒤 도는 로딩 표시를 끈다. 실패해도 무시. */

@@ -34,7 +34,7 @@ class RequestLogFilter(
                 chain.doFilter(cachedRequest, cachedResponse ?: response)
             } finally {
                 val current = cachedResponse ?: response
-                val elapsed = (System.nanoTime() - started) / 1_000_000
+                val elapsed = elapsedMs(started)
                 try {
                     log.atInfo {
                         message = summary(request.method, request.requestURI, current.status, elapsed)

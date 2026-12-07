@@ -3,7 +3,6 @@ package com.nokchax.toy.bot
 import com.nokchax.toy.common.apilog.ApiCallLogService
 import com.nokchax.toy.common.domain.apilog.ApiCallLog
 import com.nokchax.toy.common.domain.apilog.ApiCallLogRepository
-import com.nokchax.toy.common.domain.apilog.ApiCallStatus
 import com.nokchax.toy.common.domain.apilog.ApiProvider
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -24,7 +23,6 @@ class ApiCallLogServiceTest(
         provider = ApiProvider.ANTHROPIC,
         operation = operation,
         model = "claude-opus-5-5",
-        status = ApiCallStatus.SUCCESS,
         httpStatus = null,
         requestBody = "{\"messages\":[]}".repeat(10_000),
         responseBody = "{\"content\":[]}",

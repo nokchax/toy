@@ -79,12 +79,10 @@ class TelegramBot(
             log.atInfo {
                 this.message = "텔레그램 받음"
                 payload = listOfNotNull(
-                    "telegramType" to if (query != null) {
-                        "버튼"
-                    } else if (message?.hasPhoto() == true) {
-                        "사진"
-                    } else {
-                        "글"
+                    "telegramType" to when {
+                        query != null -> "버튼"
+                        message?.hasPhoto() == true -> "사진"
+                        else -> "글"
                     },
                     (message?.text ?: message?.caption ?: query?.data)?.let { "telegramText" to it },
                     (message?.messageId ?: query?.message?.messageId)?.let { "telegramMessageId" to it },
@@ -112,12 +110,19 @@ class TelegramBot(
         request.callbackQueryId?.let { sender.answerCallback(it) }
 
         val response = dispatcher.dispatch(request) as? TextResponse ?: return
-        try {
+        reply {
             if (request.isCallback && request.messageId != null) {
                 sender.edit(request.chatId, request.messageId, response.text, response.buttons)
             } else {
                 sender.send(request.chatId, response.text, response.buttons)
             }
+        }
+    }
+
+    /** 응답 발송. 실패하면 경고만 남긴다 (무시해도 되는 실패는 남기지 않는다) */
+    private fun reply(block: () -> Unit) {
+        try {
+            block()
         } catch (e: SendException) {
             if (!e.ignorable) log.warn { "응답 발송 실패: ${e.message}" }
         }
@@ -146,11 +151,9 @@ class TelegramBot(
         }
         withLogFields(LogFields.QUESTION_ID to outcome.answered?.id, LogFields.TRANSACTION_ID to outcome.answered?.transactionId) {
             log.info { "가계부 ${if (message.hasPhoto()) "사진" else "글"} 받음 → ${if (outcome.answered != null) "질문의 답" else "질문 없음"}" }
-            try {
+            reply {
                 outcome.answered?.telegramMessageId?.let { sender.edit(chatId, it, outcome.answeredText ?: LedgerFormats.closed(outcome.answered), outcome.answeredButtons) }
                 sender.send(chatId, outcome.reply, outcome.buttons)
-            } catch (e: SendException) {
-                if (!e.ignorable) log.warn { "응답 발송 실패: ${e.message}" }
             }
         }
     }
