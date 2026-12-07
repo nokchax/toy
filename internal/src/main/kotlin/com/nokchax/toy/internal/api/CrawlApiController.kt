@@ -6,7 +6,6 @@ import com.nokchax.toy.common.domain.crawl.FilterField
 import com.nokchax.toy.common.domain.crawl.FilterOp
 import com.nokchax.toy.common.domain.crawl.NotifyMode
 import com.nokchax.toy.common.domain.crawl.SelectorType
-import com.nokchax.toy.common.exception.BotException
 import com.nokchax.toy.crawl.engine.CrawlRunResult
 import com.nokchax.toy.crawl.service.CrawlService
 import com.nokchax.toy.crawl.service.CrawlView
@@ -17,7 +16,6 @@ import com.nokchax.toy.crawl.service.TrackResult
 import com.nokchax.toy.crawl.service.ValueView
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.DeleteMapping
-import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
@@ -105,11 +103,6 @@ class CrawlApiController(
 
     @DeleteMapping("/{id}")
     fun delete(@PathVariable id: Long): Map<String, String> = mapOf("deleted" to crawlService.delete(chatId, id))
-
-    /** 입력 오류 · 없는 크롤 등 사용자 오류 */
-    @ExceptionHandler(BotException::class)
-    @ResponseStatus(HttpStatus.BAD_REQUEST)
-    fun badRequest(e: BotException): Map<String, String?> = mapOf("error" to e.message)
 }
 
 data class PreviewRequest(
