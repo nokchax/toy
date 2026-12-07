@@ -28,21 +28,18 @@ class LedgerQueryService(
 
     /** 최근 원문 100개. status 를 주면 그 상태만 */
     fun rawMessages(chatId: Long, status: LedgerParseStatus? = null): List<RawMessageView> {
-        val messages = if (status == null) {
-            rawMessageRepository.findTop100ByChatIdOrderByIdDesc(chatId)
-        } else {
-            rawMessageRepository.findTop100ByChatIdAndParseStatusOrderByIdDesc(chatId, status)
-        }
+        val messages = status?.let { rawMessageRepository.findTop100ByChatIdAndParseStatusOrderByIdDesc(chatId, it) } ?: rawMessageRepository.findTop100ByChatIdOrderByIdDesc(chatId)
         return messages.map { RawMessageView(it.id, it.receivedAt, it.sender, it.body, it.parseStatus, it.parseError) }
     }
 
     /** since 이후 결제, 최근 것부터 최대 500개. 질문 상태와 답을 함께 준다 */
     fun transactions(chatId: Long, since: ZonedDateTime): List<TransactionView> {
         val transactions = transactionRepository.findTop500ByChatIdAndPaidAtGreaterThanEqualOrderByPaidAtDesc(chatId, since)
+        val ids = transactions.map { it.id }
         val merchants = merchantRepository.findAllById(transactions.mapNotNull { it.merchantId }.toSet()).associateBy { it.id }
-        val questions = questionRepository.findAllByTransactionIdIn(transactions.map { it.id }).associateBy { it.transactionId }
-        val items = itemRepository.findAllByTransactionIdInOrderById(transactions.map { it.id }).groupBy { it.transactionId }
-        val tags = tagService.namesOf(transactions.map { it.id })
+        val questions = questionRepository.findAllByTransactionIdIn(ids).associateBy { it.transactionId }
+        val items = itemRepository.findAllByTransactionIdInOrderById(ids).groupBy { it.transactionId }
+        val tags = tagService.namesOf(ids)
         return transactions.map {
             TransactionView(
                 id = it.id,

@@ -3,6 +3,7 @@ package com.nokchax.toy.common.ledger.withdrawal
 import com.nokchax.toy.common.domain.ledger.Category
 import com.nokchax.toy.common.domain.ledger.LedgerMerchant
 import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
+import com.nokchax.toy.common.domain.ledger.findOrCreate
 import com.nokchax.toy.common.exception.botError
 import com.nokchax.toy.common.function.ellipsis
 import com.nokchax.toy.common.ledger.category.LedgerCategoryService
@@ -30,8 +31,7 @@ class LedgerWithdrawalService(
         val wanted = Category.parse(category)
         val resolved = categoryService.list(chatId).firstOrNull { it == wanted } ?: botError("없는 분류다옹: $category (분류 목록에 있는 이름으로)")
         val shown = (name?.trim()?.ifEmpty { null } ?: rawName).ellipsis(LedgerMerchant.DISPLAY_NAME_LENGTH)
-        val merchant = merchantRepository.findByChatIdAndRawName(chatId, rawName)
-            ?: merchantRepository.save(LedgerMerchant(chatId, rawName, shown))
+        val merchant = merchantRepository.findOrCreate(chatId, rawName)
         merchant.recordWithdrawals(shown, resolved)
         return view(merchant)
     }

@@ -7,6 +7,7 @@ import com.nokchax.toy.common.domain.ledger.LedgerQuestionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
 import com.nokchax.toy.common.domain.ledger.LedgerTransaction
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
+import com.nokchax.toy.common.domain.ledger.getInChat
 import com.nokchax.toy.common.exception.botError
 import com.nokchax.toy.common.ledger.order.LedgerOrderProperties
 import com.nokchax.toy.common.logging.LogFields
@@ -116,7 +117,7 @@ class LedgerQuestionService(
     /** 결제에 대해 다시 묻는다 (질문이 없던 결제면 새로 만든다). 봇이 곧 질문을 보낸다 */
     @Transactional
     fun reask(chatId: Long, transactionId: Long, now: ZonedDateTime): QuestionView {
-        val transaction = transactionRepository.findById(transactionId).orElse(null)?.takeIf { it.chatId == chatId } ?: botError("없는 결제다옹: #$transactionId")
+        val transaction = transactionRepository.getInChat(chatId, transactionId)
         if (transaction.canceled) botError("취소된 결제는 다시 묻지 않는다옹: #$transactionId")
         val question = questionRepository.findByTransactionId(transactionId)
         if (question != null && question.open) botError("이미 ${question.status.label} 질문이다옹")
