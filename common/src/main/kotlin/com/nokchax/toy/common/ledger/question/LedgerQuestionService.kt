@@ -20,8 +20,8 @@ import java.time.ZonedDateTime
 
 /**
  * 결제마다 "무엇을 샀는지" 묻는 질문.
- * 질문은 결제가 생길 때 만들고(LedgerIngestService), 보내기 · 답 받기는 bot 이 이 서비스를 불러 한다.
- * 답은 지금은 원문만 저장한다. 품목으로 바꾸는 건 5단계(LLM).
+ * 질문은 결제가 생길 때 만들고(PaymentRecorder), 보내기 · 답 받기는 bot 이 이 서비스를 불러 한다.
+ * 여기는 답 원문만 저장한다. 품목으로 바꾸는 해석(LLM)은 bot 이 하고 LedgerItemService 가 저장한다.
  */
 @Service
 class LedgerQuestionService(
@@ -34,7 +34,7 @@ class LedgerQuestionService(
 
     /** 결제가 생기면 같은 트랜잭션에서 부른다. 묻지 않기로 한 가맹점 · 음수(취소) 결제는 묻지 않는다 */
     fun createFor(transaction: LedgerTransaction, merchant: LedgerMerchant, now: ZonedDateTime) {
-        if (!merchant.asks || transaction.amount.signum() <= 0) return
+        if (!merchant.asks || !transaction.spending) return
         if (questionRepository.findByTransactionId(transaction.id) != null) return
         // 그 사이 주문내역에서 품목을 찾으면 묻지 않는다 (LedgerOrderService)
         questionRepository.save(LedgerQuestion(transaction.chatId, transaction.id, now.plus(orderProperties.questionDelay)))
@@ -110,8 +110,7 @@ class LedgerQuestionService(
         val question = replyToMessageId?.let { questionRepository.findByChatIdAndTelegramMessageId(chatId, it) }
             ?: questionRepository.findFirstByChatIdAndStatusOrderByAskedAtDesc(chatId, LedgerQuestionStatus.ASKED)
             ?: return null
-        if (!question.open) botError("이미 ${question.status.label} 질문이다옹")
-        return question
+        return question.requireOpen()
     }
 
     /** 결제에 대해 다시 묻는다 (질문이 없던 결제면 새로 만든다). 봇이 곧 질문을 보낸다 */
@@ -157,11 +156,7 @@ class LedgerQuestionService(
     /** 최근 질문 100개 (답 포함). status 를 주면 그 상태만 */
     @Transactional(readOnly = true)
     fun questions(chatId: Long, status: LedgerQuestionStatus? = null): List<QuestionView> {
-        val questions = if (status == null) {
-            questionRepository.findTop100ByChatIdOrderByIdDesc(chatId)
-        } else {
-            questionRepository.findTop100ByChatIdAndStatusOrderByIdDesc(chatId, status)
-        }
+        val questions = status?.let { questionRepository.findTop100ByChatIdAndStatusOrderByIdDesc(chatId, it) } ?: questionRepository.findTop100ByChatIdOrderByIdDesc(chatId)
         return questions.map { view(it) }
     }
 
@@ -171,9 +166,10 @@ class LedgerQuestionService(
 
     private fun openQuestion(chatId: Long, questionId: Long): LedgerQuestion {
         val question = questionRepository.findById(questionId).orElse(null)?.takeIf { it.chatId == chatId } ?: botError("${questionId}번 질문이 없다옹")
-        if (!question.open) botError("이미 ${question.status.label} 질문이다옹")
-        return question
+        return question.requireOpen()
     }
+
+    private fun LedgerQuestion.requireOpen(): LedgerQuestion = takeIf { it.open } ?: botError("이미 ${status.label} 질문이다옹")
 
     private fun recentAnswers(merchantId: Long): List<String> = questionRepository.findRecentAnswers(merchantId).distinct().take(MAX_CHOICES)
 

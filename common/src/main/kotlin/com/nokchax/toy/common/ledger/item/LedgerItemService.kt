@@ -52,20 +52,7 @@ class LedgerItemService(
         .findTop10ByStatusAndInterpretedAtIsNullAndInterpretAttemptsLessThanOrderByAnsweredAt(LedgerQuestionStatus.ANSWERED, LedgerQuestion.MAX_INTERPRET_ATTEMPTS)
         .map { question ->
             val transaction = transactionRepository.findById(question.transactionId).orElseThrow()
-            InterpretTask(
-                questionId = question.id,
-                transactionId = transaction.id,
-                chatId = question.chatId,
-                telegramMessageId = question.telegramMessageId,
-                payment = PaymentInfo(
-                    merchant = transaction.merchantId?.let { merchantRepository.findById(it).orElse(null)?.displayName } ?: "(가맹점 모름)",
-                    amount = transaction.amount,
-                    currency = transaction.currency,
-                    paidAt = transaction.paidAt,
-                    paymentMethod = transaction.paymentMethod,
-                ),
-                answer = question.answerText ?: "",
-            )
+            InterpretTask(question.id, transaction.id, question.chatId, question.telegramMessageId, paymentInfo(transaction), question.answerText ?: "")
         }
 
     /** 해석 결과 저장: 그 결제의 품목을 바꾸고 대표 분류를 정한다 */
@@ -86,14 +73,32 @@ class LedgerItemService(
      */
     @Transactional
     fun fillFromHistory(questionId: Long, now: ZonedDateTime): PaymentItems? {
-        val question = questionRepository.findById(questionId).orElse(null) ?: return null
-        if (!question.firstAskPending) return null
+        val question = questionRepository.findById(questionId).orElse(null)?.takeIf { it.firstAskPending } ?: return null
         val transaction = transactionRepository.findById(question.transactionId).orElseThrow()
-        if (transaction.amount.signum() <= 0 || transaction.canceled) return null
-        val merchant = transaction.merchantId?.let { merchantRepository.findById(it).orElse(null) } ?: return null
-        if (!merchant.asks) return null
-        if (itemRepository.findAllByTransactionIdInOrderById(listOf(transaction.id)).isNotEmpty()) return null
+        val merchant = merchantOf(transaction)?.takeIf { fillable(transaction, it) } ?: return null
+        val past = pastPurchases(transaction, merchant)
+        val (latestId, latestItems) = past.firstOrNull() ?: return null
+        if (past.map { (_, items) -> items.map { HistoryKey(it.name, it.quantity, it.category, it.memo) }.toSet() }.distinct().size != 1) {
+            log.info { "같은 가게 · 같은 금액의 지난 결제 품목이 여러 가지라 묻는다 (${past.size}건)" }
+            return null
+        }
 
+        val items = latestItems.map { NewItem(it.name, it.quantity, it.amount, it.category, it.memo) }
+        val answer = questionRepository.findByTransactionId(latestId)?.answerText?.takeIf { it.isNotBlank() }
+            ?: items.joinToString(", ") { if (it.quantity > 1) "${it.name} ×${it.quantity}" else it.name }
+        val saved = replaceItems(transaction, items, LedgerItemSource.HISTORY)
+        question.answer(answer, now)
+        question.markInterpreted(now)
+        changed(transaction) { "같은 가게 · 같은 금액의 지난 결제 #$latestId 품목으로 채움 (품목 ${saved.size}개, 지난 결제 ${past.size}건이 같음)" }
+        return view(transaction)
+    }
+
+    private fun fillable(transaction: LedgerTransaction, merchant: LedgerMerchant): Boolean = transaction.spending &&
+        !transaction.canceled &&
+        merchant.asks &&
+        itemRepository.findAllByTransactionIdInOrderById(listOf(transaction.id)).isEmpty()
+
+    private fun pastPurchases(transaction: LedgerTransaction, merchant: LedgerMerchant): List<Pair<Long, List<LedgerItem>>> {
         val candidates = transactionRepository.findTop20ByMerchantIdAndAmountAndCurrencyAndCanceledAtIsNullAndIdNotOrderByPaidAtDesc(
             merchant.id,
             transaction.amount,
@@ -101,22 +106,7 @@ class LedgerItemService(
             transaction.id,
         )
         val itemsOf = itemRepository.findAllByTransactionIdInOrderById(candidates.map { it.id }).groupBy { it.transactionId }
-        val past = candidates.filter { it.id in itemsOf }.take(HISTORY_LOOKBACK)
-        val latest = past.firstOrNull() ?: return null
-        val sets = past.map { t -> itemsOf.getValue(t.id).map { HistoryKey(it.name, it.quantity, it.category, it.memo) }.toSet() }
-        if (sets.distinct().size != 1) {
-            log.info { "같은 가게 · 같은 금액의 지난 결제 품목이 여러 가지라 묻는다 (${past.size}건)" }
-            return null
-        }
-
-        val items = itemsOf.getValue(latest.id).map { NewItem(it.name, it.quantity, it.amount, it.category, it.memo) }
-        val answer = questionRepository.findByTransactionId(latest.id)?.answerText?.takeIf { it.isNotBlank() }
-            ?: items.joinToString(", ") { if (it.quantity > 1) "${it.name} ×${it.quantity}" else it.name }
-        val saved = replaceItems(transaction, items, LedgerItemSource.HISTORY)
-        question.answer(answer, now)
-        question.markInterpreted(now)
-        changed(transaction) { "같은 가게 · 같은 금액의 지난 결제 #${latest.id} 품목으로 채움 (품목 ${saved.size}개, 지난 결제 ${past.size}건이 같음)" }
-        return view(transaction)
+        return candidates.mapNotNull { t -> itemsOf[t.id]?.let { t.id to it } }.take(HISTORY_LOOKBACK)
     }
 
     /** 해석 실패. giveUp 이면 더 시도하지 않는다 (답 원문은 남는다) */
@@ -128,9 +118,7 @@ class LedgerItemService(
     /** 질문 없이 보낸 수동 입력 ("점심 김치찌개 9000원") → 결제 + 품목 */
     @Transactional
     fun createManual(chatId: Long, merchantName: String, amount: BigDecimal, items: List<NewItem>, now: ZonedDateTime): ManualResult {
-        val name = merchantName.trim().ifEmpty { "수동 입력" }.ellipsis(LedgerMerchant.RAW_NAME_LENGTH)
-        val merchant = merchantRepository.findByChatIdAndRawName(chatId, name)
-            ?: merchantRepository.save(LedgerMerchant(chatId, name, name.ellipsis(LedgerMerchant.DISPLAY_NAME_LENGTH)))
+        val merchant = merchantNamed(chatId, merchantName.trim().ifEmpty { "수동 입력" })
         val transaction = transactionRepository.save(
             LedgerTransaction(
                 chatId = chatId,
@@ -184,23 +172,32 @@ class LedgerItemService(
     fun editPayment(chatId: Long, transactionId: Long, merchant: String?, paymentMethod: String?): PaymentItems {
         if (merchant == null && paymentMethod == null) botError("바꿀 가게나 결제수단을 줘라옹")
         val transaction = transaction(chatId, transactionId)
-        val changes = mutableListOf<String>()
-        merchant?.let { name ->
-            val trimmed = name.trim().ifEmpty { botError("가게 이름이 비었다옹") }
-            val target = merchantRepository.findByChatIdAndRawName(chatId, trimmed.ellipsis(LedgerMerchant.RAW_NAME_LENGTH))
-                ?: merchantRepository.save(LedgerMerchant(chatId, trimmed.ellipsis(LedgerMerchant.RAW_NAME_LENGTH), trimmed.ellipsis(LedgerMerchant.DISPLAY_NAME_LENGTH)))
-            transaction.changeMerchant(target.id)
-            if (transaction.category == null) target.category?.let { transaction.categorize(it) }
-            changes += "가게를 ${target.displayName} 로"
-        }
-        paymentMethod?.let { method ->
-            val trimmed = method.trim().ifEmpty { null }
-            if (trimmed != null && trimmed.length > LedgerTransaction.PAYMENT_METHOD_LENGTH) botError("결제수단은 ${LedgerTransaction.PAYMENT_METHOD_LENGTH}자까지다옹")
-            transaction.changePaymentMethod(trimmed)
-            changes += "결제수단을 ${trimmed ?: "(없음)"} 로"
-        }
+        val changes = listOfNotNull(
+            merchant?.let { changeMerchant(transaction, it) },
+            paymentMethod?.let { changePaymentMethod(transaction, it) },
+        )
         changed(transaction) { "${changes.joinToString(", ")} 바꿈" }
         return view(transaction)
+    }
+
+    private fun changeMerchant(transaction: LedgerTransaction, name: String): String {
+        val target = merchantNamed(transaction.chatId, name.trim().ifEmpty { botError("가게 이름이 비었다옹") })
+        transaction.changeMerchant(target.id)
+        if (transaction.category == null) target.category?.let { transaction.categorize(it) }
+        return "가게를 ${target.displayName} 로"
+    }
+
+    private fun changePaymentMethod(transaction: LedgerTransaction, method: String): String {
+        val trimmed = method.trim().ifEmpty { null }
+        if (trimmed != null && trimmed.length > LedgerTransaction.PAYMENT_METHOD_LENGTH) botError("결제수단은 ${LedgerTransaction.PAYMENT_METHOD_LENGTH}자까지다옹")
+        transaction.changePaymentMethod(trimmed)
+        return "결제수단을 ${trimmed ?: "(없음)"} 로"
+    }
+
+    private fun merchantNamed(chatId: Long, name: String): LedgerMerchant {
+        val rawName = name.ellipsis(LedgerMerchant.RAW_NAME_LENGTH)
+        return merchantRepository.findByChatIdAndRawName(chatId, rawName)
+            ?: merchantRepository.save(LedgerMerchant(chatId, rawName, name.ellipsis(LedgerMerchant.DISPLAY_NAME_LENGTH)))
     }
 
     /** 잘못 들어온 결제를 취소로 표시한다 (지우지 않는다. 합계에서 빠지고, 답하지 않은 질문은 닫는다) */
@@ -246,8 +243,18 @@ class LedgerItemService(
     /** 정한 분류를 가게에 기억한다 (다음 결제를 처음부터 이 분류로) */
     private fun rememberCategory(transaction: LedgerTransaction) {
         val category = transaction.category ?: return
-        transaction.merchantId?.let { merchantRepository.findById(it).orElse(null) }?.remember(category)
+        merchantOf(transaction)?.remember(category)
     }
+
+    private fun merchantOf(transaction: LedgerTransaction): LedgerMerchant? = transaction.merchantId?.let { merchantRepository.findById(it).orElse(null) }
+
+    private fun paymentInfo(transaction: LedgerTransaction) = PaymentInfo(
+        merchant = merchantOf(transaction)?.displayName ?: "(가맹점 모름)",
+        amount = transaction.amount,
+        currency = transaction.currency,
+        paidAt = transaction.paidAt,
+        paymentMethod = transaction.paymentMethod,
+    )
 
     private fun changed(transaction: LedgerTransaction, message: () -> String) = withLogFields(LogFields.TRANSACTION_ID to transaction.id) { log.info(message) }
 
@@ -257,13 +264,7 @@ class LedgerItemService(
 
     private fun view(transaction: LedgerTransaction) = PaymentItems(
         transactionId = transaction.id,
-        payment = PaymentInfo(
-            merchant = transaction.merchantId?.let { merchantRepository.findById(it).orElse(null)?.displayName } ?: "(가맹점 모름)",
-            amount = transaction.amount,
-            currency = transaction.currency,
-            paidAt = transaction.paidAt,
-            paymentMethod = transaction.paymentMethod,
-        ),
+        payment = paymentInfo(transaction),
         answer = questionRepository.findByTransactionId(transaction.id)?.answerText ?: "",
         category = transaction.category,
         items = itemRepository.findAllByTransactionIdInOrderById(listOf(transaction.id)).map { ItemView.of(it) },
@@ -285,18 +286,7 @@ class LedgerItemService(
             )
         }
         val saved = itemRepository.saveAll(
-            mergeSame(normalized).map {
-                LedgerItem(
-                    transactionId = transaction.id,
-                    name = it.name,
-                    quantity = it.quantity,
-                    amount = it.amount,
-                    categoryMajor = it.category.major,
-                    categoryMinor = it.category.minor,
-                    memo = it.memo,
-                    source = source,
-                )
-            },
+            mergeSame(normalized).map { LedgerItem(transaction.id, it.name, it.quantity, it.amount, it.category.major, it.category.minor, it.memo, source) },
         )
         // 대표 분류: 금액이 가장 큰 품목. 금액을 모르면 첫 품목
         transaction.categorize((saved.maxByOrNull { it.amount ?: BigDecimal.ZERO } ?: saved.firstOrNull())?.category)
