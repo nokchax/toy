@@ -54,7 +54,6 @@ class LedgerIngestService(
     fun addRawMessage(chatId: Long, sender: String?, body: String, receivedAt: String?): RawMessageView {
         val now = ZonedDateTime.now(clock)
         val at = receivedAt?.let { ReceivedAt.parse(it, now) ?: throw InvalidNotificationException.receivedAt(it) } ?: now
-        if (NotificationTemplate.visible(body).length > LedgerRawMessage.BODY_LENGTH) throw InvalidNotificationException.tooLong(LedgerRawMessage.BODY_LENGTH)
         val stored = store(chatId, sender, body, at)
         if (stored.result == IngestResult.EMPTY) throw InvalidNotificationException.empty()
         val raw = stored.rawId?.let { rawMessageRepository.findById(it).orElse(null) } ?: throw InvalidNotificationException.duplicate()
@@ -88,7 +87,7 @@ class LedgerIngestService(
     private fun store(chatId: Long, sender: String?, body: String, receivedAt: ZonedDateTime): Stored {
         val text = NotificationTemplate.visible(body)
         if (text.isEmpty()) return Stored(IngestResult.EMPTY)
-        require(text.length <= LedgerRawMessage.BODY_LENGTH) { "알림이 ${LedgerRawMessage.BODY_LENGTH}자를 넘음" }
+        if (text.length > LedgerRawMessage.BODY_LENGTH) throw InvalidNotificationException.tooLong(LedgerRawMessage.BODY_LENGTH)
         val app = sender?.trim()?.ifEmpty { null }?.ellipsis(LedgerRawMessage.SENDER_LENGTH)
         val raw = saveNew(LedgerRawMessage(chatId, LedgerRawSource.NOTIFICATION, app, text, "${app ?: ""}\n$text".sha256(), receivedAt)) ?: return Stored(IngestResult.DUPLICATE)
         process(raw.id)
@@ -202,5 +201,8 @@ class LedgerIngestService(
     companion object {
         const val AWAIT_TEMPLATE = "맞는 템플릿이 없음 (새 형식, 템플릿 승인 대기)"
         private val REPROCESS_STATUSES = listOf(LedgerParseStatus.PENDING, LedgerParseStatus.FAILED, LedgerParseStatus.IGNORED)
+
+        /** 원문이 저장할 수 있는 길이(보이지 않는 글자 · 앞뒤 공백을 뺀 [LedgerRawMessage.BODY_LENGTH] 자)를 넘는지. 웹훅도 이 기준으로 413 을 낸다 */
+        fun tooLong(body: String): Boolean = NotificationTemplate.visible(body).length > LedgerRawMessage.BODY_LENGTH
     }
 }

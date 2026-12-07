@@ -25,6 +25,7 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import java.math.BigDecimal
+import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZonedDateTime
 
@@ -115,7 +116,15 @@ class LedgerSummaryFlowTest(
 
         // 결제가 없는 달은 보내지 않는다
         assertThat(reportJob.sendReports(YearMonth.of(2025, 5))).isZero()
-        assertThat(LedgerSummaryFormats.monthReport(summaryService.monthReport(chatId, YearMonth.of(2025, 5)))).contains("결제가 없다옹")
+        assertThat(LedgerSummaryFormats.monthReport(summaryService.monthReport(chatId, YearMonth.of(2025, 5), LocalDate.of(2026, 11, 30)))).contains("결제가 없다옹")
+    }
+
+    @Test
+    fun `이번 달 결산의 하루 평균은 부르는 쪽이 넘긴 오늘까지의 날 수로 낸다`() {
+        pay("2025-03-02T12:00:00+09:00", "70000")
+
+        assertThat(summaryService.monthReport(chatId, YearMonth.of(2025, 3), LocalDate.of(2025, 3, 10)).dailyAverage).isEqualByComparingTo("7000")
+        assertThat(summaryService.monthReport(chatId, YearMonth.of(2025, 3), LocalDate.of(2025, 4, 1)).dailyAverage).isEqualByComparingTo("2258")
     }
 
     @Test

@@ -39,6 +39,7 @@ import org.springframework.ai.mcp.annotation.McpToolParam
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
 import java.time.Clock
+import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZonedDateTime
 
@@ -109,7 +110,7 @@ class LedgerTools(
     @McpTool(name = "ledger_month_report", description = "한 달 결산: 합계 · 건수 · 하루 평균, 지난달 합계, 분류별 금액 · 비율, 많이 쓴 가맹점 5곳")
     fun monthReport(
         @McpToolParam(description = "yyyy-MM (예: 2026-11). 없으면 이번 달", required = false) month: String?,
-    ): MonthReport = summaryService.monthReport(chatId, month?.let { YearMonth.parse(it) } ?: YearMonth.now(clock))
+    ): MonthReport = summaryService.monthReport(chatId, month?.let { YearMonth.parse(it) } ?: YearMonth.now(clock), LocalDate.now(clock))
 
     @McpTool(name = "ledger_categories", description = "가계부 분류 목록 (\"대분류 > 소분류\" 또는 소분류 없는 \"대분류\"). ledger_recategorize 에 이 이름을 그대로 넘긴다")
     fun categories(): List<String> = categoryService.choices(chatId).map { it.label }

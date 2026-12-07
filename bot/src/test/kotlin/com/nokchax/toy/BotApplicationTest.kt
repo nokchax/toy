@@ -41,4 +41,13 @@ class BotApplicationTest(
 
         assertThat(response.text).isEqualTo("/crawl show <id>")
     }
+
+    @Test
+    fun `crawl cron 은 도움말과 오류에서 같은 사용법을 보인다`() {
+        val usage = "/crawl cron <id> <10m | 1h | cron식 \"*/10 * * * *\">"
+        val response = dispatcher.dispatch(BotRequest.parse("/cr cron", chatId = 100)!!) as TextResponse
+
+        assertThat(response.text).isEqualTo(usage)
+        assertThat(registry.find("crawl")!!.usage()).contains("\n$usage")
+    }
 }

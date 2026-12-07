@@ -30,9 +30,11 @@ class LedgerPageController(
     fun ledger(@RequestParam(required = false) month: String?, model: Model): String {
         // 캘린더 탭으로 밀어 넘길 때 바로 보이게 이번 달 일정을 뒤에서 받아 둔다
         calendarEvents.prefetch()
-        val current = YearMonth.now(clock)
+        // 오늘은 요청마다 한 번만 읽는다 (자정 즈음에도 달력의 오늘과 하루 평균이 같은 날을 쓰게)
+        val today = LocalDate.now(clock)
+        val current = YearMonth.from(today)
         val selected = month?.let { runCatching { YearMonth.parse(it) }.getOrNull() }?.takeIf { !it.isAfter(current) } ?: current
-        val report = summaryService.monthReport(chatId, selected)
+        val report = summaryService.monthReport(chatId, selected, today)
 
         val from = selected.atDay(1).atStartOfDay(clock.zone)
         val to = from.plusMonths(1)
@@ -47,7 +49,7 @@ class LedgerPageController(
         model.addAttribute("shares", ShareRow.untagged(transactions, report.total.amount))
         model.addAttribute("tagRows", TagRow.of(transactions, report.total.amount))
         model.addAttribute("tagStackStyle", TagRow.stackStyle(transactions, report.total.amount))
-        model.addAttribute("calendar", LedgerCalendar.of(selected, transactions, LocalDate.now(clock)))
+        model.addAttribute("calendar", LedgerCalendar.of(selected, transactions, today))
         val firstDays = DayGroup.of(rows.take(FIRST_ROWS))
         model.addAttribute("days", firstDays)
         // 한 날이 처음 목록과 "더 보기" 에 나뉘면 달력에서 갈 자리(id)는 앞쪽에만 둔다
@@ -56,7 +58,7 @@ class LedgerPageController(
         val breakdown = summaryService.monthlyBreakdown(chatId, selected, MONTHS)
         model.addAttribute("months", MonthRow.of(breakdown, selected))
         // 통계에서 뺄 분류를 고르면 브라우저(ledger.js)가 이것으로 다시 계산한다. 하루 평균은 MonthReport 와 같은 날 수로 나눈다
-        val days = if (selected == current) LocalDate.now(clock).dayOfMonth else selected.lengthOfMonth()
+        val days = if (selected == current) today.dayOfMonth else selected.lengthOfMonth()
         model.addAttribute("statsData", JSON.writeValueAsString(StatsData.of(breakdown, days, StatsData.tagged(transactions))))
         return "ledger"
     }

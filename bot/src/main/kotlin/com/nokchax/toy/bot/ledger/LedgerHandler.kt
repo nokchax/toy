@@ -63,8 +63,9 @@ class LedgerHandler(
 
     @SubCommand("month", aliases = ["m"], usage = "/ledger month [last|2026-11|11]", description = "한 달 결산 (없으면 이번 달)")
     fun month(request: BotRequest): TextResponse {
-        val month = parseMonth(request.arg(0), YearMonth.now(clock)) ?: botError("/ledger month [last|2026-11|11]")
-        return TextResponse(LedgerSummaryFormats.monthReport(summaryService.monthReport(request.chatId, month)))
+        val today = LocalDate.now(clock)
+        val month = parseMonth(request.arg(0), YearMonth.from(today)) ?: botError("/ledger month [last|2026-11|11]")
+        return TextResponse(LedgerSummaryFormats.monthReport(summaryService.monthReport(request.chatId, month, today)))
     }
 
     @SubCommand("list", aliases = ["ls", "l"], usage = "/ledger list [일수]", description = "이번 달 결제 (일수를 주면 최근 며칠)")
