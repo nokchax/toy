@@ -19,6 +19,7 @@ class TemplateRuleTest {
 
     @Test
     fun `결제가 아닌 템플릿은 금액 · 가맹점이 없어도 된다`() {
+        // 결제가 아닌 템플릿은 금액 · 가맹점이 없어도 된다
         assertThat(rule("{*}전자결재{*}", isPayment = false).isPayment).isFalse()
     }
 

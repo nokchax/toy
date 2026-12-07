@@ -25,7 +25,11 @@ import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 import java.time.ZonedDateTime
 
-// 모든 앱에서 빈으로 뜨므로 DB 와 Clock 만 쓴다 (docs/ledger-plan.md "common 에 로직을 둘 때 지킬 것")
+/**
+ * 결제 알림 수신: 원문 저장 → 파싱 → 가맹점 · 결제 · 질문 생성 (취소면 원거래에 취소 시각, 질문은 닫음).
+ * 원문 저장과 파싱은 트랜잭션을 나눈다. 파싱이 실패해도 원문은 남고 FAILED 가 된다.
+ * 모든 앱에서 빈으로 뜨므로 DB 와 Clock 만 쓴다 (docs/ledger-plan.md "common 에 로직을 둘 때 지킬 것").
+ */
 @Service
 class LedgerIngestService(
     private val rawMessageRepository: LedgerRawMessageRepository,
@@ -43,6 +47,10 @@ class LedgerIngestService(
 
     fun ingestNotification(chatId: Long, sender: String?, body: String): IngestResult = store(chatId, sender, body, ZonedDateTime.now(clock)).result
 
+    /**
+     * 폰이 보내지 못한 알림을 사람이 옮겨 적어 넣는다. 처리는 폰 알림과 같다 (결제 알림이면 결제가 되고, 아니면 IGNORED 로 원문만 남는다).
+     * receivedAt: 받은 시각 "yyyy-MM-dd HH:mm" 또는 "MM-dd HH:mm" (올해. 미래면 작년). 없으면 지금
+     */
     fun addRawMessage(chatId: Long, sender: String?, body: String, receivedAt: String?): RawMessageView {
         val now = ZonedDateTime.now(clock)
         val at = receivedAt?.let { ReceivedAt.parse(it, now) ?: throw InvalidNotificationException.receivedAt(it) } ?: now
@@ -50,14 +58,20 @@ class LedgerIngestService(
         val stored = store(chatId, sender, body, at)
         if (stored.result == IngestResult.EMPTY) throw InvalidNotificationException.empty()
         val raw = stored.rawId?.let { rawMessageRepository.findById(it).orElse(null) } ?: throw InvalidNotificationException.duplicate()
-        // DB 에서 읽은 시각은 JVM 시간대라 넣은 시간대로 돌려준다
+        // DB 에서 읽은 시각은 JVM 시간대라 넣은 시간대(한국)로 돌려준다
         return RawMessageView(raw.id, raw.receivedAt.withZoneSameInstant(now.zone), raw.sender, raw.body, raw.parseStatus, raw.parseError)
     }
 
+    /**
+     * 결제로 만들지 못한 원문(PENDING · FAILED · IGNORED)을 다시 처리한다. 파서를 고친 뒤 부른다.
+     * PARSED 는 건드리지 않는다 (이미 결제가 있다).
+     */
     fun reprocess(chatId: Long): ReprocessResult = ReprocessResult.of(rawMessageRepository.findIdsByStatus(chatId, REPROCESS_STATUSES).map { process(it) })
 
+    /** 새 템플릿을 승인한 뒤: 템플릿을 기다리던(PENDING) 원문을 다시 처리한다. 원문 id → 처리 뒤 상태 */
     fun reprocessPending(chatId: Long): Map<Long, LedgerParseStatus> = rawMessageRepository.findIdsByStatus(chatId, listOf(LedgerParseStatus.PENDING)).associateWith { process(it) }
 
+    /** 사람이 지운(DISMISSED) 원문을 다시 처리해 결제를 되살린다. 되살린 결제 id (지금 파서로 결제가 안 되면 null). 질문도 다시 나간다 */
     fun restoreDismissed(chatId: Long, rawMessageId: Long): Long? {
         transaction.executeWithoutResult { reopenDismissed(chatId, rawMessageId) }
         process(rawMessageId)
@@ -70,6 +84,7 @@ class LedgerIngestService(
         raw.reopen()
     }
 
+    /** 원문을 저장하고 처리한다. 결과와 저장한 원문 id (비었거나 같은 알림이 있으면 null) */
     private fun store(chatId: Long, sender: String?, body: String, receivedAt: ZonedDateTime): Stored {
         val text = NotificationTemplate.visible(body)
         if (text.isEmpty()) return Stored(IngestResult.EMPTY)
@@ -88,12 +103,16 @@ class LedgerIngestService(
         return try {
             rawMessageRepository.save(raw)
         } catch (e: DataIntegrityViolationException) {
-            // 같은 알림이 동시에 두 번 들어오면 unique 제약에 걸린다
+            // 같은 알림이 동시에 두 번 들어온 경우 (unique 제약)
             log.info { "같은 알림이 동시에 들어옴 (앱=${raw.sender})" }
             null
         }
     }
 
+    /**
+     * 원문 하나를 파싱해서 결제를 만든다. 예상 못 한 오류도 FAILED 로 남긴다.
+     * 외화 결제면 커밋한 뒤 바로 원화로 환산한다 (환율 조회는 트랜잭션 밖. 실패하면 bot 이 나중에 다시).
+     */
     private fun process(rawId: Long): LedgerParseStatus = withLogFields(LogFields.RAW_MESSAGE_ID to rawId) {
         val status = applySafely(rawId)
         afterProcess(rawId, status)
@@ -107,7 +126,6 @@ class LedgerIngestService(
         transaction.execute { rawMessageRepository.findById(rawId).orElseThrow().apply { markFailed("${e.javaClass.simpleName}: ${e.message}") }.parseStatus }
     }
 
-    // 환율 조회는 트랜잭션 밖에서 한다. 실패하면 bot 이 나중에 다시 환산한다
     private fun afterProcess(rawId: Long, status: LedgerParseStatus) {
         val payment = transactionRepository.findByRawMessageId(rawId)
         withLogFields(LogFields.TRANSACTION_ID to payment?.id) {
@@ -119,6 +137,7 @@ class LedgerIngestService(
     private fun apply(raw: LedgerRawMessage): LedgerParseStatus {
         if (raw.parseStatus == LedgerParseStatus.PARSED) return raw.parseStatus
         applyParsed(raw)
+        // 묻고 있던 새 형식 초안은, 다른 템플릿으로 처리됐으면 닫는다
         closeProposalIfProcessed(raw)
         return raw.parseStatus
     }
@@ -135,9 +154,14 @@ class LedgerIngestService(
         proposalRepository.findByRawMessageId(raw.id)?.takeIf { it.open }?.closed()
     }
 
+    /**
+     * 맞는 템플릿이 없는 새 형식: PENDING 으로 두고 bot 이 초안을 만들어 묻기를 기다린다.
+     * 사람이 거절한 형식이면 IGNORED. 초안이 원문과 안 맞았던(FAILED) 것은 다시 처리할 때 초안을 새로 만들게 지운다
+     */
     private fun awaitTemplate(raw: LedgerRawMessage) {
         val proposal = proposalRepository.findByRawMessageId(raw.id)
         if (proposal?.status == LedgerTemplateProposalStatus.REJECTED) return raw.markIgnored("새 형식 템플릿을 거절함 (초안 #${proposal.id})")
+        // 승인 · 처리됐던 형식인데 템플릿을 지웠거나, 초안이 안 맞았던 것
         proposal?.takeIf { it.status.redraftable }?.let { proposalRepository.delete(it) }
         raw.awaitTemplate(AWAIT_TEMPLATE)
     }

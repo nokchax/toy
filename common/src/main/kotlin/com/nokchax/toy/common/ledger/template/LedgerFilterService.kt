@@ -13,6 +13,7 @@ class LedgerFilterService(
     @Transactional(readOnly = true)
     fun filters(): List<FilterView> = filterRepository.findAllByOrderById().map(FilterView::of)
 
+    /** 필터의 값 목록을 바꾼다. 빈 목록이면 그 필터를 지운다 (지운 필터는 null) */
     @Transactional
     fun setFilter(type: LedgerNotificationFilterType, values: List<String>): FilterView? {
         val cleaned = values.map { it.trim() }.filter { it.isNotEmpty() }.distinct()

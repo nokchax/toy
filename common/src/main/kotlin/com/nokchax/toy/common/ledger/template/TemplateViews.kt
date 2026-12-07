@@ -36,6 +36,7 @@ data class FilterView(
     }
 }
 
+/** 초안을 만들 원문 */
 data class DraftTarget(
     val rawMessageId: Long,
     val chatId: Long,
@@ -47,6 +48,7 @@ data class DraftTarget(
     }
 }
 
+/** Claude 가 만든 템플릿 초안 */
 data class TemplateDraft(
     val name: String,
     val pattern: String,
@@ -56,6 +58,7 @@ data class TemplateDraft(
     fun toRule(): TemplateRule = TemplateRule.of(0, name, pattern, TemplateRule.formatMappings(fieldMappings), isPayment)
 }
 
+/** 템플릿으로 원문을 읽은 결과 (사람에게 보여 줄 것). 결제가 아닌 형식이면 payment=false 만 */
 data class TemplatePreview(
     val payment: Boolean,
     val kind: PaymentKind? = null,
@@ -70,6 +73,7 @@ data class TemplatePreview(
     companion object {
         private val NOT_PAYMENT = TemplatePreview(payment = false)
 
+        /** 템플릿으로 원문을 읽어 본다. 안 맞거나 결제를 읽지 못하면 BotException (이유) */
         fun of(rule: TemplateRule, body: String, receivedAt: ZonedDateTime): TemplatePreview = rule.readSample(body, receivedAt)?.let(::of) ?: NOT_PAYMENT
 
         private fun of(payment: ParseResult.Payment) = TemplatePreview(
@@ -95,9 +99,11 @@ data class ProposalView(
     val pattern: String?,
     val fieldMappings: String?,
     val isPayment: Boolean,
+    /** 초안이 맞지 않은 이유 */
     val error: String?,
     val sender: String?,
     val body: String?,
+    /** 이 초안으로 원문을 읽은 결과 */
     val preview: TemplatePreview?,
 ) {
     companion object {
@@ -120,8 +126,11 @@ data class ProposalView(
 data class ApprovedTemplate(
     val proposal: ProposalView,
     val template: TemplateView,
+    /** 다시 처리한 뒤 원문 상태 */
     val rawStatus: LedgerParseStatus?,
     val rawError: String?,
+    /** 원문으로 만든 결제 (결제가 됐으면) */
     val transactionId: Long?,
+    /** 같이 다시 처리돼 템플릿 대기를 벗어난 다른 원문 수 */
     val otherProcessed: Int,
 )
