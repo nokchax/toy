@@ -106,7 +106,6 @@ data class HabitCard(
 
         fun of(h: HabitHistory, today: LocalDate): HabitCard {
             val todayStatus = h.days.firstOrNull { it.date == today }?.status
-            var lastMonth = 0
             val weeks = h.days.chunked(7)
             return HabitCard(
                 id = h.habit.id,
@@ -124,20 +123,14 @@ data class HabitCard(
                     else -> "오늘은 쉬는 날"
                 },
                 weeks = weeks.map { week -> week.map { GrassCell.of(it) } },
-                monthLabels = weeks.map { week ->
-                    val month = week.first().date.monthValue
-                    if (month != lastMonth) {
-                        lastMonth = month
-                        "${month}월"
-                    } else {
-                        ""
-                    }
+                monthLabels = weeks.mapIndexed { i, week ->
+                    week.first().date.monthValue.takeIf { i == 0 || it != weeks[i - 1].first().date.monthValue }?.let { "${it}월" } ?: ""
                 },
             )
         }
 
         fun info(d: HabitDay): String {
-            val date = "${d.date.monthValue}/${d.date.dayOfMonth}(${HabitScheduleText.dayName(d.date.dayOfWeek)})"
+            val date = HabitScheduleText.date(d.date)
             val state = when (d.status) {
                 HabitDayStatus.DONE -> "완료${d.doneAt?.let { " ${it.format(TIME)}" } ?: ""}"
                 HabitDayStatus.MADE_UP -> "${d.doneOn?.let { "${it.monthValue}/${it.dayOfMonth}" }} 에 채움"

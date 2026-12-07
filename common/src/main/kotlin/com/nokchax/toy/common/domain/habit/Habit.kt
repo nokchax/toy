@@ -39,6 +39,8 @@ class Habit(
         this.name = name
     }
 
+    fun started(on: LocalDate): Boolean = !on.isBefore(startsOn)
+
     fun changeReminder(minutes: Int?) {
         remindBeforeMinutes = minutes
     }

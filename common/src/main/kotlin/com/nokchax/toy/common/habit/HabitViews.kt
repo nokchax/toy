@@ -22,15 +22,20 @@ data class HabitView(
     val startsOn: LocalDate,
 )
 
-enum class HabitDayStatus {
+enum class HabitDayStatus(
+    /** 한 날 (채운 날 포함) */
+    val done: Boolean = false,
+    /** 달성률에 셀 날 (한 날 + 못한 날) */
+    val counted: Boolean = false,
+) {
     /** 해야 하는 날 아님 (또는 시작 전) */
     OFF,
-    DONE,
+    DONE(done = true, counted = true),
 
     /** 그 주 다른 날에 채움 */
-    MADE_UP,
+    MADE_UP(done = true, counted = true),
     SKIPPED,
-    MISSED,
+    MISSED(counted = true),
 
     /** 오늘, 아직 */
     PENDING,
@@ -42,7 +47,9 @@ data class TodayHabit(val habit: HabitView, val time: LocalTime, val status: Hab
 /** 이번 주에 놓쳐서 아직 채울 수 있는 날 */
 data class FillableDay(val habitId: Long, val name: String, val dueOn: LocalDate)
 
-data class TodayHabits(val date: LocalDate, val due: List<TodayHabit>, val fillable: List<FillableDay>)
+data class TodayHabits(val date: LocalDate, val due: List<TodayHabit>, val fillable: List<FillableDay>) {
+    val empty: Boolean get() = due.isEmpty() && fillable.isEmpty()
+}
 
 data class CheckResult(
     val checkId: Long,

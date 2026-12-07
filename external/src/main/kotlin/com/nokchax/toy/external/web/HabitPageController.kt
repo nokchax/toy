@@ -40,7 +40,7 @@ class HabitPageController(
         val to = from.plusWeeks(WEEKS).minusDays(1)
         val cards = habitService.histories(chatId, from, to, today).map { HabitCard.of(it, today) }
         model.addAttribute("cards", cards)
-        model.addAttribute("doneToday", cards.count { it.today == HabitDayStatus.DONE || it.today == HabitDayStatus.MADE_UP })
+        model.addAttribute("doneToday", cards.count { it.today?.done == true })
         model.addAttribute("dueToday", cards.count { it.today != null && it.today != HabitDayStatus.OFF })
         return "habits"
     }

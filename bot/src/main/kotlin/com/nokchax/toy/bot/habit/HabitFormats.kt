@@ -17,7 +17,7 @@ import java.time.format.DateTimeFormatter
 object HabitFormats {
     private val TIME = DateTimeFormatter.ofPattern("HH:mm")
 
-    fun date(date: LocalDate) = "${date.monthValue}/${date.dayOfMonth}(${HabitScheduleText.dayName(date.dayOfWeek)})"
+    fun date(date: LocalDate) = HabitScheduleText.date(date)
 
     fun one(h: HabitView) = "💪 ${h.name} · ${h.schedule} · ${h.reminder}"
 
