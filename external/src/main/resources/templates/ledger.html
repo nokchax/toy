@@ -20,11 +20,26 @@
   </div>
 
   <div class="h2-row"><h2>어디에 썼나요</h2><span class="faint" id="stat-hint" hidden>눌러서 소분류를 보고, 스위치로 통계에서 빼요</span></div>
-  <p th:if="${#lists.isEmpty(shares)}" class="empty" id="stat-empty">이 달 결제가 없어요.</p>
-  <th:block th:unless="${#lists.isEmpty(shares)}">
+  <th:block th:with="empty=${#lists.isEmpty(shares) and #lists.isEmpty(tagRows)}">
+  <p th:if="${empty}" class="empty" id="stat-empty">이 달 결제가 없어요.</p>
+  <th:block th:unless="${empty}">
+    <!-- 비중 막대: 맨 앞이 태그 몫 (태그 붙은 결제를 한 번씩), 그 뒤가 태그 안 붙은 분류. 모두 이 달 합계 대비 -->
     <div class="stack" id="stat-stack" role="img" aria-label="분류별 비중">
+      <span th:if="${tagStackStyle != null}" class="tag-seg" th:style="${tagStackStyle}" title="태그"></span>
       <span th:each="s : ${shares}" th:class="${s.colorClass}" th:style="${s.widthStyle}" th:title="${s.major + ' ' + s.percent + '%'}"></span>
     </div>
+    <!-- 태그 줄 (취소 · 환산 전 외화 빼고). 태그가 붙은 결제가 없으면 숨긴다. 누르면 결제 내역이 그 태그만 남는다 (ledger.js) -->
+    <div class="legend" id="tag-legend" th:unless="${#lists.isEmpty(tagRows)}">
+      <a class="row" th:each="t : ${tagRows}" th:href="'#' + ${t.anchor}" th:data-tag="${t.name}">
+        <span class="dot tag-dot"></span>
+        <span class="name"><span class="tag-pill" th:text="${'🔖 ' + t.name}">🔖 공주여행</span> <span class="sub" th:text="${t.count} + '건'">3건</span>
+          <span class="tag-track"><span class="tag-fill" th:style="${t.widthStyle}"></span></span></span>
+        <span class="amount" th:text="${t.amount}">0원</span>
+        <span class="pct" th:text="${t.percent} + '%'">0%</span>
+      </a>
+    </div>
+    <!-- 아래 분류 줄은 태그가 붙은 결제를 뺀 금액 -->
+    <div class="legend-divider" id="tag-divider" th:unless="${#lists.isEmpty(tagRows) or #lists.isEmpty(shares)}">태그 미포함</div>
     <div class="legend" id="stat-legend">
       <div class="row" th:each="s : ${shares}">
         <span class="dot" th:classappend="${s.colorClass}"></span>
@@ -34,22 +49,9 @@
       </div>
     </div>
   </th:block>
+  </th:block>
   <div class="stats-off-list" id="stat-off-list" hidden></div>
   </div>
-
-  <!-- 태그별 합계 (취소 · 환산 전 외화 빼고). 태그가 붙은 결제가 없으면 숨긴다. 누르면 결제 내역이 그 태그만 남는다 (ledger.js) -->
-  <section th:unless="${#lists.isEmpty(tagRows)}" class="tag-summary">
-    <div class="h2-row"><h2>태그별</h2><span class="faint">이 달 합계 대비 · 눌러서 그 태그 결제만 봐요</span></div>
-    <div class="legend" id="tag-legend">
-      <a class="row" th:each="t : ${tagRows}" th:href="'#' + ${t.anchor}" th:data-tag="${t.name}">
-        <span class="dot tag-dot"></span>
-        <span class="name"><span th:text="${'🔖 ' + t.name}">🔖 공주여행</span> <span class="sub" th:text="${t.count} + '건'">3건</span>
-          <span class="tag-track"><span class="tag-fill" th:style="${t.widthStyle}"></span></span></span>
-        <span class="amount" th:text="${t.amount}">0원</span>
-        <span class="pct" th:text="${t.percent} + '%'">0%</span>
-      </a>
-    </div>
-  </section>
 
   <h2>달력</h2>
   <!-- 칸마다 그 날 쓴 돈 (취소 · 환산 전 외화 빼고). 누르면 아래 결제 내역이 그 날 것만 남는다 (ledger.js). 스크립트가 없으면 그 날로 내려간다 -->
