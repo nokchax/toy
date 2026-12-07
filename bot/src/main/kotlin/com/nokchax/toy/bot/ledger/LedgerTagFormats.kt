@@ -1,5 +1,6 @@
 package com.nokchax.toy.bot.ledger
 
+import com.nokchax.toy.bot.ledger.LedgerFormats.TIME
 import com.nokchax.toy.bot.ledger.LedgerFormats.money
 import com.nokchax.toy.common.ledger.summary.Total
 import com.nokchax.toy.common.ledger.tag.TagReport
@@ -12,7 +13,6 @@ import java.util.Locale
 /** /lg tag: 태그 목록 · 보고서 · 붙이기 결과 */
 object LedgerTagFormats {
     private val DAY = DateTimeFormatter.ofPattern("MM-dd(E)", Locale.KOREAN)
-    private val TIME = DateTimeFormatter.ofPattern("MM-dd HH:mm")
     private val PERIOD = DateTimeFormatter.ofPattern("M/d")
 
     /** 텔레그램 메시지 한도(4096자) 안에 들어가게 보여 줄 결제 수 */
@@ -61,8 +61,7 @@ object LedgerTagFormats {
         }
         append("\n\n결제")
         r.payments.take(MAX_PAYMENTS).forEach {
-            append("\n#${it.transactionId} ${it.paidAt.format(TIME)} ${it.merchant ?: "(가맹점 모름)"} ${it.amount.money(it.currency)}")
-            if (it.currency != "KRW") it.amountKrw?.let { krw -> append(" (≈${krw.money("KRW")})") }
+            append("\n#${it.transactionId} ${it.paidAt.format(TIME)} ${it.merchant ?: "(가맹점 모름)"} ${LedgerFormats.withKrw(it.amount, it.currency, it.amountKrw)}")
             it.category?.let { category -> append(" (${category.label})") }
             if (it.canceled) append(" (취소)")
         }

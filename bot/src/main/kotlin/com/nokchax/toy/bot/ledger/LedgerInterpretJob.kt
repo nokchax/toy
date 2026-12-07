@@ -58,25 +58,13 @@ class LedgerInterpretJob(
         if (!interpreter.enabled) return 0
         return lock.withLock {
             if (pausedUntil?.isAfter(clock.instant()) == true) return 0
-            var done = 0
-            for (task in itemService.pendingInterpretations()) {
-                val result = withLogFields(LogFields.QUESTION_ID to task.questionId, LogFields.TRANSACTION_ID to task.transactionId) { interpret(task) }
-                when (result) {
-                    Result.DONE -> done++
-
-                    Result.FAILED -> Unit
-
-                    // 다음 답도 같은 이유로 실패하니 멈춘다
-                    Result.CONFIG_ERROR -> break
-                }
+            itemService.pendingInterpretations().sweep { task ->
+                withLogFields(LogFields.QUESTION_ID to task.questionId, LogFields.TRANSACTION_ID to task.transactionId) { interpret(task) }
             }
-            done
         }
     }
 
-    private enum class Result { DONE, FAILED, CONFIG_ERROR }
-
-    private fun interpret(task: InterpretTask): Result = try {
+    private fun interpret(task: InterpretTask): SweepResult = try {
         val interpreted = interpreter.interpret(task.payment, task.answer, categoryService.choices(task.chatId))
         val items = itemService.saveInterpretation(task.questionId, interpreted, ZonedDateTime.now(clock))
         // 자동 태그도 보이게 결제 전체 보기로 그린다
@@ -85,18 +73,19 @@ class LedgerInterpretJob(
         task.telegramMessageId?.let { showItems(task, it, text) } ?: announce(task, text)
         log.info { "답을 품목 ${items.size}개로 바꿈 (대표 분류는 금액이 가장 큰 품목)" }
         configErrorNotified = false
-        Result.DONE
+        SweepResult.DONE
     } catch (e: InterpretException) {
         if (e.configError) {
             // 답 탓이 아니라서 시도 횟수를 쓰지 않는다. 설정을 고치면 쌓인 답을 그대로 처리한다
             log.warn { "해석 ${CONFIG_ERROR_PAUSE.toMinutes()}분 쉼 (설정 오류): ${e.message}" }
             pausedUntil = clock.instant().plus(CONFIG_ERROR_PAUSE)
             notifyConfigError(task.chatId, e.message ?: "")
-            Result.CONFIG_ERROR
+            // 다음 답도 같은 이유로 실패하니 멈춘다
+            SweepResult.STOP
         } else {
             log.warn { "해석 실패 (다시 시도=${e.retryable}): ${e.message} ${e.cause?.javaClass?.simpleName ?: ""}" }
             itemService.interpretFailed(task.questionId, e.message ?: "", giveUp = !e.retryable)
-            Result.FAILED
+            SweepResult.SKIPPED
         }
     }
 

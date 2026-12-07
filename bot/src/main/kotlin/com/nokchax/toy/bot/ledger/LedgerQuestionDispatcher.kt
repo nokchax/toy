@@ -44,13 +44,9 @@ class LedgerQuestionDispatcher(
         return lock.withLock {
             questionService.due(ZonedDateTime.now(clock)).count {
                 withLogFields(LogFields.QUESTION_ID to it.id, LogFields.TRANSACTION_ID to it.transactionId) {
-                    val filled = itemService.fillFromHistory(it.id, ZonedDateTime.now(clock))
-                    if (filled != null) {
-                        announce(it, filled)
-                        false
-                    } else {
-                        ask(it)
-                    }
+                    val filled = itemService.fillFromHistory(it.id, ZonedDateTime.now(clock)) ?: return@withLogFields ask(it)
+                    announce(it, filled)
+                    false
                 }
             }
         }

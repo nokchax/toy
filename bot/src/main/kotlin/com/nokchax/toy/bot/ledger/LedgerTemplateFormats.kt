@@ -2,6 +2,7 @@ package com.nokchax.toy.bot.ledger
 
 import com.nokchax.toy.bot.command.Button
 import com.nokchax.toy.bot.command.buttons
+import com.nokchax.toy.bot.ledger.LedgerFormats.TIME
 import com.nokchax.toy.bot.ledger.LedgerFormats.money
 import com.nokchax.toy.common.domain.ledger.LedgerParseStatus
 import com.nokchax.toy.common.function.ellipsis
@@ -11,11 +12,9 @@ import com.nokchax.toy.common.ledger.template.FilterView
 import com.nokchax.toy.common.ledger.template.ProposalView
 import com.nokchax.toy.common.ledger.template.TemplatePreview
 import com.nokchax.toy.common.ledger.template.TemplateView
-import java.time.format.DateTimeFormatter
 
 /** 알림 템플릿 · 필터 · 새 형식 초안 메시지 */
 object LedgerTemplateFormats {
-    private val TIME = DateTimeFormatter.ofPattern("MM-dd HH:mm")
     private const val BODY_LENGTH = 400
     private const val LIST_PATTERN_LENGTH = 80
 
@@ -46,12 +45,10 @@ object LedgerTemplateFormats {
         else -> buildString {
             append("👀 이렇게 읽는다옹: ")
             append(
-                if (preview.withdrawal) {
-                    "출금"
-                } else if (preview.kind == PaymentKind.CANCEL) {
-                    "결제 취소"
-                } else {
-                    "결제"
+                when {
+                    preview.withdrawal -> "출금"
+                    preview.kind == PaymentKind.CANCEL -> "결제 취소"
+                    else -> "결제"
                 },
             )
             append(" · ${preview.merchant} ${preview.amount?.money(preview.currency ?: "KRW")}")

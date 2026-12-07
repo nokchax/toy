@@ -77,15 +77,11 @@ class ClaudeAnswerInterpreter(
     /** 원문은 보이지 않는 글자를 지운 그대로 넣는다 (템플릿이 이 원문 전체와 맞아야 한다) */
     internal fun templateParams(body: String, sender: String?) = claude.params(
         TEMPLATE_SYSTEM,
-        listOf(ContentBlockParam.ofText("<sender>${sender ?: ""}</sender>\n<notification>\n${NotificationTemplate.normalize(body)}\n</notification>")),
+        "<sender>${sender ?: ""}</sender>\n<notification>\n${NotificationTemplate.normalize(body)}\n</notification>",
         TemplateDraftOutput::class.java,
     )
 
-    internal fun guessParams(merchant: String, categories: List<Category>) = claude.params(
-        GUESS_SYSTEM,
-        listOf(ContentBlockParam.ofText(categoryBlock(categories) + "<merchant>\n$merchant\n</merchant>")),
-        GuessOutput::class.java,
-    )
+    internal fun guessParams(merchant: String, categories: List<Category>) = claude.params(GUESS_SYSTEM, categoryBlock(categories) + "<merchant>\n$merchant\n</merchant>", GuessOutput::class.java)
 
     /** 지금 품목: "- 마른오징어 ×1 | 81580원 | 식비 > 식재료 | " (이름 | 금액 | 분류 | 메모) */
     private fun itemsBlock(items: List<ItemView>) = items.joinToString("\n", "<items>\n", "\n</items>\n") {
@@ -94,7 +90,7 @@ class ClaudeAnswerInterpreter(
 
     internal fun reviseParams(payment: PaymentInfo, current: List<ItemView>, request: String, categories: List<Category>) = claude.params(
         REVISE_SYSTEM,
-        listOf(ContentBlockParam.ofText(categoryBlock(categories) + paymentBlock(payment) + itemsBlock(current) + "<request>\n$request\n</request>")),
+        categoryBlock(categories) + paymentBlock(payment) + itemsBlock(current) + "<request>\n$request\n</request>",
         ItemsOutput::class.java,
     )
 
@@ -107,9 +103,9 @@ class ClaudeAnswerInterpreter(
         Base64ImageSource.builder().mediaType(Base64ImageSource.MediaType.IMAGE_JPEG).data(Base64.getEncoder().encodeToString(jpeg)).build(),
     )
 
-    internal fun answerParams(payment: PaymentInfo, answer: String, categories: List<Category>) = claude.params(ANSWER_SYSTEM, listOf(ContentBlockParam.ofText(answerPrompt(payment, answer, categories))), ItemsOutput::class.java)
+    internal fun answerParams(payment: PaymentInfo, answer: String, categories: List<Category>) = claude.params(ANSWER_SYSTEM, answerPrompt(payment, answer, categories), ItemsOutput::class.java)
 
-    internal fun manualParams(text: String, categories: List<Category>) = claude.params(MANUAL_SYSTEM, listOf(ContentBlockParam.ofText(manualPrompt(text, categories))), ManualOutput::class.java)
+    internal fun manualParams(text: String, categories: List<Category>) = claude.params(MANUAL_SYSTEM, manualPrompt(text, categories), ManualOutput::class.java)
 
     /** 사진은 글보다 앞에 둔다 */
     internal fun imageParams(payment: PaymentInfo, jpeg: ByteArray, caption: String?, categories: List<Category>) = claude.params(

@@ -45,6 +45,8 @@ class ClaudeClient(
         .outputConfig(StructuredOutputConfig.builder<T>().format(type).effort(OutputConfig.Effort.of(properties.effort)).build())
         .build()
 
+    fun <T : Any> params(system: String, text: String, type: Class<T>): StructuredMessageCreateParams<T> = params(system, listOf(ContentBlockParam.ofText(text)), type)
+
     /** operation: api_call_logs 에 남길 이름 (ledger.answer 등) */
     fun <T : Any> call(operation: String, params: StructuredMessageCreateParams<T>): T {
         val started = System.nanoTime()

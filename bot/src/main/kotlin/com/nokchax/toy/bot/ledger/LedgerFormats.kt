@@ -31,6 +31,8 @@ object LedgerFormats {
 
     fun BigDecimal.money(currency: String): String = DecimalFormat("#,##0.##").format(this) + if (currency == "KRW") "원" else " $currency"
 
+    fun withKrw(amount: BigDecimal, currency: String, amountKrw: BigDecimal?): String = amount.money(currency) + (amountKrw?.takeIf { currency != "KRW" }?.let { " (≈${it.money("KRW")})" } ?: "")
+
     fun payment(q: QuestionView): String = "${q.merchant} ${q.amount.money(q.currency)}"
 
     fun question(q: QuestionView): String = buildString {
@@ -211,8 +213,7 @@ object LedgerFormats {
         appendLine()
 
         list.take(MAX_LIST).forEach {
-            append("\n${it.paidAt.format(TIME)} ${it.merchant ?: "(가맹점 모름)"} ${it.amount.money(it.currency)}")
-            if (it.currency != "KRW") it.amountKrw?.let { krw -> append(" (≈${krw.money("KRW")})") }
+            append("\n${it.paidAt.format(TIME)} ${it.merchant ?: "(가맹점 모름)"} ${withKrw(it.amount, it.currency, it.amountKrw)}")
             if (it.canceledAt != null) append(" (취소)")
             append(LedgerTagFormats.labels(it.tags))
             when {
