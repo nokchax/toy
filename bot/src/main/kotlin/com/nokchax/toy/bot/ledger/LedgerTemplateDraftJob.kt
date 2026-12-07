@@ -39,31 +39,25 @@ class LedgerTemplateDraftJob(
     fun draftPending(): Int {
         if (!interpreter.enabled) return 0
         return lock.withLock {
-            var done = 0
-            for (target in templateService.draftTargets()) {
-                val result = withLogFields(LogFields.RAW_MESSAGE_ID to target.rawMessageId) { draft(target) }
-                if (result == null) break
-                if (result) done++
-            }
-            done
+            templateService.draftTargets().sweep { withLogFields(LogFields.RAW_MESSAGE_ID to it.rawMessageId) { draft(it) } }
         }
     }
 
-    /** true: 초안 저장 (또는 FAILED), false: 그 사이 처리돼 저장 안 함, null: 요청 한도 · 설정 오류라 다음 차례에 */
-    private fun draft(target: DraftTarget): Boolean? {
+    /** DONE: 초안 저장 (또는 FAILED), SKIPPED: 그 사이 처리돼 저장 안 함, STOP: 요청 한도 · 설정 오류라 다음 차례에 */
+    private fun draft(target: DraftTarget): SweepResult {
         val proposal = try {
             templateService.saveDraft(target.rawMessageId, interpreter.draftTemplate(target.body, target.sender))
         } catch (e: InterpretException) {
-            if (e.retryable || e.configError) {
+            if (e.retryLater) {
                 log.warn { "템플릿 초안 만들기 실패, 다음에 다시: ${e.message}" }
-                return null
+                return SweepResult.STOP
             }
             log.warn { "템플릿 초안 만들기 포기: ${e.message}" }
             templateService.failDraft(target.rawMessageId, e.message ?: "초안을 만들지 못함")
-        } ?: return false
+        } ?: return SweepResult.SKIPPED
 
         if (proposal.status == LedgerTemplateProposalStatus.FAILED) notify(proposal.chatId, LedgerTemplateFormats.failed(proposal))
-        return true
+        return SweepResult.DONE
     }
 
     /** 만든 초안을 묻는다. 보낸 수 */

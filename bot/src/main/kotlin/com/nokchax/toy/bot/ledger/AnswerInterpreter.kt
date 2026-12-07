@@ -52,4 +52,7 @@ class InterpretException(
     val retryable: Boolean,
     cause: Throwable? = null,
     val configError: Boolean = false,
-) : RuntimeException(message, cause)
+) : RuntimeException(message, cause) {
+    /** 이 건을 포기하지 않고 다음 차례에 다시 (잠깐 실패이거나 설정 탓) */
+    val retryLater: Boolean get() = retryable || configError
+}

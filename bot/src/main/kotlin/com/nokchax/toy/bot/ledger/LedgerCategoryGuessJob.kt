@@ -35,37 +35,23 @@ class LedgerCategoryGuessJob(
     /** 분류를 정한 가게 수 */
     fun guessPending(): Int {
         if (!interpreter.enabled) return 0
-        return lock.withLock {
-            var done = 0
-            for (task in guessService.pending()) {
-                when (guess(task)) {
-                    Result.DONE -> done++
-
-                    Result.UNKNOWN -> Unit
-
-                    // 요청 한도 · 서버 오류 · 설정 오류: 다음 가게도 같으니 다음 차례에 다시
-                    Result.STOP -> break
-                }
-            }
-            done
-        }
+        return lock.withLock { guessService.pending().sweep { guess(it) } }
     }
 
-    private enum class Result { DONE, UNKNOWN, STOP }
-
-    private fun guess(task: GuessTask): Result = try {
+    private fun guess(task: GuessTask): SweepResult = try {
         val label = interpreter.guessCategory(task.merchant, categoryService.choices(task.chatId))
         val categorized = guessService.save(task.merchantId, label, ZonedDateTime.now(clock))
-        if (categorized > 0) Result.DONE else Result.UNKNOWN
+        if (categorized > 0) SweepResult.DONE else SweepResult.SKIPPED
     } catch (e: InterpretException) {
-        if (e.retryable || e.configError) {
+        if (e.retryLater) {
             log.warn { "가게 분류 추정 실패, 다음에 다시 (${task.merchant}): ${e.message}" }
-            Result.STOP
+            // 요청 한도 · 서버 오류 · 설정 오류: 다음 가게도 같으니 다음 차례에 다시
+            SweepResult.STOP
         } else {
             // 이 가게 이름 탓 (거절 등): 다시 하지 않는다
             log.warn { "가게 분류 추정 포기 (${task.merchant}): ${e.message}" }
             guessService.save(task.merchantId, null, ZonedDateTime.now(clock))
-            Result.UNKNOWN
+            SweepResult.SKIPPED
         }
     }
 }

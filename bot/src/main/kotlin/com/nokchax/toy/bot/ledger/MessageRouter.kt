@@ -1,6 +1,5 @@
 package com.nokchax.toy.bot.ledger
 
-import com.anthropic.models.messages.ContentBlockParam
 import com.nokchax.toy.bot.ledger.LedgerFormats.TIME
 import com.nokchax.toy.bot.ledger.LedgerFormats.money
 import com.nokchax.toy.common.domain.ledger.ChatDirection
@@ -85,7 +84,7 @@ class ClaudeMessageRouter(
 
     override fun route(context: RouteContext): RouteDecision = claude.call("ledger.route", routeParams(context)).toDecision()
 
-    internal fun routeParams(context: RouteContext) = claude.params(SYSTEM, listOf(ContentBlockParam.ofText(prompt(context))), RouteOutput::class.java)
+    internal fun routeParams(context: RouteContext) = claude.params(SYSTEM, prompt(context), RouteOutput::class.java)
 
     companion object {
         private const val LINE_LENGTH = 200
