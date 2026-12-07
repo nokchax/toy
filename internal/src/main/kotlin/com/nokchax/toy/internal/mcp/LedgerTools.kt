@@ -6,6 +6,7 @@ import com.nokchax.toy.common.domain.ledger.LedgerNotificationFilterType
 import com.nokchax.toy.common.domain.ledger.LedgerParseStatus
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
 import com.nokchax.toy.common.exception.botError
+import com.nokchax.toy.common.function.toIsoDate
 import com.nokchax.toy.common.ledger.category.LedgerCategoryService
 import com.nokchax.toy.common.ledger.ingest.LedgerIngestService
 import com.nokchax.toy.common.ledger.ingest.ReprocessResult
@@ -38,10 +39,8 @@ import org.springframework.ai.mcp.annotation.McpToolParam
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
 import java.time.Clock
-import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZonedDateTime
-import java.time.format.DateTimeParseException
 
 /** 가계부 MCP 도구: 받은 알림 원문 · 결제 조회, 분류 바꾸기, 파서를 고친 뒤 다시 처리. DB 를 직접 고치지 않고 이 도구로 고친다 */
 @Component
@@ -91,7 +90,7 @@ class LedgerTools(
     @McpTool(name = "ledger_transactions", description = "알림에서 만든 결제 목록 (시각, 금액, 통화, 가맹점, 결제수단, 할부, 취소 시각, 질문 상태, 답). 최근 것부터 최대 500개")
     fun transactions(
         @McpToolParam(description = "최근 며칠. 기본 30", required = false) days: Long?,
-    ): List<TransactionView> = queryService.transactions(chatId, ZonedDateTime.now(clock).minusDays(days ?: 30))
+    ): List<TransactionView> = queryService.transactions(chatId, now().minusDays(days ?: 30))
 
     @McpTool(
         name = "ledger_questions",
@@ -105,7 +104,7 @@ class LedgerTools(
         name = "ledger_summary",
         description = "소비 요약 (원화, 취소 제외): 오늘 · 이번 주(월요일부터) · 이번 달 합계, 지난달 같은 기간 합계, 이번 달 대분류별 금액 · 비율과 소분류",
     )
-    fun summary(): Overview = summaryService.overview(chatId, ZonedDateTime.now(clock))
+    fun summary(): Overview = summaryService.overview(chatId, now())
 
     @McpTool(name = "ledger_month_report", description = "한 달 결산: 합계 · 건수 · 하루 평균, 지난달 합계, 분류별 금액 · 비율, 많이 쓴 가맹점 5곳")
     fun monthReport(
@@ -122,12 +121,7 @@ class LedgerTools(
     fun recategorize(
         @McpToolParam(description = "결제 id (ledger_transactions 의 id)") transactionId: Long,
         @McpToolParam(description = "ledger_categories 의 이름 하나 (예: \"생활용품 > 필기구\", \"보험\")") category: String,
-    ): PaymentItems {
-        val wanted = Category.parse(category)
-        val choices = categoryService.choices(chatId)
-        if (wanted !in choices) botError("없는 분류다옹: $category (ledger_categories 에서 골라줘라옹)")
-        return itemService.recategorize(chatId, transactionId, wanted)
-    }
+    ): PaymentItems = itemService.recategorize(chatId, transactionId, category(category, categoryService.choices(chatId)))
 
     @McpTool(
         name = "ledger_edit_payment",
@@ -158,7 +152,7 @@ class LedgerTools(
     fun answerQuestion(
         @McpToolParam(description = "질문 id (ledger_questions 의 id)") questionId: Long,
         @McpToolParam(description = "사람이 한 답 (예: \"아아랑 샌드위치\")") answer: String,
-    ): QuestionView = questionService.answerQuestion(chatId, questionId, answer, ZonedDateTime.now(clock))
+    ): QuestionView = questionService.answerQuestion(chatId, questionId, answer, now())
 
     @McpTool(
         name = "ledger_add_manual",
@@ -170,7 +164,7 @@ class LedgerTools(
         @McpToolParam(description = "품목 목록 (하나 이상)") items: List<ItemInput>,
     ): PaymentItems {
         if (amount.signum() <= 0) botError("금액은 0보다 커야 한다옹")
-        val result = itemService.createManual(chatId, merchant, amount, newItems(items), ZonedDateTime.now(clock))
+        val result = itemService.createManual(chatId, merchant, amount, newItems(items), now())
         return itemService.paymentItems(chatId, result.transactionId)
     }
 
@@ -178,12 +172,13 @@ class LedgerTools(
     private fun newItems(items: List<ItemInput>): List<NewItem> {
         if (items.isEmpty()) botError("품목이 하나는 있어야 한다옹")
         val choices = categoryService.choices(chatId)
-        return items.map {
-            val category = Category.parse(it.category)
-            if (category !in choices) botError("없는 분류다옹: ${it.category} (ledger_categories 에서 골라줘라옹)")
-            NewItem(it.name, it.quantity ?: 1, it.amount, category, it.memo)
-        }
+        return items.map { NewItem(it.name, it.quantity ?: 1, it.amount, category(it.category, choices), it.memo) }
     }
+
+    /** ledger_categories 에 있는 분류만 */
+    private fun category(name: String, choices: List<Category>): Category = Category.parse(name).takeIf { it in choices } ?: botError("없는 분류다옹: $name (ledger_categories 에서 골라줘라옹)")
+
+    private fun now() = ZonedDateTime.now(clock)
 
     @McpTool(
         name = "ledger_cancel_transaction",
@@ -191,7 +186,7 @@ class LedgerTools(
     )
     fun cancelTransaction(
         @McpToolParam(description = "결제 id (ledger_transactions 의 id)") transactionId: Long,
-    ): PaymentItems = itemService.cancel(chatId, transactionId, ZonedDateTime.now(clock))
+    ): PaymentItems = itemService.cancel(chatId, transactionId, now())
 
     @McpTool(
         name = "ledger_delete_transaction",
@@ -233,7 +228,7 @@ class LedgerTools(
     )
     fun reask(
         @McpToolParam(description = "결제 id (ledger_transactions 의 id)") transactionId: Long,
-    ): QuestionView = questionService.reask(chatId, transactionId, ZonedDateTime.now(clock))
+    ): QuestionView = questionService.reask(chatId, transactionId, now())
 
     @McpTool(name = "ledger_skip_question", description = "답을 기다리는 질문을 건너뛴다 (품목 없이 둔다). ledger_reask 로 다시 물을 수 있다")
     fun skipQuestion(
@@ -283,7 +278,7 @@ class LedgerTools(
         @McpToolParam(description = "태그 이름 (예: 공주여행)") name: String,
         @McpToolParam(description = "기간 시작일 yyyy-MM-dd. 없으면 기간 없이 만든다 (직접 붙인 결제만)", required = false) startsOn: String?,
         @McpToolParam(description = "기간 마지막 날 yyyy-MM-dd (포함). 없으면 시작일 하루", required = false) endsOn: String?,
-    ): TagView = tagService.create(chatId, name, startsOn?.let { date(it) }, endsOn?.let { date(it) })
+    ): TagView = tagService.create(chatId, name, startsOn?.toIsoDate(), endsOn?.toIsoDate())
 
     @McpTool(name = "ledger_tag_transaction", description = "결제 하나에 태그를 붙인다. 없는 태그면 기간 없이 만든다")
     fun tagTransaction(
@@ -301,12 +296,6 @@ class LedgerTools(
     fun deleteTag(
         @McpToolParam(description = "태그 이름") name: String,
     ): Int = tagService.delete(chatId, name)
-
-    private fun date(text: String): LocalDate = try {
-        LocalDate.parse(text.trim())
-    } catch (_: DateTimeParseException) {
-        botError("날짜는 yyyy-MM-dd 로 줘라옹: $text")
-    }
 
     @McpTool(
         name = "reprocess_ledger",

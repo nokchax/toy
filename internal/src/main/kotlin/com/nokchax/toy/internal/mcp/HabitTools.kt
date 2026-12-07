@@ -2,6 +2,7 @@ package com.nokchax.toy.internal.mcp
 
 import com.nokchax.toy.common.config.ToyProperties
 import com.nokchax.toy.common.exception.botError
+import com.nokchax.toy.common.function.toIsoDate
 import com.nokchax.toy.common.habit.CheckResult
 import com.nokchax.toy.common.habit.HabitHistory
 import com.nokchax.toy.common.habit.HabitScheduleText
@@ -15,7 +16,6 @@ import org.springframework.stereotype.Component
 import java.time.Clock
 import java.time.LocalDate
 import java.time.ZonedDateTime
-import java.time.format.DateTimeParseException
 
 /**
  * 습관 MCP 도구 (봇 /hb 와 짝). 습관은 id 또는 이름으로 가리킨다. 날짜는 한국 시간 yyyy-MM-dd.
@@ -49,8 +49,8 @@ class HabitTools(
         @McpToolParam(description = "끝 날짜 yyyy-MM-dd. 없으면 오늘", required = false) to: String?,
     ): HabitHistory {
         val today = LocalDate.now(clock)
-        val start = from?.let { date(it) } ?: HabitService.monday(today).minusWeeks(3)
-        return habitService.history(chatId, habit, start, to?.let { date(it) } ?: today, today)
+        val start = from?.toIsoDate() ?: HabitService.monday(today).minusWeeks(3)
+        return habitService.history(chatId, habit, start, to?.toIsoDate() ?: today, today)
     }
 
     @McpTool(name = "habit_add", description = "습관 등록. 알림은 기본 제시간. 등록한 습관을 돌려준다")
@@ -91,7 +91,7 @@ class HabitTools(
         @McpToolParam(description = "한 날 yyyy-MM-dd. 없으면 오늘 (\"어제 했어\" 면 어제)", required = false) date: String?,
         @McpToolParam(description = "코멘트 (사람이 한 말 그대로, 500자까지)", required = false) comment: String?,
     ): CheckResult {
-        val on = date?.let { date(it) } ?: LocalDate.now(clock)
+        val on = date?.toIsoDate() ?: LocalDate.now(clock)
         val now = ZonedDateTime.now(clock)
         return when (action.uppercase()) {
             "DONE" -> habitService.done(chatId, habit, on, comment, now)
@@ -100,11 +100,5 @@ class HabitTools(
             "COMMENT" -> habitService.comment(chatId, habit, on, comment ?: botError("코멘트가 비었다옹"))
             else -> botError("action 은 DONE · SKIP · UNDO · COMMENT 중 하나다옹: $action")
         }
-    }
-
-    private fun date(text: String): LocalDate = try {
-        LocalDate.parse(text.trim())
-    } catch (_: DateTimeParseException) {
-        botError("날짜는 yyyy-MM-dd 로 줘라옹: $text")
     }
 }

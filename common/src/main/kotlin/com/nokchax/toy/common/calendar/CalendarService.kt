@@ -1,6 +1,7 @@
 package com.nokchax.toy.common.calendar
 
 import com.nokchax.toy.common.exception.botError
+import com.nokchax.toy.common.function.toIsoDate
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.web.client.HttpClientErrorException
 import java.time.Clock
@@ -35,8 +36,8 @@ class CalendarService(
     /** 공휴일 · 기념일을 섞으려면 holidays = true (검색어가 있으면 제목으로 거른다) */
     fun list(from: String?, to: String?, query: String?, holidays: Boolean = true): List<CalendarEventView> {
         check()
-        val start = from?.let { date(it) } ?: LocalDate.now(clock.withZone(ZONE))
-        val end = to?.let { date(it) } ?: start.plusDays(DEFAULT_DAYS - 1)
+        val start = from?.toIsoDate() ?: LocalDate.now(clock.withZone(ZONE))
+        val end = to?.toIsoDate() ?: start.plusDays(DEFAULT_DAYS - 1)
         if (end.isBefore(start)) botError("끝 날짜($end)가 시작 날짜($start)보다 앞이다옹")
         if (ChronoUnit.DAYS.between(start, end) >= MAX_DAYS) botError("한 번에 ${MAX_DAYS}일까지만 볼 수 있다옹")
 
@@ -255,12 +256,6 @@ class CalendarService(
 
         /** 주소(쿼리)에 넣는 시각은 UTC "Z" 로: "+09:00" 의 + 가 인코딩되지 않아 공백으로 읽힌다 */
         private fun utc(time: LocalDateTime): String = time.atZone(ZONE).toInstant().toString()
-
-        private fun date(text: String): LocalDate = try {
-            LocalDate.parse(text.trim())
-        } catch (_: DateTimeParseException) {
-            botError("날짜는 yyyy-MM-dd 로 줘라옹: $text")
-        }
 
         private fun parse(text: String): When {
             val trimmed = text.trim()
