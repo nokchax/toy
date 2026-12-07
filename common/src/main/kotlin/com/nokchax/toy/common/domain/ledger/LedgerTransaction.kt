@@ -67,6 +67,8 @@ class LedgerTransaction(
 
     val canceled: Boolean get() = canceledAt != null
 
+    val spending: Boolean get() = amount.signum() > 0
+
     /** 대표 대분류 (금액이 가장 큰 품목의 분류). 품목이 없으면 null */
     @Column(length = LedgerCategoryEntry.NAME_LENGTH)
     var categoryMajor: String? = null
@@ -185,7 +187,7 @@ interface LedgerTransactionRepository : JpaRepository<LedgerTransaction, Long> {
 
     /**
      * 취소 알림의 원거래 후보: 같은 금액 · 통화, 아직 취소 안 됨, 취소 시각 이전. 최근 것부터.
-     * 가맹점은 주문내역으로 바뀌었을 수 있어서 여기서 거르지 않는다 (LedgerIngestService 가 거른다)
+     * 가맹점은 주문내역으로 바뀌었을 수 있어서 여기서 거르지 않는다 (PaymentRecorder 가 거른다)
      */
     @Query(
         """
