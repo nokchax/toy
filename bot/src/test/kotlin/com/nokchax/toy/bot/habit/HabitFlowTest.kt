@@ -110,6 +110,18 @@ class HabitFlowTest(
     }
 
     @Test
+    fun `이미 완료한 기록에 쉼 버튼을 눌러도 완료 버튼처럼 기록을 그대로 두고 완료로 답한다`() {
+        val habit = habitService.add(chatId, "운동", HabitScheduleText.parse("월수금 19:00"), 0, mon)
+        val checkId = habitService.checkIdOf(habit.id, mon)
+
+        val done = send("/hb ok $checkId").text
+        val rest = send("/hb rest $checkId").text
+
+        assertThat(rest).isEqualTo(send("/hb ok $checkId").text).isEqualTo(done).startsWith("✅ 운동")
+        assertThat(checkRepository.findById(checkId).orElseThrow().status).isEqualTo(HabitCheckStatus.DONE)
+    }
+
+    @Test
     fun `알림은 그 시각에 한 번, 미리 완료하면 보내지 않고, 답장은 코멘트 · 완료가 된다`() {
         habitService.add(chatId, "운동", HabitScheduleText.parse("월수금 19:00"), 10, mon)
         habitService.add(chatId, "약", HabitScheduleText.parse("08:00"), 0, mon)

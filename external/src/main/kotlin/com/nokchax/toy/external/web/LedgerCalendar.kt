@@ -4,7 +4,6 @@ import com.nokchax.toy.common.ledger.query.TransactionView
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.DecimalFormat
-import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -15,9 +14,8 @@ import java.time.YearMonth
 data class LedgerCalendar(val weekdays: List<String>, val weeks: List<List<LedgerDayCell>>) {
     companion object {
         fun of(month: YearMonth, transactions: List<TransactionView>, today: LocalDate): LedgerCalendar {
-            val (first, last) = CalendarMonth.gridRange(month)
             val byDay = transactions.groupBy { it.paidAt.toLocalDate() }
-            val cells = generateSequence(first) { it.plusDays(1) }.takeWhile { !it.isAfter(last) }.map { day ->
+            val cells = CalendarMonth.gridDays(month).map { day ->
                 val inMonth = YearMonth.from(day) == month
                 val list = if (inMonth) byDay[day].orEmpty() else emptyList()
                 val spent = list.filter { it.canceledAt == null }.mapNotNull { it.amountKrw }.fold(BigDecimal.ZERO, BigDecimal::add)
@@ -26,16 +24,12 @@ data class LedgerCalendar(val weekdays: List<String>, val weeks: List<List<Ledge
                     date = day.toString(),
                     inMonth = inMonth,
                     today = day == today,
-                    weekday = when (day.dayOfWeek) {
-                        DayOfWeek.SUNDAY -> "sun"
-                        DayOfWeek.SATURDAY -> "sat"
-                        else -> ""
-                    },
+                    weekday = CalendarMonth.weekday(day),
                     count = list.size,
                     amount = spent.setScale(0, RoundingMode.HALF_UP).toLong().takeIf { it > 0 }?.let { cellAmount(it) },
                 )
-            }.toList()
-            return LedgerCalendar(listOf("일", "월", "화", "수", "목", "금", "토"), cells.chunked(7))
+            }
+            return LedgerCalendar(CalendarMonth.WEEKDAYS, cells.chunked(7))
         }
 
         private const val MAN = 10_000L

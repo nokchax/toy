@@ -1,5 +1,6 @@
 package com.nokchax.toy.common.calendar
 
+import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonInclude
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RequestBody
@@ -53,7 +54,10 @@ data class GoogleEvent(
     val end: GoogleEventTime? = null,
     /** confirmed | tentative | cancelled */
     val status: String? = null,
-)
+) {
+    @get:JsonIgnore
+    val cancelled: Boolean get() = status == "cancelled"
+}
 
 /** 하루 종일이면 date(yyyy-MM-dd, 끝은 다음 날), 아니면 dateTime(RFC3339) */
 @JsonInclude(JsonInclude.Include.NON_NULL)

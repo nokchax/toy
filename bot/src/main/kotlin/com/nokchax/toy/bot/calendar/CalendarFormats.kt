@@ -7,7 +7,6 @@ import com.nokchax.toy.common.calendar.CalendarService
 import com.nokchax.toy.common.calendar.HolidayKind
 import com.nokchax.toy.common.function.ellipsis
 import java.time.LocalDate
-import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -15,7 +14,6 @@ import java.util.Locale
 object CalendarFormats {
     private val DAY = DateTimeFormatter.ofPattern("M/d(E)", Locale.KOREAN)
     private val TIME = DateTimeFormatter.ofPattern("HH:mm")
-    private val SHOWN = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
     private const val MAX_DELETE_BUTTONS = 8
     private const val BUTTON_TITLE_LENGTH = 12
 
@@ -38,7 +36,7 @@ object CalendarFormats {
     /** 일정마다 🗑 버튼 (앞에서부터 몇 개만, 공휴일은 빼고) */
     fun listButtons(events: List<CalendarEventView>): List<List<Button>> = events
         .filter { it.holiday == null }
-        .mapNotNull { e -> "/cal del ${e.id}".takeIf { it.toByteArray().size <= 64 }?.let { Button("🗑 ${startDate(e).format(DAY)} ${e.title.ellipsis(BUTTON_TITLE_LENGTH)}", it) } }
+        .mapNotNull { e -> deleteCommand(e)?.let { Button("🗑 ${startDate(e).format(DAY)} ${e.title.ellipsis(BUTTON_TITLE_LENGTH)}", it) } }
         .take(MAX_DELETE_BUTTONS)
         .chunked(2)
 
@@ -51,7 +49,7 @@ object CalendarFormats {
 
     fun eventButtons(event: CalendarEventView): List<List<Button>> = buttons(
         listOfNotNull(
-            "/cal del ${event.id}".takeIf { it.toByteArray().size <= 64 }?.let { Button("🗑 지우기", it) },
+            deleteCommand(event)?.let { Button("🗑 지우기", it) },
             Button("📅 그날 일정", "/cal ${startDate(event)}"),
         ),
     )
@@ -60,13 +58,16 @@ object CalendarFormats {
 
     private fun shortId(event: CalendarEventView) = "[${event.id.take(CalendarService.SHORT_ID)}]"
 
-    private fun startDate(event: CalendarEventView): LocalDate = LocalDate.parse(event.start.take(10))
+    private fun startDate(event: CalendarEventView): LocalDate = event.startAt().toLocalDate()
+
+    /** 버튼 명령은 64바이트까지라 id 가 길면 null */
+    private fun deleteCommand(event: CalendarEventView) = "/cal del ${event.id}".takeIf { it.toByteArray().size <= 64 }
 
     /** "15:00~16:00", "하루 종일", 여러 날이면 "~12/26(토)", 다음 날 끝나면 "23:00~12/3(목) 01:00" */
     private fun timePart(event: CalendarEventView): String {
-        if (event.allDay) return if (event.end != event.start) "~${LocalDate.parse(event.end).format(DAY)}" else "하루 종일"
-        val start = LocalDateTime.parse(event.start, SHOWN)
-        val end = LocalDateTime.parse(event.end, SHOWN)
+        val start = event.startAt()
+        val end = event.endAt()
+        if (event.allDay) return if (end != start) "~${end.format(DAY)}" else "하루 종일"
         val endText = if (end.toLocalDate() == start.toLocalDate()) end.format(TIME) else "${end.format(DAY)} ${end.format(TIME)}"
         return "${start.format(TIME)}~$endText"
     }
