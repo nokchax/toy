@@ -14,6 +14,8 @@ import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransaction
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
+import com.nokchax.toy.common.domain.ledger.findOrCreate
+import com.nokchax.toy.common.domain.ledger.getInChat
 import com.nokchax.toy.common.exception.botError
 import com.nokchax.toy.common.function.ellipsis
 import com.nokchax.toy.common.ledger.category.LedgerCategoryService
@@ -118,7 +120,7 @@ class LedgerItemService(
     /** 질문 없이 보낸 수동 입력 ("점심 김치찌개 9000원") → 결제 + 품목 */
     @Transactional
     fun createManual(chatId: Long, merchantName: String, amount: BigDecimal, items: List<NewItem>, now: ZonedDateTime): ManualResult {
-        val merchant = merchantNamed(chatId, merchantName.trim().ifEmpty { "수동 입력" })
+        val merchant = merchantRepository.findOrCreate(chatId, merchantName.trim().ifEmpty { "수동 입력" })
         val transaction = transactionRepository.save(
             LedgerTransaction(
                 chatId = chatId,
@@ -140,12 +142,12 @@ class LedgerItemService(
 
     /** 결제와 그 품목 (분류 바꾸기 화면) */
     @Transactional(readOnly = true)
-    fun paymentItems(chatId: Long, transactionId: Long): PaymentItems = view(transaction(chatId, transactionId))
+    fun paymentItems(chatId: Long, transactionId: Long): PaymentItems = view(transactionRepository.getInChat(chatId, transactionId))
 
     /** 자연어로 고친 품목으로 바꾼다 (bot 이 Claude 로 고친 목록을 만든다) */
     @Transactional
     fun revise(chatId: Long, transactionId: Long, items: List<NewItem>): PaymentItems {
-        val transaction = transaction(chatId, transactionId)
+        val transaction = transactionRepository.getInChat(chatId, transactionId)
         val saved = replaceItems(transaction, items, LedgerItemSource.ANSWER)
         changed(transaction) { "품목을 ${saved.size}개로 고침" }
         return view(transaction)
@@ -154,7 +156,7 @@ class LedgerItemService(
     /** 결제의 분류를 사람이 고른 것으로 바꾼다. 품목이 여러 개면 모두 같은 분류로 */
     @Transactional
     fun recategorize(chatId: Long, transactionId: Long, category: Category): PaymentItems {
-        val transaction = transaction(chatId, transactionId)
+        val transaction = transactionRepository.getInChat(chatId, transactionId)
         val resolved = categoryService.resolve(chatId, category.label)
         itemRepository.findAllByTransactionIdInOrderById(listOf(transaction.id)).forEach { it.categorize(resolved) }
         transaction.categorize(resolved)
@@ -171,7 +173,7 @@ class LedgerItemService(
     @Transactional
     fun editPayment(chatId: Long, transactionId: Long, merchant: String?, paymentMethod: String?): PaymentItems {
         if (merchant == null && paymentMethod == null) botError("바꿀 가게나 결제수단을 줘라옹")
-        val transaction = transaction(chatId, transactionId)
+        val transaction = transactionRepository.getInChat(chatId, transactionId)
         val changes = listOfNotNull(
             merchant?.let { changeMerchant(transaction, it) },
             paymentMethod?.let { changePaymentMethod(transaction, it) },
@@ -181,7 +183,7 @@ class LedgerItemService(
     }
 
     private fun changeMerchant(transaction: LedgerTransaction, name: String): String {
-        val target = merchantNamed(transaction.chatId, name.trim().ifEmpty { botError("가게 이름이 비었다옹") })
+        val target = merchantRepository.findOrCreate(transaction.chatId, name.trim().ifEmpty { botError("가게 이름이 비었다옹") })
         transaction.changeMerchant(target.id)
         if (transaction.category == null) target.category?.let { transaction.categorize(it) }
         return "가게를 ${target.displayName} 로"
@@ -194,16 +196,10 @@ class LedgerItemService(
         return "결제수단을 ${trimmed ?: "(없음)"} 로"
     }
 
-    private fun merchantNamed(chatId: Long, name: String): LedgerMerchant {
-        val rawName = name.ellipsis(LedgerMerchant.RAW_NAME_LENGTH)
-        return merchantRepository.findByChatIdAndRawName(chatId, rawName)
-            ?: merchantRepository.save(LedgerMerchant(chatId, rawName, name.ellipsis(LedgerMerchant.DISPLAY_NAME_LENGTH)))
-    }
-
     /** 잘못 들어온 결제를 취소로 표시한다 (지우지 않는다. 합계에서 빠지고, 답하지 않은 질문은 닫는다) */
     @Transactional
     fun cancel(chatId: Long, transactionId: Long, now: ZonedDateTime): PaymentItems {
-        val transaction = transaction(chatId, transactionId)
+        val transaction = transactionRepository.getInChat(chatId, transactionId)
         if (transaction.canceled) botError("이미 취소된 결제다옹: #$transactionId")
         transaction.cancel(now)
         questionService.cancelFor(transaction.id)
@@ -214,7 +210,7 @@ class LedgerItemService(
     /** 취소를 되돌린다. 닫힌 질문은 그대로라 필요하면 다시 묻는다 */
     @Transactional
     fun restore(chatId: Long, transactionId: Long): PaymentItems {
-        val transaction = transaction(chatId, transactionId)
+        val transaction = transactionRepository.getInChat(chatId, transactionId)
         if (!transaction.canceled) botError("취소되지 않은 결제다옹: #$transactionId")
         transaction.restore()
         changed(transaction) { "취소를 되돌림" }
@@ -228,7 +224,7 @@ class LedgerItemService(
      */
     @Transactional
     fun delete(chatId: Long, transactionId: Long): DeletedPayment {
-        val transaction = transaction(chatId, transactionId)
+        val transaction = transactionRepository.getInChat(chatId, transactionId)
         val before = view(transaction)
         itemRepository.deleteAllByTransactionId(transaction.id)
         questionRepository.findByTransactionId(transaction.id)?.let { questionRepository.delete(it) }
@@ -257,10 +253,6 @@ class LedgerItemService(
     )
 
     private fun changed(transaction: LedgerTransaction, message: () -> String) = withLogFields(LogFields.TRANSACTION_ID to transaction.id) { log.info(message) }
-
-    private fun transaction(chatId: Long, transactionId: Long): LedgerTransaction = transactionRepository.findById(transactionId)
-        .filter { it.chatId == chatId }
-        .orElse(null) ?: botError("없는 결제다옹: #$transactionId")
 
     private fun view(transaction: LedgerTransaction) = PaymentItems(
         transactionId = transaction.id,

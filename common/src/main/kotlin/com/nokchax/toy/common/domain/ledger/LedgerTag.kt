@@ -1,6 +1,7 @@
 package com.nokchax.toy.common.domain.ledger
 
 import com.nokchax.toy.common.domain.BaseEntity
+import com.nokchax.toy.common.exception.botError
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.Table
@@ -28,7 +29,7 @@ class LedgerTag(
         protected set
 
     fun changePeriod(startsOn: LocalDate, endsOn: LocalDate) {
-        require(!endsOn.isBefore(startsOn)) { "기간 끝이 시작보다 앞이다: $startsOn ~ $endsOn" }
+        if (endsOn.isBefore(startsOn)) botError("기간 끝이 시작보다 앞이다옹: $startsOn ~ $endsOn")
         this.startsOn = startsOn
         this.endsOn = endsOn
     }

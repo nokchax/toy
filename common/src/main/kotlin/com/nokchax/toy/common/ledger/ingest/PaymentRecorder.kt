@@ -7,6 +7,7 @@ import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransaction
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
+import com.nokchax.toy.common.domain.ledger.findOrCreate
 import com.nokchax.toy.common.function.ellipsis
 import com.nokchax.toy.common.ledger.order.LedgerOrderService
 import com.nokchax.toy.common.ledger.parse.ParseResult
@@ -36,7 +37,7 @@ class PaymentRecorder(
     fun recordsWithdrawals(chatId: Long, counterparty: String): Boolean = merchantRepository.findByChatIdAndRawName(chatId, counterparty.ellipsis(LedgerMerchant.RAW_NAME_LENGTH))?.recordWithdrawals == true
 
     fun record(raw: LedgerRawMessage, payment: ParseResult.Payment) {
-        val merchant = merchantOf(raw.chatId, payment.merchant)
+        val merchant = merchantRepository.findOrCreate(raw.chatId, payment.merchant)
         if (payment.kind == PaymentKind.CANCEL) return cancel(raw, merchant, payment)
         save(raw, merchant, payment, payment.amount)
     }
@@ -93,12 +94,6 @@ class PaymentRecorder(
         paymentMethod = payment.paymentMethod?.ellipsis(LedgerTransaction.PAYMENT_METHOD_LENGTH),
         installmentMonths = payment.installmentMonths,
     )
-
-    private fun merchantOf(chatId: Long, name: String): LedgerMerchant {
-        val rawName = name.ellipsis(LedgerMerchant.RAW_NAME_LENGTH)
-        return merchantRepository.findByChatIdAndRawName(chatId, rawName)
-            ?: merchantRepository.save(LedgerMerchant(chatId, rawName, rawName.ellipsis(LedgerMerchant.DISPLAY_NAME_LENGTH)))
-    }
 
     companion object {
         private const val CANCEL_LOOKBACK_DAYS = 60L

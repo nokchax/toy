@@ -8,6 +8,7 @@ import com.nokchax.toy.common.domain.ledger.LedgerTransaction
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionTag
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionTagRepository
+import com.nokchax.toy.common.domain.ledger.getInChat
 import com.nokchax.toy.common.exception.botError
 import com.nokchax.toy.common.ledger.summary.CategoryShare
 import com.nokchax.toy.common.ledger.summary.LedgerSummaryService
@@ -42,9 +43,10 @@ class LedgerTagService(
         val tag = tagOrCreate(chatId, normalize(name))
         if (startsOn == null) return view(tag, added = 0)
 
-        tag.changePeriod(startsOn, endsOn ?: startsOn)
+        val end = endsOn ?: startsOn
+        tag.changePeriod(startsOn, end)
         val from = startsOn.atStartOfDay(clock.zone)
-        val to = (endsOn ?: startsOn).plusDays(1).atStartOfDay(clock.zone)
+        val to = end.plusDays(1).atStartOfDay(clock.zone)
         val added = transactionRepository.findAllByChatIdAndPaidAtGreaterThanEqualAndPaidAtLessThan(chatId, from, to).count { link(tag, it.id) }
         log.info { "태그 ${tag.name} 기간 ${tag.startsOn} ~ ${tag.endsOn}, 결제 ${added}건 붙임" }
         return view(tag, added)
@@ -53,7 +55,7 @@ class LedgerTagService(
     /** 결제 하나에 태그를 붙인다. 없는 태그면 기간 없이 만든다 */
     @Transactional
     fun attach(chatId: Long, transactionId: Long, name: String): TagView {
-        val transaction = transaction(chatId, transactionId)
+        val transaction = transactionRepository.getInChat(chatId, transactionId)
         val tag = tagOrCreate(chatId, normalize(name))
         return view(tag, added = if (link(tag, transaction.id)) 1 else 0)
     }
@@ -61,7 +63,7 @@ class LedgerTagService(
     /** 결제 하나에서 태그를 뗀다 (기간 안이어도 다시 붙지 않는다) */
     @Transactional
     fun detach(chatId: Long, transactionId: Long, name: String): TagView {
-        val transaction = transaction(chatId, transactionId)
+        val transaction = transactionRepository.getInChat(chatId, transactionId)
         val tag = tag(chatId, name)
         if (linkRepository.deleteLink(tag.id, transaction.id) == 0) botError("#$transactionId 에는 ${tag.name} 태그가 없다옹")
         return view(tag, added = 0)
@@ -103,20 +105,20 @@ class LedgerTagService(
             total = Total.of(live),
             categories = summaryService.shares(live),
             days = live.groupBy { localDate(it.paidAt) }.map { (date, rows) -> DayTotal(date, Total.of(rows)) }.sortedBy { it.date },
-            payments = tagged.map {
-                TaggedPayment(
-                    transactionId = it.id,
-                    paidAt = it.paidAt,
-                    merchant = it.merchantId?.let { id -> merchants[id] },
-                    amount = it.amount,
-                    currency = it.currency,
-                    amountKrw = it.amountKrw,
-                    category = it.category,
-                    canceled = it.canceled,
-                )
-            },
+            payments = tagged.map { payment(it, it.merchantId?.let { id -> merchants[id] }) },
         )
     }
+
+    private fun payment(transaction: LedgerTransaction, merchant: String?) = TaggedPayment(
+        transactionId = transaction.id,
+        paidAt = transaction.paidAt,
+        merchant = merchant,
+        amount = transaction.amount,
+        currency = transaction.currency,
+        amountKrw = transaction.amountKrw,
+        category = transaction.category,
+        canceled = transaction.canceled,
+    )
 
     /** 새로 만든 결제에 기간이 맞는 태그를 붙인다 (알림 · 직접 기록에서 부른다). 붙인 태그 이름 */
     @Transactional
@@ -154,10 +156,6 @@ class LedgerTagService(
         ?: tagRepository.save(LedgerTag(chatId, name)).also { log.info { "태그 ${it.name} 만듦" } }
 
     private fun tag(chatId: Long, name: String): LedgerTag = tagRepository.findByChatIdAndName(chatId, normalize(name)) ?: botError("없는 태그다옹: $name")
-
-    private fun transaction(chatId: Long, transactionId: Long): LedgerTransaction = transactionRepository.findById(transactionId)
-        .filter { it.chatId == chatId }
-        .orElse(null) ?: botError("없는 결제다옹: #$transactionId")
 
     private fun view(tag: LedgerTag, added: Int) = TagView(tag.name, tag.startsOn, tag.endsOn, linkRepository.findAllByTagId(tag.id).size, added)
 

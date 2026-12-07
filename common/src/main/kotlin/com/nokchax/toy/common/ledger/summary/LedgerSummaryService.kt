@@ -38,7 +38,7 @@ class LedgerSummaryService(
         val prevMonthStart = monthStart.minusMonths(1)
 
         // 지난달 시작은 이번 주 시작보다 항상 앞이다
-        val all = live(transactionRepository.findAllByChatIdAndPaidAtGreaterThanEqualAndPaidAtLessThan(chatId, prevMonthStart, tomorrow))
+        val all = live(chatId, prevMonthStart, tomorrow)
         fun between(from: ZonedDateTime, to: ZonedDateTime) = all.filter { !it.paidAt.isBefore(from) && it.paidAt.isBefore(to) }
 
         val month = between(monthStart, tomorrow)
@@ -55,9 +55,9 @@ class LedgerSummaryService(
     /** 한 달 결산: 합계 · 지난달 대비 · 분류별 · 많이 쓴 곳 */
     @Transactional(readOnly = true)
     fun monthReport(chatId: Long, month: YearMonth): MonthReport {
-        val from = month.atDay(1).atStartOfDay(clock.zone)
+        val from = startOf(month)
         val to = from.plusMonths(1)
-        val all = live(transactionRepository.findAllByChatIdAndPaidAtGreaterThanEqualAndPaidAtLessThan(chatId, from.minusMonths(1), to))
+        val all = live(chatId, from.minusMonths(1), to)
         val (current, previous) = all.partition { !it.paidAt.isBefore(from) }
 
         // 이번 달이면 오늘까지 지난 날 수로 평균을 낸다
@@ -82,9 +82,7 @@ class LedgerSummaryService(
     @Transactional(readOnly = true)
     fun monthlyBreakdown(chatId: Long, last: YearMonth, count: Int): List<MonthBreakdown> {
         val first = last.minusMonths(count - 1L)
-        val from = first.atDay(1).atStartOfDay(clock.zone)
-        val to = last.plusMonths(1).atDay(1).atStartOfDay(clock.zone)
-        val byMonth = live(transactionRepository.findAllByChatIdAndPaidAtGreaterThanEqualAndPaidAtLessThan(chatId, from, to))
+        val byMonth = live(chatId, startOf(first), startOf(last.plusMonths(1)))
             .groupBy { YearMonth.from(it.paidAt.withZoneSameInstant(clock.zone)) }
         return (0 until count).map { first.plusMonths(it.toLong()) }.map { month ->
             val list = byMonth[month].orEmpty()
@@ -97,11 +95,13 @@ class LedgerSummaryService(
     /** 그 달에 결제가 있는 채팅 (월 결산 대상) */
     @Transactional(readOnly = true)
     fun chatsWithPayments(month: YearMonth): List<Long> {
-        val from = month.atDay(1).atStartOfDay(clock.zone)
+        val from = startOf(month)
         return transactionRepository.findChatIdsPaidBetween(from, from.plusMonths(1))
     }
 
-    private fun live(list: List<LedgerTransaction>) = list.filter { !it.canceled }
+    private fun live(chatId: Long, from: ZonedDateTime, to: ZonedDateTime) = transactionRepository.findAllByChatIdAndPaidAtGreaterThanEqualAndPaidAtLessThan(chatId, from, to).filter { !it.canceled }
+
+    private fun startOf(month: YearMonth): ZonedDateTime = month.atDay(1).atStartOfDay(clock.zone)
 
     /** 대분류별 금액 · 비율 (원화 환산 전 결제는 뺀다). 태그 보고서도 쓴다 */
     fun shares(list: List<LedgerTransaction>): List<CategoryShare> {

@@ -1,6 +1,7 @@
 package com.nokchax.toy.common.domain.ledger
 
 import com.nokchax.toy.common.domain.BaseEntity
+import com.nokchax.toy.common.function.ellipsis
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
@@ -123,4 +124,9 @@ interface LedgerMerchantRepository : JpaRepository<LedgerMerchant, Long> {
         """,
     )
     fun moveCategory(chatId: Long, major: String, minor: String?, toMajor: String, toMinor: String?): Int
+}
+
+fun LedgerMerchantRepository.findOrCreate(chatId: Long, name: String): LedgerMerchant {
+    val rawName = name.ellipsis(LedgerMerchant.RAW_NAME_LENGTH)
+    return findByChatIdAndRawName(chatId, rawName) ?: save(LedgerMerchant(chatId, rawName, rawName.ellipsis(LedgerMerchant.DISPLAY_NAME_LENGTH)))
 }

@@ -8,6 +8,7 @@ import com.nokchax.toy.common.domain.ledger.LedgerOrderSource
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransaction
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
+import com.nokchax.toy.common.domain.ledger.findOrCreate
 import com.nokchax.toy.common.function.ellipsis
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.boot.context.properties.ConfigurationProperties
@@ -43,7 +44,7 @@ class LedgerOrderService(
 
     /** 새 결제: 알림으로 들어온 원화 승인이면 주문내역 찾기를 예약한다 */
     fun scheduleFor(transaction: LedgerTransaction) {
-        if (transaction.currency != LedgerTransaction.KRW || transaction.amount.signum() <= 0) return
+        if (transaction.currency != LedgerTransaction.KRW || !transaction.spending) return
         properties.lookupDelays.firstOrNull()?.let { transaction.scheduleOrderLookup(transaction.paidAt.plus(it)) }
     }
 
@@ -92,16 +93,10 @@ class LedgerOrderService(
             ),
         )
         // 카드 알림의 가맹점("네이버페이")보다 주문내역의 판매처가 실제 거래처다
-        order.merchant.trim().ifEmpty { null }?.let { transaction.changeMerchant(merchantOf(transaction.chatId, it).id) }
+        order.merchant.trim().ifEmpty { null }?.let { transaction.changeMerchant(merchantRepository.findOrCreate(transaction.chatId, it).id) }
         val question = questionRepository.findByTransactionId(transaction.id)?.takeIf { it.open }
         question?.answer(order.summary, now)
         log.info { "주문내역과 맞춤 (${order.source} ${order.externalId}) → ${if (question != null) "질문 #${question.id} 의 답으로 담" else "답할 질문 없음"}" }
-    }
-
-    private fun merchantOf(chatId: Long, name: String): LedgerMerchant {
-        val rawName = name.ellipsis(LedgerMerchant.RAW_NAME_LENGTH)
-        return merchantRepository.findByChatIdAndRawName(chatId, rawName)
-            ?: merchantRepository.save(LedgerMerchant(chatId, rawName, rawName.ellipsis(LedgerMerchant.DISPLAY_NAME_LENGTH)))
     }
 
     /** 이번에 못 찾음: 다음 때를 잡거나, 다 해 봤으면 그만 */

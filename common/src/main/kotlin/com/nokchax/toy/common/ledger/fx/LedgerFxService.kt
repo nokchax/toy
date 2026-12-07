@@ -2,7 +2,6 @@ package com.nokchax.toy.common.ledger.fx
 
 import com.nokchax.toy.common.domain.ledger.LedgerFxRate
 import com.nokchax.toy.common.domain.ledger.LedgerFxRateRepository
-import com.nokchax.toy.common.domain.ledger.LedgerTransaction
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
@@ -30,20 +29,17 @@ class LedgerFxService(
     private val transaction = TransactionTemplate(transactionManager)
 
     /** 외화이고 아직 환산 안 했으면 환산한다. 성공하면 true. 실패해도 예외를 던지지 않는다 (나중에 다시) */
-    fun convert(transactionId: Long): Boolean = try {
-        val target = transactionRepository.findById(transactionId).orElse(null)
-        if (target == null || target.amountKrw != null || target.currency == LedgerTransaction.KRW) {
-            false
-        } else {
-            val date = target.paidAt.withZoneSameInstant(SEOUL).toLocalDate()
-            val rate = rateOf(target.currency, date)
+    fun convert(transactionId: Long): Boolean {
+        try {
+            val target = transactionRepository.findById(transactionId).orElse(null)?.takeIf { it.unconverted } ?: return false
+            val rate = rateOf(target.currency, target.paidAt.withZoneSameInstant(SEOUL).toLocalDate())
             transaction.executeWithoutResult { transactionRepository.findById(transactionId).orElseThrow().convert(withFee(rate, properties.feeRate)) }
             log.info { "ledger transaction#$transactionId ${target.currency} → KRW (rate $rate, fee ${properties.feeRate})" }
-            true
+            return true
+        } catch (e: Exception) {
+            log.warn { "ledger transaction#$transactionId fx failed: ${e.javaClass.simpleName}: ${e.message}" }
+            return false
         }
-    } catch (e: Exception) {
-        log.warn { "ledger transaction#$transactionId fx failed: ${e.javaClass.simpleName}: ${e.message}" }
-        false
     }
 
     /** 환산 안 된 외화 결제를 다시 환산한다. 환산한 수 */

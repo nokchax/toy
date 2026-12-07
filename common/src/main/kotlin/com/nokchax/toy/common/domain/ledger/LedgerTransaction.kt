@@ -1,6 +1,7 @@
 package com.nokchax.toy.common.domain.ledger
 
 import com.nokchax.toy.common.domain.BaseEntity
+import com.nokchax.toy.common.exception.botError
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
@@ -84,6 +85,8 @@ class LedgerTransaction(
     @Column(precision = 15, scale = 2)
     var amountKrw: BigDecimal? = if (currency == KRW) amount else null
         protected set
+
+    val unconverted: Boolean get() = amountKrw == null && currency != KRW
 
     /** 환산에 쓴 환율 (수수료 포함). 원화 결제면 null */
     @Column(precision = 18, scale = 6)
@@ -209,3 +212,5 @@ interface LedgerTransactionRepository : JpaRepository<LedgerTransaction, Long> {
     )
     fun moveCategory(chatId: Long, major: String, minor: String?, toMajor: String, toMinor: String?): Int
 }
+
+fun LedgerTransactionRepository.getInChat(chatId: Long, transactionId: Long): LedgerTransaction = findById(transactionId).orElse(null)?.takeIf { it.chatId == chatId } ?: botError("없는 결제다옹: #$transactionId")
