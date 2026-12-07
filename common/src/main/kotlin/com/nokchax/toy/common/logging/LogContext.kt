@@ -52,3 +52,6 @@ fun clipForLog(bytes: ByteArray, total: Long = bytes.size.toLong()): String {
     val size = maxOf(total, bytes.size.toLong())
     return if (size > MAX_LOG_BODY_BYTES) "$text …(총 $size bytes 중 앞부분)" else text
 }
+
+/** System.nanoTime() 으로 잰 시작부터 지금까지 걸린 시간(ms) */
+fun elapsedMs(startedNanos: Long): Long = (System.nanoTime() - startedNanos) / 1_000_000

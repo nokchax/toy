@@ -3,6 +3,7 @@ package com.nokchax.toy.internal.mcp
 import com.nokchax.toy.common.exception.BotException
 import com.nokchax.toy.common.logging.LogFields
 import com.nokchax.toy.common.logging.clipForLog
+import com.nokchax.toy.common.logging.elapsedMs
 import com.nokchax.toy.common.logging.withLogFields
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.aspectj.lang.ProceedingJoinPoint
@@ -69,8 +70,6 @@ class McpToolLogAspect(
         param == "id" && signature.declaringType == CrawlTools::class.java -> LogFields.CRAWL_ID
         else -> null
     }
-
-    private fun elapsedMs(started: Long) = (System.nanoTime() - started) / 1_000_000
 
     companion object {
         private val ID_FIELDS = setOf(LogFields.TRANSACTION_ID, LogFields.QUESTION_ID, LogFields.RAW_MESSAGE_ID, LogFields.CRAWL_ID)

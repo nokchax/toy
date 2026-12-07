@@ -19,8 +19,8 @@ import com.anthropic.models.messages.StructuredMessageCreateParams
 import com.anthropic.models.messages.StructuredOutputConfig
 import com.nokchax.toy.common.apilog.ApiCallLogService
 import com.nokchax.toy.common.domain.apilog.ApiCallLog
-import com.nokchax.toy.common.domain.apilog.ApiCallStatus
 import com.nokchax.toy.common.domain.apilog.ApiProvider
+import com.nokchax.toy.common.logging.elapsedMs
 import org.springframework.stereotype.Component
 
 /**
@@ -98,7 +98,6 @@ class ClaudeClient(
             provider = ApiProvider.ANTHROPIC,
             operation = operation,
             model = properties.model,
-            status = if (error == null) ApiCallStatus.SUCCESS else ApiCallStatus.FAILED,
             httpStatus = service?.statusCode(),
             requestBody = ApiCallLogService.stripBase64(JSON.writeValueAsString(requestBody(params.rawParams))),
             responseBody = response?.let { JSON.writeValueAsString(it) } ?: service?.body()?.let { JSON.writeValueAsString(it) },
@@ -107,7 +106,7 @@ class ClaudeClient(
             outputTokens = usage?.outputTokens(),
             cacheReadInputTokens = usage?.cacheReadInputTokens()?.orElse(null),
             cacheCreationInputTokens = usage?.cacheCreationInputTokens()?.orElse(null),
-            durationMs = (System.nanoTime() - started) / NANOS_PER_MILLI,
+            durationMs = elapsedMs(started),
         )
     }
 
@@ -122,7 +121,6 @@ class ClaudeClient(
 
     companion object {
         private const val MAX_TOKENS = 4096L
-        private const val NANOS_PER_MILLI = 1_000_000L
 
         /** SDK 의 요청 · 응답 클래스를 SDK 와 같은 설정으로 JSON 으로 쓴다 */
         private val JSON = jsonMapper()

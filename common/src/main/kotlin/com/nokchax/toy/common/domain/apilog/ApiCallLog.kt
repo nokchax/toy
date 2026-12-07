@@ -21,11 +21,7 @@ class ApiCallLog(
     val operation: String,
 
     @Column(length = 64)
-    val model: String?,
-
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 16)
-    val status: ApiCallStatus,
+    val model: String? = null,
 
     val httpStatus: Int?,
 
@@ -36,19 +32,24 @@ class ApiCallLog(
     @Column(columnDefinition = TEXT)
     val responseBody: String?,
 
+    /** 실패 이유. 있으면 FAILED, 없으면 SUCCESS */
     error: String?,
 
-    val inputTokens: Long?,
+    val inputTokens: Long? = null,
 
-    val outputTokens: Long?,
+    val outputTokens: Long? = null,
 
-    val cacheReadInputTokens: Long?,
+    val cacheReadInputTokens: Long? = null,
 
-    val cacheCreationInputTokens: Long?,
+    val cacheCreationInputTokens: Long? = null,
 
     @Column(nullable = false)
     val durationMs: Long,
 ) : BaseEntity() {
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 16)
+    val status: ApiCallStatus = if (error == null) ApiCallStatus.SUCCESS else ApiCallStatus.FAILED
+
     @Column(length = ERROR_LENGTH)
     val error: String? = error?.ellipsis(ERROR_LENGTH)
 

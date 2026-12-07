@@ -1,8 +1,8 @@
 package com.nokchax.toy.common.apilog
 
 import com.nokchax.toy.common.domain.apilog.ApiCallLog
-import com.nokchax.toy.common.domain.apilog.ApiCallStatus
 import com.nokchax.toy.common.domain.apilog.ApiProvider
+import com.nokchax.toy.common.logging.elapsedMs
 import org.springframework.http.HttpRequest
 import org.springframework.http.client.ClientHttpRequestExecution
 import org.springframework.http.client.ClientHttpRequestInterceptor
@@ -38,16 +38,10 @@ class ApiCallLogInterceptor(
     private fun entry(request: HttpRequest, requestBody: String, status: Int?, responseBody: String?, error: String?, started: Long) = ApiCallLog(
         provider = provider,
         operation = operation(request),
-        model = null,
-        status = if (error == null) ApiCallStatus.SUCCESS else ApiCallStatus.FAILED,
         httpStatus = status,
         requestBody = requestBody,
         responseBody = responseBody?.ifEmpty { null },
         error = error,
-        inputTokens = null,
-        outputTokens = null,
-        cacheReadInputTokens = null,
-        cacheCreationInputTokens = null,
-        durationMs = (System.nanoTime() - started) / 1_000_000,
+        durationMs = elapsedMs(started),
     )
 }

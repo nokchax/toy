@@ -12,15 +12,14 @@ class CommandRegistry(handlers: List<CommandHandler>) {
 
     val commands: List<CommandSpec> = handlers.map { CommandSpec.of(it) }.sortedBy { it.name }
 
-    private val byName: Map<String, CommandSpec> = buildMap {
-        commands.forEach { spec ->
-            (listOf(spec.name) + spec.aliases).forEach { key ->
-                require(put(key, spec) == null) { "명령어 이름이 겹침: /$key" }
-            }
-        }
-    }
+    private val byName: Map<String, CommandSpec> = byKey(commands, { listOf(it.name) + it.aliases }) { "명령어 이름이 겹침: /$it" }
 
     fun find(name: String): CommandSpec? = byName[name.lowercase()]
+}
+
+/** 이름 · 별칭마다 하나씩. 겹치면 앱을 띄우지 않는다 */
+private fun <T> byKey(items: List<T>, keys: (T) -> List<String>, duplicated: (String) -> String): Map<String, T> = buildMap {
+    items.forEach { item -> keys(item).forEach { key -> require(put(key, item) == null) { duplicated(key) } } }
 }
 
 class CommandSpec(
@@ -30,13 +29,7 @@ class CommandSpec(
     val subCommands: List<SubCommandSpec>,
 ) {
     private val default = subCommands.firstOrNull { it.name.isEmpty() }
-    private val byName = buildMap {
-        subCommands.filter { it.name.isNotEmpty() }.forEach { sub ->
-            (listOf(sub.name) + sub.aliases).forEach { key ->
-                require(put(key, sub) == null) { "/$name 의 하위 명령 이름이 겹침: $key" }
-            }
-        }
-    }
+    private val byName = byKey(subCommands.filter { it.name.isNotEmpty() }, { listOf(it.name) + it.aliases }) { "/$name 의 하위 명령 이름이 겹침: $it" }
 
     /** 첫 번째 인자가 하위 명령이면 그것을, 아니면 기본 처리를 고른다. */
     fun resolve(request: BotRequest): Pair<SubCommandSpec, BotRequest> {

@@ -6,6 +6,7 @@ import com.nokchax.toy.common.domain.crawl.FetchMethod
 import com.nokchax.toy.common.domain.crawl.SelectorType
 import com.nokchax.toy.common.exception.BotException
 import com.nokchax.toy.common.logging.LogFields
+import com.nokchax.toy.common.logging.elapsedMs
 import com.nokchax.toy.common.logging.withLogFields
 import com.nokchax.toy.crawl.extract.ExtractedItem
 import com.nokchax.toy.crawl.extract.Extractor
@@ -64,6 +65,4 @@ class CrawlRunner(
         val page = fetcher.fetch(FetchRequest(url, fetchMethod, WaitFor(selector, selectorType)))
         return extractor.extract(page.html, page.url, selector, selectorType)
     }
-
-    private fun elapsedMs(started: Long) = (System.nanoTime() - started) / 1_000_000
 }
