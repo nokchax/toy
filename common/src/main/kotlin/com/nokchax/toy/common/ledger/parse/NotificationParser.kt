@@ -3,8 +3,15 @@ package com.nokchax.toy.common.ledger.parse
 import java.time.DateTimeException
 import java.time.ZonedDateTime
 
+/**
+ * 결제 알림 원문 → 결제 정보. 알림 형식은 DB 의 템플릿(ledger_notification_templates)이 정한다.
+ *
+ * 1. 필터(ledger_notification_filters)를 모두 통과해야 한다. 걸리면 NotPayment (메신저 앱 알림 등)
+ * 2. 템플릿을 순서대로 맞춰 보고, 처음 맞은 템플릿으로 읽는다 (결제가 아닌 형식이면 NotPayment)
+ * 3. 맞는 템플릿이 없으면: 광고 · 청구 안내 · 거절 · 승인 문구 없음은 NotPayment, 나머지는 NoTemplate (새 형식. bot 이 Claude 로 초안을 만들어 묻는다)
+ */
 object NotificationParser {
-    // 계좌 이름 "입출금" 은 출금이 아니다
+    /** 결제 같은 알림인지. 계좌 이름 "입출금" 은 출금이 아니다 */
     private val PAYMENT_WORD = Regex("""승인|결제|사용|(?<!입)출금""")
     private val INSTALLMENT = Regex("""(\d{1,2})\s?개월""")
     private val DATE_TIME = Regex("""(\d{1,2})[/.-](\d{1,2})\s*(\d{1,2}):(\d{2})""")
@@ -13,6 +20,10 @@ object NotificationParser {
     private val SPACES = Regex("""\s+""")
     private val CURRENCY_CODE = Regex("""[A-Z]{3}""")
 
+    /**
+     * sender: 알림을 보낸 앱 (폰이 X-Source-App 으로 보낸다. 직접 넣은 알림은 없을 수 있다).
+     * filters: 모두 통과해야 템플릿을 맞춰 본다. templates: 맞춰 볼 템플릿, 맞춰 볼 순서대로
+     */
     fun parse(raw: String, receivedAt: ZonedDateTime, sender: String?, filters: List<NotificationFilter>, templates: List<TemplateRule>): ParseResult {
         filters.firstNotNullOfOrNull { it.reject(sender) }?.let { return ParseResult.NotPayment(it) }
         val body = NotificationTemplate.normalize(raw)
@@ -21,6 +32,7 @@ object NotificationParser {
         return unknownFormat(body)
     }
 
+    /** 템플릿이 맞은 원문에서 결제 정보를 꺼낸다. field_mappings 값이 변수 값보다 먼저다 */
     fun read(rule: TemplateRule, values: Map<String, String>, body: String, receivedAt: ZonedDateTime): ParseResult {
         fun field(name: String): String? = rule.valueOf(name, values)
 
@@ -59,6 +71,7 @@ object NotificationParser {
         return text.uppercase().takeIf { CURRENCY_CODE.matches(it) } ?: "KRW"
     }
 
+    /** "일시불" → 0, "3개월" → 3. 템플릿에 할부가 없으면 원문에서 "N개월" 을 찾는다 */
     private fun installments(text: String): Int {
         if (text.contains("일시불")) return 0
         return INSTALLMENT.find(text)?.groupValues?.get(1)?.toInt() ?: 0
@@ -79,6 +92,7 @@ object NotificationParser {
     }
 }
 
+/** 결제 알림이 아닌 것. 승인 문구가 있어도 안내 · 청구 · 거절 등은 결제가 아니다 (맞는 템플릿이 없을 때만 본다) */
 private enum class NotPaymentSign(
     val regex: Regex,
     val reason: String,

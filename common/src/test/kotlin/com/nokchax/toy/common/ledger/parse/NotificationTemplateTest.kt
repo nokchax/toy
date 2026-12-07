@@ -8,6 +8,7 @@ import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.Arguments.arguments
 import org.junit.jupiter.params.provider.MethodSource
 
+/** 템플릿 문법: {변수} → 정규식, 원문 전체와 맞추기 (field_mappings 는 TemplateRuleTest) */
 class NotificationTemplateTest {
     @Test
     fun `변수 값을 꺼내고, 공백 · 줄바꿈은 공백 하나 이상으로 본다`() {

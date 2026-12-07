@@ -10,6 +10,8 @@ object NotificationFixture {
     val RECEIVED_AT: ZonedDateTime = at(11, 29, 12, 35)
 
     private val MIGRATION = NotificationFixture::class.java.getResource("/db/migration/V20__ledger_notification_templates.sql")!!.readText()
+
+    /** insert 의 (name, pattern, field_mappings, is_payment, ...) */
     private val TEMPLATE_ROW = Regex("""\('([^']*)', '([^']*)', (null|'[^']*'), '(TRUE|FALSE)'""")
 
     val SEEDED_TEMPLATES: List<TemplateRule> = TEMPLATE_ROW.findAll(MIGRATION.substringAfter("insert into ledger_notification_templates")).mapIndexed { i, m ->
