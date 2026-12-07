@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import java.time.Clock
+import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZonedDateTime
 
@@ -59,7 +60,7 @@ class LedgerApiController(
 
     /** 한 달 결산. month: 2026-11 (없으면 이번 달) */
     @GetMapping("/month")
-    fun month(@RequestParam(required = false) month: YearMonth?): MonthReport = summaryService.monthReport(chatId, month ?: YearMonth.now(clock))
+    fun month(@RequestParam(required = false) month: YearMonth?): MonthReport = summaryService.monthReport(chatId, month ?: YearMonth.now(clock), LocalDate.now(clock))
 
     /** 결제로 만들지 못한 원문(PENDING · FAILED · IGNORED)을 다시 처리한다. 파서를 고쳐 배포한 뒤 부른다 */
     @PostMapping("/reprocess")

@@ -77,7 +77,7 @@ class LedgerOrderService(
      */
     @Transactional
     fun found(lookup: OrderLookup, order: CollectedOrder, now: ZonedDateTime) {
-        val transaction = transactionRepository.findById(lookup.transactionId).orElseThrow()
+        val transaction = transactionOf(lookup) ?: return
         transaction.orderFound()
         if (orderRepository.findByTransactionId(transaction.id) != null) return
         orderRepository.save(
@@ -102,11 +102,15 @@ class LedgerOrderService(
     /** 이번에 못 찾음: 다음 때를 잡거나, 다 해 봤으면 그만 */
     @Transactional
     fun missed(lookup: OrderLookup, now: ZonedDateTime) {
-        val transaction = transactionRepository.findById(lookup.transactionId).orElseThrow()
+        val transaction = transactionOf(lookup) ?: return
         val next = properties.lookupDelays.getOrNull(transaction.orderLookupAttempts + 1)?.let { maxOf(transaction.paidAt.plus(it), now.plusMinutes(1)) }
         transaction.orderLookupMissed(next)
         log.info { "주문내역에서 못 찾음 (${transaction.orderLookupAttempts}번째) → ${next?.let { "다음: $it" } ?: "그만 찾음 (질문으로)"}" }
     }
+
+    /** 찾아보는 사이 사람이 결제를 지웠으면 null. 있을 수 있는 일이라 경고만 남기고 건너뛴다 */
+    private fun transactionOf(lookup: OrderLookup): LedgerTransaction? = transactionRepository.findById(lookup.transactionId).orElse(null)
+        ?: null.also { log.warn { "주문내역을 맞추는 사이 결제가 지워져 건너뜀 (결제 #${lookup.transactionId})" } }
 }
 
 /** 주문내역을 찾을 결제 */

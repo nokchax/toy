@@ -79,11 +79,8 @@ class CrawlHandler(
         return TextResponse(CrawlFormats.run(result), backButtons(id))
     }
 
-    @SubCommand("cron", usage = "/crawl cron <id> <10m | 1h | cron식>", description = "주기 변경")
-    fun cron(request: BotRequest): TextResponse {
-        val usage = "/crawl cron <id> <10m | 1h | \"*/10 * * * *\">"
-        return detail(crawlService.changeCron(request.chatId, request.id(usage), request.rest(1, usage)))
-    }
+    @SubCommand("cron", usage = CRON_USAGE, description = "주기 변경")
+    fun cron(request: BotRequest): TextResponse = detail(crawlService.changeCron(request.chatId, request.id(CRON_USAGE), request.rest(1, CRON_USAGE)))
 
     @SubCommand("mode", usage = MODE_USAGE, description = "알림 모드 변경")
     fun mode(request: BotRequest): TextResponse = detail(crawlService.changeMode(request.chatId, request.id(MODE_USAGE), NotifyMode.from(request.arg(1, MODE_USAGE))))
@@ -212,6 +209,9 @@ class CrawlHandler(
         private const val TEST_USAGE = "/crawl test <url> <selector> [-xpath] [-fetch http|browser]"
         private const val ADD_USAGE = "/crawl add <이름> <url> <selector> [-cron 10m] [-mode new|changed|always] [-xpath] [-fetch http|browser]"
         private const val MODE_USAGE = "/crawl mode <id> <new|changed|always>"
+
+        /** cron 식은 따옴표 없이 적어도 된다 (id 뒤를 모두 이어 붙인다) */
+        private const val CRON_USAGE = "/crawl cron <id> <10m | 1h | cron식 \"*/10 * * * *\">"
         private val LIST_BUTTONS = buttons(listOf(Button("📋 목록", "/cr list")))
         private const val ADD_HINT = "/cr add 핫딜 https://example.com/board \"ul.list li a\" -cron 10m"
 

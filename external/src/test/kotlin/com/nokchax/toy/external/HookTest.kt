@@ -9,10 +9,12 @@ import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
 import com.nokchax.toy.common.domain.ledger.LedgerRawSource
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.ledger.category.LedgerCategoryService
+import com.nokchax.toy.common.ledger.ingest.InvalidNotificationException
 import com.nokchax.toy.common.ledger.ingest.LedgerIngestService
 import com.nokchax.toy.common.ledger.withdrawal.LedgerWithdrawalService
 import com.nokchax.toy.external.hook.HookRateLimiter
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -225,6 +227,16 @@ class HookTest(
         assertThat(post("   ").body()).contains("empty")
         assertThat(post("가".repeat(4001)).statusCode()).isEqualTo(413)
         assertThat(repository.count()).isZero()
+    }
+
+    @Test
+    fun `길이는 저장할 때와 같은 기준(보이지 않는 글자 · 앞뒤 공백 뺀 글자 수)으로 잰다`() {
+        assertThat(post("가".repeat(4000) + "​".repeat(10) + "  ").body()).contains("saved")
+        assertThat(repository.findAll().single().body).hasSize(4000)
+        // 웹훅을 거치지 않고 불러도 500(require) 이 아니라 사용자 오류다
+        assertThatThrownBy { ingestService.ingestNotification(100L, "app", "나".repeat(4001)) }
+            .isInstanceOf(InvalidNotificationException::class.java)
+            .hasMessage("알림이 4000자를 넘는다옹")
     }
 
     @Test

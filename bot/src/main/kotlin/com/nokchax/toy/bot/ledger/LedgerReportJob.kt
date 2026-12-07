@@ -10,6 +10,7 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 import java.time.Clock
+import java.time.LocalDate
 import java.time.YearMonth
 
 /** 매달 1일 아침에 지난달 결산을 보낸다. 그 달에 결제가 있는 채팅에만 */
@@ -32,7 +33,7 @@ class LedgerReportJob(
         return summaryService.chatsWithPayments(month).count { chatId ->
             withLogFields(LogFields.CHAT_ID to chatId) {
                 try {
-                    sender.send(chatId, LedgerSummaryFormats.monthReport(summaryService.monthReport(chatId, month)))
+                    sender.send(chatId, LedgerSummaryFormats.monthReport(summaryService.monthReport(chatId, month, LocalDate.now(clock))))
                     log.info { "$month 결산 보냄" }
                     true
                 } catch (e: SendException) {

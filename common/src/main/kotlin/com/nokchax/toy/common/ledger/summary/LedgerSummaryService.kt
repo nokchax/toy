@@ -9,6 +9,7 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Clock
 import java.time.DayOfWeek
+import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
@@ -52,17 +53,16 @@ class LedgerSummaryService(
         )
     }
 
-    /** 한 달 결산: 합계 · 지난달 대비 · 분류별 · 많이 쓴 곳 */
+    /** 한 달 결산: 합계 · 지난달 대비 · 분류별 · 많이 쓴 곳. today 는 부르는 쪽이 넘긴다 (웹 화면이 달력과 같은 오늘로 하루 평균을 내게) */
     @Transactional(readOnly = true)
-    fun monthReport(chatId: Long, month: YearMonth): MonthReport {
+    fun monthReport(chatId: Long, month: YearMonth, today: LocalDate): MonthReport {
         val from = startOf(month)
         val to = from.plusMonths(1)
         val all = live(chatId, from.minusMonths(1), to)
         val (current, previous) = all.partition { !it.paidAt.isBefore(from) }
 
         // 이번 달이면 오늘까지 지난 날 수로 평균을 낸다
-        val now = ZonedDateTime.now(clock)
-        val days = if (YearMonth.from(now) == month) now.dayOfMonth else month.lengthOfMonth()
+        val days = if (YearMonth.from(today) == month) today.dayOfMonth else month.lengthOfMonth()
 
         val total = Total.of(current)
         return MonthReport(

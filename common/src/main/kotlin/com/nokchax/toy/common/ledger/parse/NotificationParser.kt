@@ -20,6 +20,9 @@ object NotificationParser {
     private val SPACES = Regex("""\s+""")
     private val CURRENCY_CODE = Regex("""[A-Z]{3}""")
 
+    /** 텔레그램으로 보내 본 테스트 알림의 머리표. 원문에만 남기고 결제수단에는 넣지 않는다 */
+    private const val TEST_MARK = "[테스트]"
+
     /**
      * sender: 알림을 보낸 앱 (폰이 X-Source-App 으로 보낸다. 직접 넣은 알림은 없을 수 있다).
      * filters: 모두 통과해야 템플릿을 맞춰 본다. templates: 맞춰 볼 템플릿, 맞춰 볼 순서대로
@@ -45,7 +48,7 @@ object NotificationParser {
             currency = currency(field("currency") ?: rule.template.variable("amount")?.hint),
             paidAt = field("datetime")?.let { paidAt(it, receivedAt) } ?: receivedAt,
             merchant = merchant,
-            paymentMethod = field("paymentMethod"),
+            paymentMethod = field("paymentMethod")?.removePrefix(TEST_MARK),
             installmentMonths = installments(field("installments") ?: body),
             withdrawal = field("withdrawal").equals("true", ignoreCase = true),
             templateId = rule.id,

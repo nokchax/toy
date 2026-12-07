@@ -1,7 +1,6 @@
 package com.nokchax.toy.external.hook
 
 import com.nokchax.toy.common.config.ToyProperties
-import com.nokchax.toy.common.domain.ledger.LedgerRawMessage
 import com.nokchax.toy.common.ledger.ingest.LedgerIngestService
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpStatus
@@ -32,7 +31,7 @@ class HookController(
     ): ResponseEntity<Map<String, String>> {
         val bytes = request.inputStream.readNBytes(MAX_BYTES + 1)
         val body = String(bytes, Charsets.UTF_8)
-        if (bytes.size > MAX_BYTES || body.trim().length > LedgerRawMessage.BODY_LENGTH) {
+        if (bytes.size > MAX_BYTES || LedgerIngestService.tooLong(body)) {
             return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE).body(mapOf("error" to "too large"))
         }
 

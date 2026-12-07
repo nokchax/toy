@@ -1,5 +1,9 @@
 package com.nokchax.toy.bot.ledger
 
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import com.nokchax.toy.bot.telegram.TelegramSender
 import com.nokchax.toy.common.domain.ledger.Category
 import com.nokchax.toy.common.domain.ledger.LedgerCategoryRepository
@@ -13,6 +17,7 @@ import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.ledger.category.resetTestCategories
 import com.nokchax.toy.common.ledger.ingest.LedgerIngestService
+import com.nokchax.toy.common.ledger.item.LedgerItemService
 import com.nokchax.toy.common.ledger.item.NewItem
 import com.nokchax.toy.common.ledger.item.PaymentInfo
 import com.nokchax.toy.common.ledger.order.CollectedOrder
@@ -29,6 +34,7 @@ import org.mockito.ArgumentMatchers.eq
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.reset
 import org.mockito.Mockito.`when`
+import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.test.context.ActiveProfiles
@@ -51,6 +57,7 @@ class LedgerOrderFlowTest(
     @Autowired private val rawMessageRepository: LedgerRawMessageRepository,
     @Autowired private val categoryRepository: LedgerCategoryRepository,
     @Autowired private val itemRepository: LedgerItemRepository,
+    @Autowired private val itemService: LedgerItemService,
 ) {
     @MockitoBean
     private lateinit var sender: TelegramSender
@@ -189,6 +196,23 @@ class LedgerOrderFlowTest(
         assertThat(transaction.orderLookupAt).isNull()
         assertThat(transaction.orderLookupAttempts).isEqualTo(3)
         assertThat(questionRepository.findAll().single().open).isTrue()
+    }
+
+    @Test
+    fun `찾아보는 사이 결제가 지워졌으면 오류 없이 경고만 남기고 건너뛴다`() {
+        val paidAt = pay()
+        val lookup = orderService.due(chatId, paidAt.plusMinutes(1)).single()
+        itemService.delete(chatId, lookup.transactionId)
+        val events = ListAppender<ILoggingEvent>().apply { start() }
+        val logger = LoggerFactory.getLogger(LedgerOrderService::class.java) as Logger
+        logger.addAppender(events)
+
+        orderService.found(lookup, order("A", "20560", paidAt.plusSeconds(40)), paidAt.plusMinutes(1))
+        orderService.missed(lookup, paidAt.plusMinutes(1))
+
+        logger.detachAppender(events)
+        assertThat(orderRepository.findAll()).isEmpty()
+        assertThat(events.list.filter { it.formattedMessage.contains("결제가 지워져 건너뜀") }.map { it.level }).containsExactly(Level.WARN, Level.WARN)
     }
 
     private fun payment() = PaymentInfo("", BigDecimal.ZERO, "KRW", ZonedDateTime.now(), null)
