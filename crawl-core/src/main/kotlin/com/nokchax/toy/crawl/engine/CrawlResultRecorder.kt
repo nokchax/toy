@@ -18,10 +18,6 @@ import java.time.Clock
 import java.time.Duration
 import java.time.ZonedDateTime
 
-/**
- * 크롤 결과를 하나의 트랜잭션으로 저장한다.
- * 이미 본 항목, 보낼 알림, 실행 기록이 함께 커밋되므로 알림이 유실되거나 중복되지 않는다.
- */
 @Component
 class CrawlResultRecorder(
     private val crawlRepository: CrawlRepository,
@@ -37,24 +33,17 @@ class CrawlResultRecorder(
     @Transactional
     fun recordSuccess(crawl: Crawl, items: List<ExtractedItem>, startedAt: ZonedDateTime): CrawlRunResult {
         val now = ZonedDateTime.now(clock)
-        // 필터와 상관없이 뽑은 항목은 모두 "이미 본 항목"으로 저장한다.
-        // 나중에 필터를 바꿔도 예전 글이 새 글로 쏟아지지 않게 하기 위함.
         val seen = itemRepository.saveUnseen(crawl.id, items)
 
         val passed = items.applyFilters(crawl.filters)
         val hash = passed.resultHash()
 
-        // 값 추이: 필터를 통과한 첫 항목. 숫자가 없으면(품절 등) 원문만 남긴다
         val value = if (crawl.trackValue) passed.firstOrNull()?.let { valueRepository.save(it.toValue(crawl.id, now)) } else null
 
         val toNotify = when {
-            // 처음 실행이면 기준값만 저장하고 알리지 않는다 (DB 에 직접 등록한 경우 포함)
             crawl.lastRunAt == null -> null
-
-            crawl.notifyMode == NotifyMode.NEW_ITEMS -> passed.filter { it.hash !in seen }.ifEmpty { null }
-
+            crawl.notifyMode == NotifyMode.NEW_ITEMS -> passed.filter { it.identityHash !in seen }.ifEmpty { null }
             crawl.notifyMode == NotifyMode.CHANGED -> passed.takeIf { hash != crawl.lastHash }
-
             else -> passed
         }
 
@@ -106,15 +95,13 @@ data class CrawlRunResult(
     val notifiedCount: Int = 0,
     val error: String? = null,
     val disabled: Boolean = false,
-    /** 값 추이를 켠 크롤이 이번에 읽은 숫자 */
     val value: BigDecimal? = null,
 )
 
-fun ExtractedItem.toValue(crawlId: Long, observedAt: ZonedDateTime) = CrawlValue(crawlId, observedAt, NumberParser.parse(text), text)
+fun ExtractedItem.toValue(crawlId: Long, observedAt: ZonedDateTime) = CrawlValue(crawlId, observedAt, NumberParser.parseFirstNumber(text), text)
 
-/** 처음 보는 항목만 "이미 본 항목"으로 저장하고, 원래 봤던 해시를 돌려준다 */
 fun CrawlItemRepository.saveUnseen(crawlId: Long, items: List<ExtractedItem>): Set<String> {
-    val seen = if (items.isEmpty()) emptySet() else findSeenHashes(crawlId, items.map { it.hash })
-    saveAll(items.filter { it.hash !in seen }.map { CrawlItem(crawlId, it.hash, it.text, it.url) })
+    val seen = if (items.isEmpty()) emptySet() else findSeenHashes(crawlId, items.map { it.identityHash })
+    saveAll(items.filter { it.identityHash !in seen }.map { CrawlItem(crawlId, it.identityHash, it.text, it.url) })
     return seen
 }

@@ -5,7 +5,6 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import java.time.Duration
 
-/** 실제 브라우저가 필요한 경우는 테스트하지 않는다 (CI 에 브라우저가 없음). 연결 실패 처리만 본다. */
 class BrowserFetcherTest {
 
     @Test

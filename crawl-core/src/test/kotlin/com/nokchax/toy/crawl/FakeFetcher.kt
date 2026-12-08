@@ -8,7 +8,6 @@ import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Primary
 
-/** 네트워크 대신 미리 넣어둔 HTML 을 돌려준다. 받은 요청은 requests 에 남긴다. */
 class FakeFetcher : Fetcher {
     private val pages = mutableMapOf<String, String>()
     private val failures = mutableMapOf<String, String>()

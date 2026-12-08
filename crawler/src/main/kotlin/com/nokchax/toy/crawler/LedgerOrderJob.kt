@@ -25,11 +25,6 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZonedDateTime
 
-/**
- * 가계부 7단계: 카드 결제를 네이버페이 결제내역과 금액 · 시각으로 맞춘다.
- * 찾아볼 결제가 있을 때만 브라우저를 연다. 맞추면 품목 요약을 질문의 답으로 달고 (LedgerOrderService), 품목 · 분류는 bot 이 만든다.
- * 네이버 로그인은 주인 계정 하나라서 주인 채팅의 결제만 본다.
- */
 @Component
 class LedgerOrderJob(
     private val orderService: LedgerOrderService,
@@ -43,19 +38,16 @@ class LedgerOrderJob(
     private val log = KotlinLogging.logger {}
     private val chatId = toyProperties.ownerChatId
 
-    /** 로그인이 풀렸다고 마지막으로 알린 때 (같은 알림을 자주 보내지 않는다) */
     private var loginNoticeAt: Instant? = null
 
-    /** 로그인이 풀리면 매분 브라우저를 열지 않도록 잠깐 쉰다 */
     private var pausedUntil: Instant? = null
 
     @Scheduled(fixedDelayString = "\${toy.ledger.order.interval:60s}", initialDelayString = "\${toy.ledger.order.initial-delay:30s}")
     fun tick() {
-        inJob("ledger-order") { lookup() }
+        inJob("ledger-order") { matchDuePayments() }
     }
 
-    /** 맞춘 결제 수 */
-    fun lookup(): Int {
+    fun matchDuePayments(): Int {
         if (!browser.enabled || chatId == 0L) return 0
         val now = ZonedDateTime.now(clock)
         if (pausedUntil?.isAfter(now.toInstant()) == true) return 0
@@ -70,7 +62,6 @@ class LedgerOrderJob(
                 matched
             }
         } catch (e: OrderLoginRequiredException) {
-            // 찾아본 횟수는 쓰지 않는다. 다시 로그인하면 이어서 찾는다 (그동안 질문은 그대로 나간다)
             log.warn { "네이버 로그인이 풀림. ${LOGIN_PAUSE.toMinutes()}분 쉼" }
             pausedUntil = now.toInstant().plus(LOGIN_PAUSE)
             notifyLoginRequired(now)
@@ -84,7 +75,6 @@ class LedgerOrderJob(
         }
     }
 
-    /** 결제 하나를 주문내역과 맞춘다. 맞췄으면 true, 못 찾으면 다음 때를 잡고 false */
     private fun matchOne(session: BrowserSession, payments: List<NaverPayment>, lookup: OrderLookup, now: ZonedDateTime): Boolean {
         val candidates = orderService.unused(chatId, payments.map { naverPay.toOrder(it, emptyList()) })
         val order = orderService.match(lookup, candidates)
@@ -93,7 +83,6 @@ class LedgerOrderJob(
             return false
         }
         val payment = payments.first { it.id == order.externalId }
-        // 네이버 주문이면 상세에서 품목마다. 읽지 못하면 결제내역의 대표 이름으로
         val items = payment.orderNo?.takeIf { payment.hasItems }?.let { orderNo ->
             runCatching { naverPay.orderItems(session, orderNo) }.getOrElse {
                 log.warn(it) { "주문 상세의 품목을 읽지 못해 결제내역의 대표 이름으로 씀" }

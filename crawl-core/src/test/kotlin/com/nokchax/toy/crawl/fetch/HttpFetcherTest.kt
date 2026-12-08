@@ -9,7 +9,6 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.net.InetSocketAddress
 
-/** 로컬 HTTP 서버로 실제 요청 경로를 확인한다 (외부 네트워크 사용 안 함). */
 class HttpFetcherTest {
     private lateinit var server: HttpServer
     private val fetcher = HttpFetcher(CrawlProperties())
@@ -50,7 +49,7 @@ class HttpFetcherTest {
 
     @Test
     fun `리다이렉트를 따라가고 최종 url 을 돌려준다`() {
-        assertThat(fetcher.fetch("$base/old").url).isEqualTo("$base/board")
+        assertThat(fetcher.fetch("$base/old").finalUrl).isEqualTo("$base/board")
     }
 
     @Test

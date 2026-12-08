@@ -15,17 +15,13 @@ data class ExtractedItem(
     val text: String,
     val url: String?,
 ) {
-    /** 항목을 구분하는 기준 (새 항목 판별용). 링크가 있으면 링크, 없으면 텍스트. */
-    val hash: String = (url ?: text).sha256()
+    val identityHash: String = (url ?: text).sha256()
 
-    /** 항목의 내용 (변경 감지용). 링크가 같아도 텍스트가 바뀌면 달라진다. */
     val contentHash: String = "$text\n${url ?: ""}".sha256()
 }
 
-/** CHANGED 모드에서 직전 결과와 비교하는 해시 */
 fun List<ExtractedItem>.resultHash(): String = joinToString("\n") { it.contentHash }.sha256()
 
-/** 이전 값을 알림에 보여주기 위해 저장하는 결과 텍스트. 줄마다 항목 하나, 전체 길이를 제한한다. */
 fun List<ExtractedItem>.snapshot(maxLength: Int = Crawl.SNAPSHOT_LENGTH): String {
     val builder = StringBuilder()
     for (item in this) {
@@ -51,7 +47,7 @@ class Extractor(
 
         return select(document, selector, type)
             .mapNotNull { it.toItem() }
-            .distinctBy { it.hash }
+            .distinctBy { it.identityHash }
             .take(properties.maxItems)
     }
 
@@ -73,7 +69,6 @@ class Extractor(
         return ExtractedItem(text.ifBlank { url!! }.ellipsis(1024), url?.ellipsis(2048))
     }
 
-    /** 화면에 보이는 글자만 읽는다. display:none 이나 hidden 으로 숨긴 자손은 뺀다. */
     private fun Element.visibleText(): String {
         if (select(HIDDEN).isEmpty()) return text().trim()
         val copy = clone()
@@ -81,7 +76,6 @@ class Extractor(
         return copy.text().trim()
     }
 
-    /** 자기 자신 → 조상 → 자손 순서로 링크를 찾는다. */
     private fun Element.link(): String? {
         val anchor = closest("a[href]") ?: selectFirst("a[href]") ?: return null
         return anchor.absUrl("href").ifBlank { null }

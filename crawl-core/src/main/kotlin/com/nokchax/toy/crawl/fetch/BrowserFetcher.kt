@@ -18,10 +18,6 @@ import org.springframework.stereotype.Component
 import java.net.URI
 import java.time.Duration
 
-/**
- * 계속 떠 있는 원격 브라우저(Selenium, compose 의 browser 서비스)에 붙어서 JS 를 실행한 뒤의 HTML 을 받는다.
- * 브라우저 프로세스는 컨테이너가 유지하고, 요청마다 세션(탭)만 열고 닫는다.
- */
 @Component
 class BrowserFetcher(
     private val properties: CrawlProperties,
@@ -32,7 +28,7 @@ class BrowserFetcher(
         val driver = connect()
         try {
             driver.get(url)
-            waitFor?.let { waitUntilPresent(driver, it) }
+            waitFor?.let { tryWaitUntilPresent(driver, it) }
             return FetchedPage(driver.currentUrl ?: url, driver.pageSource.orEmpty())
         } catch (e: TimeoutException) {
             throw FetchException("브라우저 페이지 로딩 시간 초과 (${properties.browser.pageLoadTimeout.seconds}초)", e)
@@ -52,8 +48,7 @@ class BrowserFetcher(
         return remoteDriver(address, options, properties.browser.readTimeout, "브라우저에 연결하지 못함")
     }
 
-    /** 안 나타나도 지금 HTML 로 진행한다. 항목이 없으면 실행 쪽에서 실패로 기록한다. */
-    private fun waitUntilPresent(driver: WebDriver, waitFor: WaitFor) {
+    private fun tryWaitUntilPresent(driver: WebDriver, waitFor: WaitFor) {
         val by = when (waitFor.selectorType) {
             SelectorType.CSS -> By.cssSelector(waitFor.selector)
             SelectorType.XPATH -> By.xpath(waitFor.selector)
@@ -69,7 +64,6 @@ class BrowserFetcher(
     }
 }
 
-/** 원격 브라우저(Selenium)에 세션을 연다. 연결하지 못하면 "failure: 이유" 로 FetchException */
 internal fun remoteDriver(address: String, options: Capabilities, readTimeout: Duration, failure: String): WebDriver = try {
     RemoteWebDriver.builder().oneOf(options).config(ClientConfig.defaultConfig().baseUri(URI(address)).readTimeout(readTimeout)).build()
 } catch (e: WebDriverException) {

@@ -17,7 +17,6 @@ import org.springframework.context.annotation.Import
 import java.math.BigDecimal
 import java.time.ZonedDateTime
 
-/** 값 추이: 켜기 → 실행마다 값 저장 → 조회 · 삭제 */
 @SpringBootTest
 @Import(FakeFetcherConfig::class)
 class CrawlValueFlowTest(

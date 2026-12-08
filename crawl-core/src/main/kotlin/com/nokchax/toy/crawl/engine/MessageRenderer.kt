@@ -33,12 +33,6 @@ object MessageRenderer {
         return builder.toString()
     }
 
-    /**
-     * CHANGED 모드 알림. 이전 결과(previous)와 비교해서
-     * - 값 하나 → 하나: "이전 / 현재" 와 마지막 숫자의 변동폭
-     * - 목록: 추가된 항목(+)과 사라진 항목(-)
-     * previous 가 없으면(이전 버전에서 등록한 크롤) 현재 목록만 보여준다.
-     */
     fun changed(name: String, previous: List<String>?, current: List<ExtractedItem>, maxItems: Int): String {
         if (previous == null) return items(name, NotifyMode.CHANGED, current, maxItems)
         val before = previous.filter { it.isNotBlank() }
@@ -67,7 +61,6 @@ object MessageRenderer {
         }.ellipsis(NotificationMessage.MAX_LENGTH)
     }
 
-    /** 빈 줄 하나 + 앞 maxItems 개 + 남은 수. 비었으면 아무것도 쓰지 않는다 */
     private fun <T> StringBuilder.section(list: List<T>, maxItems: Int, line: (T) -> String) {
         if (list.isEmpty()) return
         append("\n")
@@ -77,7 +70,6 @@ object MessageRenderer {
 
     private val NUMBER = Regex("""-?\d[\d,]*(\.\d+)?""")
 
-    /** 두 값의 마지막 숫자를 비교한다. "2,249,000원" → "2,204,000원" 이면 "-45,000 (-2.0%)" */
     fun delta(before: String, after: String): String? {
         val b = lastNumber(before) ?: return null
         val a = lastNumber(after) ?: return null

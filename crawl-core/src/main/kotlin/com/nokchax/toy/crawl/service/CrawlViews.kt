@@ -5,7 +5,6 @@ import com.nokchax.toy.crawl.extract.ExtractedItem
 import java.math.BigDecimal
 import java.time.ZonedDateTime
 
-/** 트랜잭션 밖(텔레그램 핸들러, MCP)으로 내보내는 읽기 전용 모델 */
 data class CrawlView(
     val id: Long,
     val name: String,
@@ -64,7 +63,6 @@ data class HistoryView(
     val error: String?,
 )
 
-/** 값 추이의 값 하나. value 가 null 이면 숫자를 못 읽은 것 (품절 등) */
 data class ValueView(
     val observedAt: ZonedDateTime,
     val value: BigDecimal?,
@@ -75,7 +73,6 @@ data class ValueView(
     }
 }
 
-/** 값 추이를 켜거나 끈 결과. 켰으면 지금 읽은 값을 함께 준다 */
 data class TrackResult(
     val crawl: CrawlView,
     val value: ValueView?,

@@ -8,7 +8,6 @@ import java.time.Clock
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
-/** 브라우저 없이: 결제내역 한 줄 + 품목 → 질문에 다는 품목 요약 */
 class NaverPayCollectorTest {
     private val collector = NaverPayCollector(Clock.system(ZoneId.of("Asia/Seoul")))
     private val payment = NaverPayment(
