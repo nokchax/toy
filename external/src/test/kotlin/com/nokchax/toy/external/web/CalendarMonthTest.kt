@@ -90,7 +90,6 @@ class CalendarMonthTest {
         val events = listOf(
             event("치과", "2026-12-02 15:00", "2026-12-02 16:00"),
             event("회식", "2026-12-08 19:00", "2026-12-08 21:00"),
-            // 지난 날부터 오늘까지 걸친 일정은 날마다 나뉜다
             event("출장", "2026-12-09", "2026-12-10", allDay = true),
             event("점심", "2026-12-10 12:00", "2026-12-10 13:00"),
             event("공연", "2026-12-20 19:00", "2026-12-20 21:00"),
@@ -101,20 +100,19 @@ class CalendarMonthTest {
         assertThat(page.count).isEqualTo(5)
         assertThat(page.upcoming.map { it.label }).containsExactly("12월 10일 목요일", "12월 20일 일요일")
         assertThat(page.upcoming.first().rows.map { it.title }).containsExactly("출장", "점심")
-        assertThat(page.past.map { it.label }).containsExactly("12월 9일 수요일", "12월 8일 화요일", "12월 2일 수요일")
-        assertThat(page.past.first().rows.map { it.title }).containsExactly("출장")
-        // 지난 날 칸도 그 날 일정 묶음(#d-날짜)으로 이어진다
-        assertThat(cell(page, "2026-12-02")).extracting("linked", "anchor").containsExactly(true, page.past.last().anchor)
+        assertThat(page.pastNewestFirst.map { it.label }).containsExactly("12월 9일 수요일", "12월 8일 화요일", "12월 2일 수요일")
+        assertThat(page.pastNewestFirst.first().rows.map { it.title }).containsExactly("출장")
+        assertThat(cell(page, "2026-12-02")).extracting("linked", "anchor").containsExactly(true, page.pastNewestFirst.last().anchor)
     }
 
     @Test
     fun `지난 일정이 없으면 지난 목록은 비고, 지난 달을 보면 모두 지난 일정이다`() {
         val dentist = event("치과", "2026-12-02 15:00", "2026-12-02 16:00")
 
-        assertThat(CalendarMonth.of(december, listOf(dentist), today).past).isEmpty()
+        assertThat(CalendarMonth.of(december, listOf(dentist), today).pastNewestFirst).isEmpty()
 
         val later = CalendarMonth.of(december, listOf(dentist), LocalDate.of(2027, 1, 5))
         assertThat(later.upcoming).isEmpty()
-        assertThat(later.past.map { it.label }).containsExactly("12월 2일 수요일")
+        assertThat(later.pastNewestFirst.map { it.label }).containsExactly("12월 2일 수요일")
     }
 }

@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""verify-toy 용 가짜 구글 캘린더 (Calendar API v3 events 응답 모양 + 서비스 계정 토큰). 127.0.0.1 에만 연다.
-
-사용: fake-gcal.py <port> <요청 기록 파일> <캘린더 id>
-POST /token                                   → {"access_token":"verify-fake-token","expires_in":3600}
-GET  /calendar/v3/calendars/<캘린더 id>/events → 한국 시간 오늘 기준 고정 일정 (지난 날 · 오늘 · 앞으로), timeMin ~ timeMax 에 걸친 것만
-그 밖의 캘린더(공휴일 캘린더 등)는 빈 목록. 받은 요청은 한 줄씩 기록 파일에 남긴다 (앱이 구글 대신 여기로 왔다는 증거).
-읽기만 한다: 일정 추가 · 수정 · 삭제(POST · PATCH · DELETE events)는 405.
-"""
 import json
 import re
 import sys
@@ -33,7 +25,9 @@ def all_day(eid, title, first, last):
 
 
 def events(today):
-    d = lambda n: today + timedelta(days=n)  # noqa: E731
+    def d(n):
+        return today + timedelta(days=n)
+
     return [
         timed("v1", "치과", d(-6), "15:00", "16:00", "강남"),
         timed("v2", "회식", d(-3), "19:00", "21:00"),
@@ -44,8 +38,7 @@ def events(today):
     ]
 
 
-def span(e):
-    """일정이 걸친 [시작, 끝) 을 날짜로 (범위 비교용)"""
+def days_end_exclusive(e):
     s, t = e["start"], e["end"]
     if "date" in s:
         return date.fromisoformat(s["date"]), date.fromisoformat(t["date"])
@@ -90,7 +83,7 @@ class Handler(BaseHTTPRequestHandler):
         q = parse_qs(url.query)
         lo, hi = day_of(q["timeMin"][0]), day_of(q["timeMax"][0])
         today = datetime.now(SEOUL).date()
-        items = [e for e in events(today) if span(e)[0] < hi and span(e)[1] > lo]
+        items = [e for e in events(today) if days_end_exclusive(e)[0] < hi and days_end_exclusive(e)[1] > lo]
         self.reply(200, {"items": items})
 
     def do_PATCH(self):

@@ -71,7 +71,6 @@ cmd_launch() {
   local ext_port int_port bot_port fx_port gcal_port
   ext_port=$(free_port); int_port=$(free_port); bot_port=$(free_port); fx_port=$(free_port); gcal_port=$(free_port)
   umask 077
-  # 가짜 구글 캘린더용 일회용 서비스 계정 키. 실행마다 새로 만들고, token_uri 가 로컬 가짜 서버라 구글에 닿지 않는다
   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$inst/gcal-key.pem" 2>/dev/null
   local gcal_key
   gcal_key=$(jq -n --rawfile pk "$inst/gcal-key.pem" --arg uri "http://127.0.0.1:$gcal_port/token" \
@@ -113,7 +112,6 @@ EOF
     echo $! >"$inst/fx.pid"
   )
   : >"$inst/logs/fx-requests.log"
-  # 가짜 구글 캘린더 (오늘 기준 지난 날 · 오늘 · 앞으로 일정). 받은 요청은 instance/logs/gcal-requests.log 에 남는다
   (
     cd "$inst"
     nohup python3 "$SKILL_DIR/scripts/fake-gcal.py" "$gcal_port" "$inst/logs/gcal-requests.log" verify-calendar </dev/null >"$inst/logs/gcal.log" 2>&1 &
@@ -349,9 +347,8 @@ cmd_tg() {
 }
 
 # external 화면 캡처 (Playwright + 설치된 Chrome). verify 프로필이라 로그인 없이 owner 로 열린다.
-# 127.0.0.1 밖 요청(웹 폰트 등)은 막고 그 목록을 남긴다. verify-toy shot <기능> <단계> <경로> [폭] [높이]
+# 127.0.0.1 밖 요청(웹 폰트 등)은 막고 그 목록을 남긴다. verify-toy shot <기능> <단계> <경로> [폭] [높이] [--click <CSS 선택자>]
 cmd_shot() {
-  # --click <CSS 선택자>: 열고 그것을 누른 뒤 보이는 화면을 찍는다 (예: 달력 칸 'a.cal-day[href="#d-2026-12-02"]')
   local click="" args=()
   while [[ $# -gt 0 ]]; do
     case $1 in
@@ -380,7 +377,6 @@ cmd_fx_log() {
   tee "$f.res.txt" <"$(inst_dir)/logs/fx-requests.log"
 }
 
-# 가짜 구글 캘린더가 받은 요청 (구글 대신 여기로 왔다는 증거). verify-toy gcal-log <기능> <단계>
 cmd_gcal_log() {
   local f; f=$(step_file "$1" "$2")
   echo "fake google calendar requests ($(env_get TOY_CALENDAR_BASE_URL))" >"$f.req.txt"
@@ -440,7 +436,7 @@ usage() {
   build [앱...]                          bootJar 빌드 (기본: 네 앱 모두)
   launch [앱...] [--browser]             새 실행 폴더에 앱 띄우기 (기본: external internal). --browser: compose 의 browser 도
   tg   <기능> <단계> "<명령>" [--reply-to id] | --callback "<데이터>" <메시지 id>   가짜 텔레그램 업데이트 → bot 답
-  shot <기능> <단계> <경로> [폭] [높이]    external 화면 Playwright 캡처 (png · aria · 막은 요청)
+  shot <기능> <단계> <경로> [폭] [높이] [--click 선택자]   external 화면 Playwright 캡처 (png · aria · 막은 요청). --click: 누른 뒤 보이는 화면
   fx-log <기능> <단계>                   가짜 환율 서버가 받은 요청
   gcal-log <기능> <단계>                 가짜 구글 캘린더가 받은 요청
   doctor                                 이 인스턴스를 몰아도 되는지 읽기 전용 점검
