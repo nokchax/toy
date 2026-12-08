@@ -24,6 +24,7 @@ Preconditions:
 - **로그인 없이 열림.** `$V web web-pages ledger /ledger` → `HTTP/1.1 200` (운영이면 302).
 - **가계부 · 통계 화면 (`web-ledger`).** 휴대폰 폭: `$V shot web-pages ledger /ledger`, 데스크톱: `$V shot web-pages ledger-desktop /ledger 1280 900`. 출력 `status 200 final http://127.0.0.1:<포트>/ledger title 가계부 <년> <월>월 · Sandbox`. `<NN>-ledger.png` 에 합계(보낸 금액, 외화는 환산 원화), "어디에 썼나요" 막대, 달력 칸의 금액, 결제 내역(`12.99 USD ≈18,186원`), "달마다" 막대. `<NN>-ledger.aria.txt` 에 `navigation "메뉴"`, `heading "어디에 썼나요"`, 합계 글자.
 - **나머지 화면 (`web-other`).** `$V shot web-pages habits /habits`, `$V shot web-pages crawls /crawls`, `$V shot web-pages calendar /calendar`. 각각 `status 200`, 제목 `습관 · Sandbox` · `크롤 · Sandbox` · 캘린더.
+- **캘린더 일정 · 지난 일정 (`web-other`).** 일정은 가짜 구글 캘린더(SKILL.md)의 오늘 기준 고정 일정이다. `$V shot web-pages calendar /calendar` 의 `<NN>-calendar.aria.txt` 에서 `heading "일정"` 아래 첫 날이 `<오늘> · 오늘` (출장 · 점심 약속), 그 뒤 공연 · 휴가. `heading "지난 일정"` 아래에 어제(출장) · 3일 전(회식) · 6일 전(치과)이 최근 날부터. 이 달 초라 지난 날이 이 달에 없으면 지난 일정 섹션이 없다 (정상). 지난 날 누르기: `$V shot web-pages calendar-click-past /calendar 430 932 --click 'a.cal-day[href="#d-<6일 전 날짜>"]'` → 출력 `final …/calendar#d-<날짜> … clicked …`, `.png` 에 지난 일정의 그 날 묶음이 강조(옅은 파란 바탕)되어 보인다. `$V gcal-log web-pages calendar-gcal` 에 `POST /token` 과 `GET /calendar/v3/calendars/verify-calendar/events?…` — 구글이 아니라 가짜 서버로 왔다.
 - **막은 요청.** `<NN>-*.blocked.txt` 에 `https://fonts.googleapis.com/...` (웹 폰트). 127.0.0.1 밖으로 나간 요청은 없다.
 - **운영 보호 (`web-login-wall` · `web-verify-guard`).** 테스트로 고정돼 있다: `./gradlew :external:test --tests '*ExternalApplicationTest*'` (verify 없으면 `/ledger` · `/calendar` · `/habits` · `/crawls` · `/theme` 가 302 → `/login`), `./gradlew :common:test --tests '*VerifyProfileGuardTest*'` (dev · prod 프로필, MySQL, 루프백이 아닌 주소면 시작 거부). 실제 jar 로 보려면 `SPRING_PROFILES_ACTIVE=local,verify,prod` 또는 `SERVER_ADDRESS=0.0.0.0` 로 external jar 를 띄워 `verify 프로필은 …(운영 보호)` 로 멈추고 Flyway · Hikari 로그가 없는지 본다.
 
@@ -34,5 +35,6 @@ Preconditions:
 - 로그인 없이 들이는 것은 루프백 요청뿐이고, 앱이 `server.address=127.0.0.1` 이 아니면 뜨지 않는다. `launch` 가 `SERVER_ADDRESS=127.0.0.1` 을 넣는다.
 - 캡처는 웹 폰트를 막아서 대체 글꼴로 그려진다. 글꼴 · 정확한 픽셀이 아니라 내용과 배치를 본다.
 - 첫 `shot` 은 `playwright-core` 를 `~/.cache/verify-toy/tools/` 에 설치한다 (npm 레지스트리에서 받음). Google Chrome 이 설치돼 있어야 한다.
-- 캘린더 화면은 구글 캘린더 설정이 비어 있어 "설정이 없다" 상태로 그려진다. 일정 내용은 검증하지 않는다.
+- 캘린더 화면의 일정은 가짜 구글 캘린더에서 온다. 실제 구글 캘린더 연동(서비스 계정 인증 · 공휴일 캘린더 내용)은 이 스킬로 검증하지 않는다.
+- `shot --click` 은 누른 뒤 보이는 화면(뷰포트)만 찍는다. 누른 곳이 페이지 끝 가까이면 그 묶음이 화면 맨 위가 아니라 아래쪽에 보인다.
 - 화면의 "통계에서 빼기" 스위치 · 탭 밀기는 브라우저 스크립트(ledger.js · swipe.js)라 캡처만으로는 동작을 보지 않는다. 필요하면 `scripts/shot.mjs` 를 고쳐 클릭 단계를 넣는다.
