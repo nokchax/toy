@@ -356,7 +356,7 @@ a.cal-day[href]:hover { background: var(--soft); }
 .agenda-day { margin: 0 -12px; padding: 2px 12px 6px; border-radius: 14px; scroll-margin-top: 16px; transition: background-color .3s ease; }
 .agenda-day:target { background: var(--accent-bg); animation: picked-day 1.2s ease-out; }
 .agenda-day:target .day { color: var(--accent); font-weight: 700; }
-.agenda-day:target .avatar { background: var(--bg); }
+.agenda-day:target .avatar:not(.all-day) { background: var(--bg); }
 @keyframes picked-day { 0%, 30% { box-shadow: 0 0 0 2px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
 @media (prefers-reduced-motion: reduce) { .agenda-day:target { animation: none; } }
 .cal-day.picked { background: var(--accent-bg); border-radius: 10px; }
