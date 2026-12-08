@@ -10,6 +10,7 @@
 set -euo pipefail
 
 REPO=$(cd "$(dirname "$0")/../../../.." && pwd)
+SKILL_DIR=$(cd "$(dirname "$0")/.." && pwd)
 HOME_DIR=${VERIFY_TOY_HOME:-$HOME/.cache/verify-toy}
 APPS_ALL="external internal bot crawler"
 
@@ -53,7 +54,11 @@ cmd_build() {
 
 # ---------------------------------------------------------------- launch
 cmd_launch() {
-  local apps=${*:-external internal}
+  local browser=0 apps=()
+  for x in "$@"; do
+    if [[ $x == --browser ]]; then browser=1; else apps+=("$x"); fi
+  done
+  [[ ${#apps[@]} -gt 0 ]] || apps=(external internal)
   local id; id=$(date +%Y%m%d-%H%M%S)
   local run="$HOME_DIR/$id" inst="$HOME_DIR/$id/instance"
   mkdir -p "$inst/logs" "$run/evidence"
@@ -61,11 +66,14 @@ cmd_launch() {
 
   # 가짜 설정. 실제 비밀값은 하나도 없다. 이 파일은 저장소 밖(실행 폴더)에만 생긴다.
   # 이름을 .env 로 두지 않는다: 앱이 작업 폴더의 .env 를 스스로 읽기 때문에, 그 경로는 비워 둔다.
-  local ext_port int_port
-  ext_port=$(free_port); int_port=$(free_port)
+  # verify 프로필: 로그인 없이 owner 로 화면 열기(external) · 가짜 텔레그램 업데이트 입구(bot).
+  #   앱이 dev · prod 프로필, H2 가 아닌 DB, 루프백이 아닌 server.address 와 함께면 뜨지 않는다 (VerifyProfile).
+  local ext_port int_port bot_port fx_port
+  ext_port=$(free_port); int_port=$(free_port); bot_port=$(free_port); fx_port=$(free_port)
   umask 077
   cat >"$inst/verify.env" <<EOF
-SPRING_PROFILES_ACTIVE=local
+SPRING_PROFILES_ACTIVE=local,verify
+SERVER_ADDRESS=127.0.0.1
 TOY_OWNER_CHAT_ID=1001
 TOY_HOOK_API_KEY=verify-hook-$(openssl rand -hex 12)
 TOY_INTERNAL_API_KEY=verify-internal-$(openssl rand -hex 12)
@@ -73,22 +81,34 @@ TOY_EXTERNAL_NAVER_CLIENT_ID=verify-fake-client
 TOY_EXTERNAL_NAVER_CLIENT_SECRET=verify-fake-secret
 TOY_EXTERNAL_NAVER_ALLOWED_IDS=
 TOY_TELEGRAM_TOKEN=
-TOY_TELEGRAM_ALLOWED_CHAT_IDS=
+TOY_TELEGRAM_ALLOWED_CHAT_IDS=1001
+TOY_VERIFY_BOT_PORT=$bot_port
 TOY_ANTHROPIC_API_KEY=
 TOY_CLAUDE_CODE_OAUTH_TOKEN=
 TOY_GOOGLE_CALENDAR_ID=
 TOY_GOOGLE_SERVICE_ACCOUNT_KEY=
 TOY_LOGS_OPENSEARCH_URL=
-TOY_CRAWL_BROWSER_URL=
+TOY_LEDGER_FX_BASE_URL=http://127.0.0.1:$fx_port/v1
+TOY_CRAWL_BROWSER_URL=$([[ $browser == 1 ]] && echo "http://127.0.0.1:4444")
 EXTERNAL_PORT=$ext_port
 INTERNAL_PORT=$int_port
+FX_PORT=$fx_port
 EOF
   umask 022
   git -C "$REPO" rev-parse HEAD >"$inst/git-rev"
   git -C "$REPO" status --porcelain >"$inst/git-dirty"
 
+  # 가짜 환율 서버 (Frankfurter 대신). 받은 요청은 instance/logs/fx-requests.log 에 남는다
+  (
+    cd "$inst"
+    nohup python3 "$SKILL_DIR/scripts/fake-fx.py" "$fx_port" "$inst/logs/fx-requests.log" </dev/null >"$inst/logs/fx.log" 2>&1 &
+    echo $! >"$inst/fx.pid"
+  )
+  : >"$inst/logs/fx-requests.log"
+  [[ $browser == 1 ]] && browser_up "$id"
+
   local jh; jh=$(java_home)
-  for a in $apps; do
+  for a in "${apps[@]}"; do
     local jar; jar=$(ls "$REPO/$a/build/libs/$a-"*.jar 2>/dev/null | head -1)
     [[ -n "$jar" ]] || die "$a jar 가 없다. 먼저 'verify-toy build $a'"
     cp "$jar" "$inst/$a.jar"
@@ -101,7 +121,7 @@ EOF
       cd "$inst"
       # shellcheck disable=SC2046
       env -i HOME="$inst" PATH="/usr/bin:/bin" JAVA_HOME="$jh" TZ=Asia/Seoul \
-        $(grep -vE '^(EXTERNAL_PORT|INTERNAL_PORT)=' verify.env) \
+        $(grep -vE '^(EXTERNAL_PORT|INTERNAL_PORT|FX_PORT)=' verify.env) \
         ${port:+SERVER_PORT=$port} \
         nohup "$jh/bin/java" -Xmx512m -jar "$inst/$a.jar" >"$inst/logs/$a.log" 2>&1 &
       echo $! >"$inst/$a.pid"
@@ -109,11 +129,36 @@ EOF
     log "$a 시작 (pid $(cat "$inst/$a.pid")${port:+, port $port})"
   done
 
-  for a in $apps; do wait_ready "$a" || { tail -40 "$inst/logs/$a.log" >&2; die "$a 가 준비되지 않았다"; }; done
+  printf '%s\n' "${apps[@]}" >"$inst/apps"
+  for a in "${apps[@]}"; do wait_ready "$a" || { tail -40 "$inst/logs/$a.log" >&2; die "$a 가 준비되지 않았다"; }; done
   echo "$id" >"$inst/apps.started"
-  printf '%s\n' $apps >"$inst/apps"
   log "준비 완료. run=$id  run dir=$run"
-  log "external http://127.0.0.1:$ext_port  internal http://127.0.0.1:$int_port"
+  log "external http://127.0.0.1:$ext_port  internal http://127.0.0.1:$int_port  bot 입구 http://127.0.0.1:$bot_port  환율 http://127.0.0.1:$fx_port"
+}
+
+# 크롤용 원격 브라우저: 저장소 compose.yaml 의 browser 서비스만, 이 실행 전용 compose 프로젝트로 띄운다.
+# - 저장소 .env 를 읽지 않게 --env-file 로 가짜 값 파일을 주고, APP_HOME 을 실행 폴더로 둔다 (다른 서비스는 띄우지 않는다)
+# - compose 가 container_name(toy-browser) · 포트(127.0.0.1:4444)를 고정하므로, 이미 떠 있으면 충돌로 멈춘다 (남의 컨테이너를 건드리지 않음)
+browser_up() {
+  local id=$1 inst; inst=$(inst_dir)
+  command -v docker >/dev/null || die "docker 가 없다 (colima start 후 다시)"
+  mkdir -p "$inst/compose"
+  : >"$inst/compose/.env"
+  umask 077
+  printf 'TOY_LOGS_PASSWORD=verify-unused-%s\nTOY_ORDER_BROWSER_VNC_PASSWORD=verify-unused-%s\n' "$(openssl rand -hex 6)" "$(openssl rand -hex 6)" >"$inst/compose/fake.env"
+  umask 022
+  echo "verify-toy-$id" >"$inst/compose/project"
+  compose up -d browser >&2 || die "browser 를 띄우지 못했다 (이미 toy-browser 가 떠 있거나 4444 가 쓰이는 중일 수 있다)"
+  for _ in $(seq 1 60); do
+    curl -fsS http://127.0.0.1:4444/status 2>/dev/null | grep -q '"ready": *true' && { log "browser 준비됨 (compose 프로젝트 verify-toy-$id)"; return 0; }
+    sleep 2
+  done
+  die "browser 가 준비되지 않았다"
+}
+
+compose() {
+  local inst; inst=$(inst_dir)
+  APP_HOME="$inst/compose" docker compose -f "$REPO/compose.yaml" -p "$(cat "$inst/compose/project")" --env-file "$inst/compose/fake.env" "$@"
 }
 
 wait_ready() {
@@ -147,17 +192,27 @@ cmd_doctor() {
     local pid; pid=$(cat "$inst/$a.pid")
     check "$a pid $pid 살아 있음" "kill -0 $pid 2>/dev/null"
     check "$a pid 가 이 실행의 jar 를 돌림" "ps -o command= -p $pid | grep -qF '$inst/$a.jar'"
-    check "$a local 프로필" "grep -q 'profile is active: \"local\"' '$inst/logs/$a.log'"
+    check "$a local · verify 프로필 (dev · prod 아님)" "grep -q 'profiles are active: \"local\", \"verify\"' '$inst/logs/$a.log'"
     check "$a DB 가 실행 폴더의 H2 (MySQL 아님)" "grep -q 'Database: jdbc:h2:file:./data/toy' '$inst/logs/$a.log' && ! grep -qi 'jdbc:mysql' '$inst/logs/$a.log'"
     case $a in
       external | internal)
         local port; port=$(env_get "$(echo "$a" | tr a-z A-Z)_PORT")
-        check "$a 포트 $port 를 이 pid 가 연다" "lsof -nP -a -p $pid -iTCP:$port -sTCP:LISTEN >/dev/null"
+        check "$a 포트 $port 를 이 pid 가 127.0.0.1 에만 연다" "lsof -nP -a -p $pid -iTCP:$port -sTCP:LISTEN | grep -q '127.0.0.1:$port'"
         check "$a /health 200" "curl -fsS http://127.0.0.1:$port/health >/dev/null"
         ;;
-      bot) check "bot 이 텔레그램에 붙지 않음" "grep -q '텔레그램에 연결하지 않음' '$inst/logs/bot.log'" ;;
+      bot)
+        local bp; bp=$(env_get TOY_VERIFY_BOT_PORT)
+        check "bot 이 텔레그램에 붙지 않음" "grep -q '텔레그램에 연결하지 않음' '$inst/logs/bot.log'"
+        check "bot 가짜 업데이트 입구 $bp 를 이 pid 가 127.0.0.1 에만 연다" "lsof -nP -a -p $pid -iTCP:$bp -sTCP:LISTEN | grep -q '127.0.0.1:$bp'"
+        ;;
     esac
   done
+  check "가짜 환율 서버 살아 있음 (TOY_LEDGER_FX_BASE_URL=$(env_get TOY_LEDGER_FX_BASE_URL))" "kill -0 \$(cat '$inst/fx.pid') 2>/dev/null && [[ '$(env_get TOY_LEDGER_FX_BASE_URL)' == http://127.0.0.1:* ]]"
+  if [[ -f "$inst/compose/project" ]]; then
+    local proj; proj=$(cat "$inst/compose/project")
+    check "browser 컨테이너가 이 실행의 compose 프로젝트($proj)" "[[ \$(docker inspect -f '{{index .Config.Labels \"com.docker.compose.project\"}}' toy-browser 2>/dev/null) == '$proj' ]]"
+    check "browser /status ready" "curl -fsS http://127.0.0.1:4444/status | grep -q '\"ready\": *true'"
+  fi
   [[ -f "$inst/verify.env" ]] && check "internal 키가 가짜 키" "[[ \$(grep '^TOY_INTERNAL_API_KEY=' '$inst/verify.env') == *verify-internal-* ]]"
   return $ok
 }
@@ -237,11 +292,12 @@ cmd_sql() {
 }
 
 # 크롤 대상으로 쓸 로컬 정적 페이지 서버 (127.0.0.1 만). 외부 사이트를 긁지 않으려는 것이다.
-# verify-toy serve <html 파일>  → 실행 폴더 fixture/ 에 index.html 로 복사하고 주소를 출력한다
+# verify-toy serve <html 파일> [이름]  → 실행 폴더 fixture/ 에 <이름>(기본 index.html)으로 복사하고 주소를 출력한다
+# 같은 이름으로 다시 부르면 주소는 그대로 두고 내용만 바꾼다. 다른 이름은 다른 주소라 서로 덮지 않는다
 cmd_serve() {
-  local src=$1 inst; inst=$(inst_dir)
+  local src=$1 name=${2:-index.html} inst; inst=$(inst_dir)
   mkdir -p "$inst/fixture"
-  cp "$src" "$inst/fixture/index.html"
+  cp "$src" "$inst/fixture/$name"
   if [[ ! -f "$inst/fixture.pid" ]] || ! kill -0 "$(cat "$inst/fixture.pid")" 2>/dev/null; then
     local port; port=$(free_port)
     # cd 를 && 로 묶어 & 하면 묶음 전체가 이 셸의 stdout 을 쥔 채 남아 $(verify-toy serve) 가 끝나지 않는다
@@ -253,7 +309,50 @@ cmd_serve() {
     echo "FIXTURE_PORT=$port" >>"$inst/verify.env"
     for _ in $(seq 1 20); do curl -fsS "http://127.0.0.1:$port/" >/dev/null 2>&1 && break; sleep 0.5; done
   fi
-  echo "http://127.0.0.1:$(env_get FIXTURE_PORT)/index.html"
+  echo "http://127.0.0.1:$(env_get FIXTURE_PORT)/$name"
+}
+
+# 가짜 텔레그램 업데이트 → bot (verify 프로필 입구). 봇이 보냈을 답(JSON)이 돌아온다. 실제 발송 없음.
+# verify-toy tg <기능> <단계> "<명령 · 글>" [--reply-to <메시지 id>]
+# verify-toy tg <기능> <단계> --callback "<버튼 데이터>" <메시지 id>
+cmd_tg() {
+  local feature=$1 step=$2; shift 2
+  local chat; chat=$(env_get TOY_OWNER_CHAT_ID)
+  local update
+  if [[ ${1:-} == --callback ]]; then
+    update=$(jq -cn --arg d "$2" --argjson m "$3" --argjson c "$chat" '{update_id:1,callback_query:{id:"verify-cb",from:{id:$c},data:$d,message:{message_id:$m,chat:{id:$c}}}}')
+  else
+    local reply_to=0
+    [[ ${2:-} == --reply-to ]] && reply_to=$3
+    update=$(jq -cn --arg t "$1" --argjson c "$chat" --argjson r "$reply_to" '{update_id:1,message:({message_id:1,chat:{id:$c},from:{id:$c},text:$t} + (if $r > 0 then {reply_to_message:{message_id:$r}} else {} end))}')
+  fi
+  local f; f=$(step_file "$feature" "$step")
+  local url="http://127.0.0.1:$(env_get TOY_VERIFY_BOT_PORT)/verify/telegram/update"
+  printf 'POST %s\n%s\n' "$url" "$update" >"$f.req.txt"
+  curl -sS "$url" --data "$update" | jq . | tee "$f.res.txt"
+}
+
+# external 화면 캡처 (Playwright + 설치된 Chrome). verify 프로필이라 로그인 없이 owner 로 열린다.
+# 127.0.0.1 밖 요청(웹 폰트 등)은 막고 그 목록을 남긴다. verify-toy shot <기능> <단계> <경로> [폭] [높이]
+cmd_shot() {
+  local feature=$1 step=$2 path=$3 width=${4:-430} height=${5:-932}
+  local tools="$HOME_DIR/tools"
+  if [[ ! -d "$tools/node_modules/playwright-core" ]]; then
+    log "playwright-core 를 $tools 에 설치한다 (저장소 밖, 브라우저는 설치된 Google Chrome 을 쓴다)"
+    mkdir -p "$tools" && (cd "$tools" && { [[ -f package.json ]] || npm init -y >/dev/null; } && npm i --silent playwright-core@1 >&2)
+  fi
+  cp "$SKILL_DIR/scripts/shot.mjs" "$tools/shot.mjs"
+  local f; f=$(step_file "$feature" "$step")
+  local url="http://127.0.0.1:$(env_get EXTERNAL_PORT)$path"
+  echo "SHOT $url (${width}x${height})" >"$f.req.txt"
+  node "$tools/shot.mjs" "$url" "$f" "$width" "$height" | tee "$f.res.txt"
+}
+
+# 가짜 환율 서버가 받은 요청 (외부 대신 여기로 왔다는 증거). verify-toy fx-log <기능> <단계>
+cmd_fx_log() {
+  local f; f=$(step_file "$1" "$2")
+  echo "fake fx requests ($(env_get TOY_LEDGER_FX_BASE_URL))" >"$f.req.txt"
+  tee "$f.res.txt" <"$(inst_dir)/logs/fx-requests.log"
 }
 
 # 증거에 메모 한 줄 (무엇을 왜 했는지). verify-toy note <feature> <text>
@@ -274,6 +373,7 @@ cmd_cleanup() {
     # 이름으로 죽이지 않는다: 이 실행의 jar 를 돌리는 pid 인지 확인하고 그 pid 만 끈다
     local mine="$inst/$a.jar"
     [[ $a == fixture ]] && mine="http.server $(env_get FIXTURE_PORT)"
+    [[ $a == fx ]] && mine="fake-fx.py $(env_get FX_PORT)"
     if kill -0 "$pid" 2>/dev/null && ps -o command= -p "$pid" | grep -qF "$mine"; then
       kill "$pid"
       for _ in $(seq 1 30); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
@@ -284,6 +384,12 @@ cmd_cleanup() {
     fi
     [[ -f "$inst/logs/$a.log" ]] && cp "$inst/logs/$a.log" "$ev/logs/"
   done
+  [[ -f "$inst/logs/fx-requests.log" ]] && cp "$inst/logs/fx-requests.log" "$ev/logs/"
+  # 이 실행의 compose 프로젝트만 내린다 (다른 프로젝트의 toy-browser 는 건드리지 않는다)
+  if [[ -f "$inst/compose/project" ]]; then
+    compose logs browser >"$ev/logs/browser.log" 2>&1 || true
+    compose down >&2 && log "browser 컨테이너 내림 (compose 프로젝트 $(cat "$inst/compose/project"))"
+  fi
   # 키가 든 verify.env 와 DB · jar 는 지운다. 증거 폴더만 남긴다
   rm -rf "$inst"
   log "정리 끝. 증거: $ev"
@@ -298,17 +404,20 @@ usage() {
 
 사용법 (저장소 루트에서 .claude/skills/verify-toy/scripts/verify-toy ...):
   build [앱...]                          bootJar 빌드 (기본: 네 앱 모두)
-  launch [앱...]                         새 실행 폴더에 앱 띄우기 (기본: external internal)
+  launch [앱...] [--browser]             새 실행 폴더에 앱 띄우기 (기본: external internal). --browser: compose 의 browser 도
+  tg   <기능> <단계> "<명령>" [--reply-to id] | --callback "<데이터>" <메시지 id>   가짜 텔레그램 업데이트 → bot 답
+  shot <기능> <단계> <경로> [폭] [높이]    external 화면 Playwright 캡처 (png · aria · 막은 요청)
+  fx-log <기능> <단계>                   가짜 환율 서버가 받은 요청
   doctor                                 이 인스턴스를 몰아도 되는지 읽기 전용 점검
   hook <기능> <단계> [--app 앱] <본문>    결제 알림 웹훅 보내기 (external)
   web  <기능> <단계> <경로>               external 페이지 GET (로그인 없이)
   api  <기능> <단계> <METHOD> <경로> [json] internal REST
   mcp  <기능> <단계> <도구> [json 인자]    internal MCP tools/call
   sql  <기능> <단계> "<SELECT ...>"        실행 폴더 H2 를 읽기 전용으로 조회
-  serve <html 파일>                       크롤 대상 로컬 정적 페이지 (127.0.0.1) 띄우고 주소 출력
+  serve <html 파일> [이름]                크롤 대상 로컬 정적 페이지 (127.0.0.1) 띄우고 주소 출력 (이름 기본 index.html)
   note <기능> <글>                        증거에 메모
   evidence                               증거 폴더 경로
-  cleanup                                이 실행이 띄운 앱만 끄고 인스턴스 폴더 삭제 (증거는 남김)
+  cleanup                                이 실행이 띄운 앱 · 서버 · compose 프로젝트만 내리고 인스턴스 폴더 삭제 (증거는 남김)
 환경변수: VERIFY_TOY_HOME (기본 ~/.cache/verify-toy), VERIFY_TOY_RUN (특정 실행 id)
 EOF
 }
@@ -324,6 +433,9 @@ case $sub in
   mcp) cmd_mcp "$@" ;;
   sql) cmd_sql "$@" ;;
   serve) cmd_serve "$@" ;;
+  tg) cmd_tg "$@" ;;
+  shot) cmd_shot "$@" ;;
+  fx-log) cmd_fx_log "$@" ;;
   note) cmd_note "$@" ;;
   evidence) cmd_evidence ;;
   cleanup) cmd_cleanup ;;

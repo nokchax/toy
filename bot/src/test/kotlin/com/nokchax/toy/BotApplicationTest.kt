@@ -4,10 +4,12 @@ import com.nokchax.toy.bot.command.BotRequest
 import com.nokchax.toy.bot.command.CommandDispatcher
 import com.nokchax.toy.bot.command.CommandRegistry
 import com.nokchax.toy.bot.command.TextResponse
+import com.nokchax.toy.bot.telegram.VerifyTelegramEndpoint
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.context.ApplicationContext
 import org.springframework.test.context.ActiveProfiles
 
 @SpringBootTest
@@ -15,7 +17,13 @@ import org.springframework.test.context.ActiveProfiles
 class BotApplicationTest(
     @Autowired private val registry: CommandRegistry,
     @Autowired private val dispatcher: CommandDispatcher,
+    @Autowired private val context: ApplicationContext,
 ) {
+
+    @Test
+    fun `verify 프로필이 없으면(운영) 가짜 텔레그램 업데이트 입구가 없다`() {
+        assertThat(context.getBeanNamesForType(VerifyTelegramEndpoint::class.java)).isEmpty()
+    }
 
     @Test
     fun `앱이 뜨고 명령어가 등록된다`() {

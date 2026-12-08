@@ -1,5 +1,6 @@
 package com.nokchax.toy.external.config
 
+import com.nokchax.toy.common.config.VerifyProfile
 import com.nokchax.toy.external.hook.HookKeyFilter
 import com.nokchax.toy.external.hook.HookProperties
 import com.nokchax.toy.external.hook.HookRateLimiter
@@ -8,6 +9,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.annotation.Order
+import org.springframework.core.env.Environment
+import org.springframework.core.env.Profiles
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.http.SessionCreationPolicy
 import org.springframework.security.core.authority.SimpleGrantedAuthority
@@ -62,7 +65,14 @@ class SecurityConfig {
      * 네이버 client id 가 비어 있으면 Spring 이 앱을 띄우지 않는다 (공개 페이지라 로그인 없이 띄우지 않는다).
      */
     @Bean
-    fun securityFilterChain(http: HttpSecurity, naverUserService: NaverUserService): SecurityFilterChain = http
+    fun securityFilterChain(http: HttpSecurity, naverUserService: NaverUserService, environment: Environment): SecurityFilterChain = http
+        .also {
+            // 에이전트 검증용 로컬 인스턴스에서만: 로그인 없이 owner 로 (VerifyProfile 이 운영에서 켜지지 않게 막는다)
+            if (environment.acceptsProfiles(Profiles.of(VerifyProfile.NAME))) {
+                log.warn { "verify 프로필: 로그인 없이 owner 로 들여보낸다 (루프백 요청만)" }
+                it.addFilterBefore(VerifyOwnerFilter(), AuthorizationFilter::class.java)
+            }
+        }
         .authorizeHttpRequests {
             it.requestMatchers("/health", "/login", "/style.css", "/swipe.js").permitAll()
             it.anyRequest().authenticated()

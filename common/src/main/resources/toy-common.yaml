@@ -25,6 +25,8 @@ toy:
     # 외화 결제를 결제일 기준 환율로 원화 환산 (결제를 받을 때 바로). 수수료 0.015 = 1.5% (0 이면 기준 환율 그대로)
     fx:
       fee-rate: ${TOY_LEDGER_FX_FEE_RATE:0}
+      # 환율 API 주소 (운영은 기본값 그대로). 검증(verify-toy)은 로컬 가짜 환율 서버로 바꿔 외부로 나가지 않는다
+      base-url: ${TOY_LEDGER_FX_BASE_URL:https://api.frankfurter.dev/v1}
     # 주문내역(네이버페이)에서 품목 찾기. 결제 뒤 질문까지 기다리는 시간 · 찾아보는 때(결제 시각부터) · 맞추는 시각 차이
     order:
       question-delay: ${TOY_LEDGER_QUESTION_DELAY:3m}
