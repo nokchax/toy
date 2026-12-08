@@ -11,7 +11,6 @@ import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import java.time.ZonedDateTime
 
-/** 봇과 주고받은 메시지 하나. 일반 글을 Claude 가 처리 방법을 고를 때 최근 대화로 넘긴다 */
 @Entity
 @Table(name = "ledger_chat_messages")
 class LedgerChatMessage(
@@ -37,10 +36,7 @@ class LedgerChatMessage(
 }
 
 enum class ChatDirection {
-    /** 사람 → 봇 */
     IN,
-
-    /** 봇 → 사람 (보냄 · 고침) */
     OUT,
 }
 

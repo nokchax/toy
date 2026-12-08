@@ -10,9 +10,6 @@ import com.nokchax.toy.common.exception.botError
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
-/**
- * 가계부 분류 (대분류 > 소분류). 텔레그램 /lg cat 으로 추가 · 삭제하고, LLM 은 이 목록 안에서 고른다.
- */
 @Service
 class LedgerCategoryService(
     private val categoryRepository: LedgerCategoryRepository,
@@ -21,11 +18,9 @@ class LedgerCategoryService(
     private val merchantRepository: LedgerMerchantRepository,
 ) {
 
-    /** 분류 목록 (대분류 뒤에 그 소분류). 대분류만 있는 줄도 들어 있다 */
     @Transactional
     fun list(chatId: Long): List<Category> = entries(chatId).map { it.category }
 
-    /** LLM 에 보여 줄 분류: 소분류가 있는 대분류는 소분류만, 없는 대분류는 대분류 자체 */
     @Transactional
     fun choices(chatId: Long): List<Category> {
         val all = list(chatId)
@@ -49,10 +44,6 @@ class LedgerCategoryService(
         return Category(majorName, minorName)
     }
 
-    /**
-     * 분류를 지운다. 그 분류의 품목 · 결제는 옮긴다:
-     * 소분류는 같은 대분류의 "기타" 소분류(없으면 대분류만)로, 대분류는 "기타" 로.
-     */
     @Transactional
     fun remove(chatId: Long, major: String, minor: String?): Category {
         val target = if (minor == null) {
@@ -72,7 +63,6 @@ class LedgerCategoryService(
         return target
     }
 
-    /** LLM 이 고른 이름을 목록의 분류로 맞춘다. 소분류가 목록에 없으면 대분류만, 대분류도 없으면 "기타" */
     @Transactional
     fun resolve(chatId: Long, label: String): Category {
         val wanted = Category.parse(label)

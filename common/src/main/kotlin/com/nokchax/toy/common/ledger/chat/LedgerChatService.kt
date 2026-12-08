@@ -9,10 +9,6 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.ZonedDateTime
 
-/**
- * 봇과 주고받은 최근 대화 (ledger_chat_messages). 일반 글을 Claude 가 처리 방법을 고를 때 넘긴다 (LedgerMessageRouter).
- * 기록이 실패해도 메시지 처리는 계속한다.
- */
 @Service
 class LedgerChatService(
     private val repository: LedgerChatMessageRepository,
@@ -28,11 +24,9 @@ class LedgerChatService(
         }
     }
 
-    /** 최근 20개, 오래된 것부터 */
     @Transactional(readOnly = true)
     fun recent(chatId: Long): List<ChatLine> = repository.findTop20ByChatIdOrderByIdDesc(chatId).reversed().map { ChatLine.of(it) }
 
-    /** 사람이 답장한 봇 메시지 (가장 최근에 그 id 로 보내거나 고친 것) */
     @Transactional(readOnly = true)
     fun botMessage(chatId: Long, telegramMessageId: Int): ChatLine? = repository.findFirstByChatIdAndTelegramMessageIdAndDirectionOrderByIdDesc(chatId, telegramMessageId, ChatDirection.OUT)?.let { ChatLine.of(it) }
 

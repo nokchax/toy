@@ -5,15 +5,8 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
 
-/** 요일 묶음 하나의 시각 ("월수금 19:00") */
 data class ScheduleSlot(val days: Set<DayOfWeek>, val time: LocalTime)
 
-/**
- * 습관 일정 글 ↔ 요일별 시각. 봇 명령 · MCP · 웹이 같은 글을 쓴다.
- * - "08:00" (요일 없으면 매일), "월수금 19:00", "평일 21:00 주말 10:00", "월-금 7:30, 토,일 9시"
- * - 시각: 19:00 · 7:30 · 19시 · 7시30분
- * 알림 글: "제시간" (기본) · "10분전" · "1시간전" · "1시간 30분 전" · "없음"
- */
 object HabitScheduleText {
     private const val DAY = "[월화수목금토일]"
     private const val DAY_PART = "(?:$DAY(?:\\s*[-~]\\s*$DAY)?)"
@@ -27,7 +20,6 @@ object HabitScheduleText {
 
     const val USAGE = "일정은 \"08:00\"(매일) · \"월수금 19:00\" · \"평일 21:00 주말 10:00\" 처럼 줘라옹"
 
-    /** 일정 글의 첫 칸이 될 수 있는 낱말인지 ("월수금" · "평일" · "19:00" · "7시"). 봇 명령에서 따옴표 없는 이름과 일정을 가른다 */
     fun startsSchedule(word: String): Boolean = Regex("^(?:$DAYS|$TIME)[,·]?$").matches(word.trim())
 
     fun parse(text: String): List<ScheduleSlot> {
@@ -42,7 +34,6 @@ object HabitScheduleText {
         return slots
     }
 
-    /** 요일별 시각을 같은 시각끼리 묶어 "월수금 19:00 · 토 10:00" (월요일부터) */
     fun format(byDay: Map<DayOfWeek, LocalTime>): String = byDay.entries.groupBy({ it.value }, { it.key })
         .entries.sortedBy { (_, days) -> days.min() }
         .joinToString(" · ") { (time, days) -> "${daysText(days.toSet())} ${time.format()}" }
@@ -56,12 +47,10 @@ object HabitScheduleText {
 
     fun dayName(day: DayOfWeek): String = NAMES[day.value - 1]
 
-    /** "12/5(금)" */
     fun date(date: LocalDate): String = "${date.monthValue}/${date.dayOfMonth}(${dayName(date.dayOfWeek)})"
 
     private fun LocalTime.format(): String = "%02d:%02d".format(hour, minute)
 
-    /** null = 알리지 않음, 0 = 제시간 */
     fun reminder(text: String): Int? {
         val t = text.replace(" ", "")
         if (t in listOf("없음", "끔", "안함", "off", "none")) return null

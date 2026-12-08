@@ -8,7 +8,6 @@ import org.junit.jupiter.api.Test
 import org.springframework.boot.SpringApplication
 import org.springframework.mock.env.MockEnvironment
 
-/** 운영 보호: verify 프로필은 운영 설정(dev · prod 프로필, MySQL, 루프백이 아닌 주소)과 함께 켜지지 않는다 */
 class VerifyProfileGuardTest {
 
     private fun env(vararg profiles: String) = MockEnvironment().apply { setActiveProfiles(*profiles) }
@@ -33,7 +32,6 @@ class VerifyProfileGuardTest {
         val prod = env("prod", "verify").withProperty("spring.datasource.url", "jdbc:mysql://db:3306/toy").withProperty("server.address", "0.0.0.0")
         assertThatThrownBy { guard.postProcessEnvironment(prod, SpringApplication()) }.hasMessageContaining("dev · prod")
 
-        // 운영(verify 없음)에서는 아무것도 하지 않는다
         val plainProd = env("prod").withProperty("spring.datasource.url", "jdbc:mysql://db:3306/toy")
         assertThatCode { guard.postProcessEnvironment(plainProd, SpringApplication()) }.doesNotThrowAnyException()
     }

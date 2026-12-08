@@ -19,11 +19,6 @@ import java.math.BigDecimal
 import java.time.Duration
 import java.time.ZonedDateTime
 
-/**
- * 결제마다 "무엇을 샀는지" 묻는 질문.
- * 질문은 결제가 생길 때 만들고(PaymentRecorder), 보내기 · 답 받기는 bot 이 이 서비스를 불러 한다.
- * 여기는 답 원문만 저장한다. 품목으로 바꾸는 해석(LLM)은 bot 이 하고 LedgerItemService 가 저장한다.
- */
 @Service
 class LedgerQuestionService(
     private val questionRepository: LedgerQuestionRepository,
@@ -33,20 +28,16 @@ class LedgerQuestionService(
 ) {
     private val log = KotlinLogging.logger {}
 
-    /** 결제가 생기면 같은 트랜잭션에서 부른다. 묻지 않기로 한 가맹점 · 음수(취소) 결제는 묻지 않는다 */
     fun createFor(transaction: LedgerTransaction, merchant: LedgerMerchant, now: ZonedDateTime) {
         if (!merchant.asks || !transaction.spending) return
         if (questionRepository.findByTransactionId(transaction.id) != null) return
-        // 그 사이 주문내역에서 품목을 찾으면 묻지 않는다 (LedgerOrderService)
         questionRepository.save(LedgerQuestion(transaction.chatId, transaction.id, now.plus(orderProperties.questionDelay)))
     }
 
-    /** 결제가 취소되면 아직 답하지 않은 질문을 닫는다 */
     fun cancelFor(transactionId: Long) {
         questionRepository.findByTransactionId(transactionId)?.takeIf { it.open }?.cancel()
     }
 
-    /** 보낼 차례가 된 질문 (bot 이 보낸다) */
     @Transactional(readOnly = true)
     fun due(now: ZonedDateTime): List<QuestionView> = questionRepository.findTop20ByStatusAndAskAtLessThanEqualOrderByAskAt(LedgerQuestionStatus.WAITING, now).map { view(it) }
 
@@ -60,16 +51,11 @@ class LedgerQuestionService(
         questionRepository.findById(questionId).orElseThrow().retryAt(now.plus(delay))
     }
 
-    /** 다시 보내도 소용없는 실패 (봇 차단 등) */
     @Transactional
     fun giveUp(questionId: Long) {
         questionRepository.findById(questionId).orElseThrow().skip()
     }
 
-    /**
-     * 글로 받은 답. 질문 메시지에 답장했으면 그 질문, 아니면 가장 최근에 물어본 미응답 질문에 단다.
-     * 답할 질문이 없으면 null.
-     */
     @Transactional
     fun answer(chatId: Long, replyToMessageId: Int?, text: String, now: ZonedDateTime): QuestionView? {
         val question = findTarget(chatId, replyToMessageId) ?: return null
@@ -77,7 +63,6 @@ class LedgerQuestionService(
         return view(question)
     }
 
-    /** 답을 달 질문 (answer 와 같은 기준). 사진 답은 먼저 질문을 찾아 사진을 읽은 뒤 answerQuestion 으로 단다 */
     @Transactional(readOnly = true)
     fun target(chatId: Long, replyToMessageId: Int?): QuestionView? = findTarget(chatId, replyToMessageId)?.let { view(it) }
 
@@ -88,15 +73,12 @@ class LedgerQuestionService(
         return view(question)
     }
 
-    /** 결제의 질문 (상태와 상관없이). 품목을 고친 뒤 질문 메시지를 바꿀 때 */
     @Transactional(readOnly = true)
     fun byTransaction(chatId: Long, transactionId: Long): QuestionView? = questionRepository.findByTransactionId(transactionId)?.takeIf { it.chatId == chatId }?.let { view(it) }
 
-    /** 이 메시지로 보낸 질문 (상태와 상관없이). 결제 메시지에 "삭제" 로 답장했을 때 결제를 찾는다 */
     @Transactional(readOnly = true)
     fun byMessage(chatId: Long, messageId: Int): QuestionView? = questionRepository.findByChatIdAndTelegramMessageId(chatId, messageId)?.let { view(it) }
 
-    /** 답장한 메시지가 이미 답한 질문(품목이 있는 결제)이면 그 질문. 품목 고치기에 쓴다 */
     @Transactional(readOnly = true)
     fun answeredByMessage(chatId: Long, messageId: Int): QuestionView? = questionRepository.findByChatIdAndTelegramMessageId(chatId, messageId)
         ?.takeIf { it.status == LedgerQuestionStatus.ANSWERED }
@@ -114,7 +96,6 @@ class LedgerQuestionService(
         return question.requireOpen()
     }
 
-    /** 결제에 대해 다시 묻는다 (질문이 없던 결제면 새로 만든다). 봇이 곧 질문을 보낸다 */
     @Transactional
     fun reask(chatId: Long, transactionId: Long, now: ZonedDateTime): QuestionView {
         val transaction = transactionRepository.getInChat(chatId, transactionId)
@@ -126,7 +107,6 @@ class LedgerQuestionService(
         return view(reopened)
     }
 
-    /** 버튼: 같은 가맹점에 했던 답(index 는 1부터, 질문에 보여준 순서)을 그대로 쓴다 */
     @Transactional
     fun pick(chatId: Long, questionId: Long, index: Int, now: ZonedDateTime): QuestionView {
         val question = openQuestion(chatId, questionId)
@@ -144,7 +124,6 @@ class LedgerQuestionService(
         return view(question)
     }
 
-    /** 이 가맹점은 앞으로 묻지 않는다 (지금 질문도 건너뜀) */
     @Transactional
     fun neverAsk(chatId: Long, questionId: Long): QuestionView {
         val question = openQuestion(chatId, questionId)
@@ -154,14 +133,12 @@ class LedgerQuestionService(
         return view(question)
     }
 
-    /** 최근 질문 100개 (답 포함). status 를 주면 그 상태만 */
     @Transactional(readOnly = true)
     fun questions(chatId: Long, status: LedgerQuestionStatus? = null): List<QuestionView> {
         val questions = status?.let { questionRepository.findTop100ByChatIdAndStatusOrderByIdDesc(chatId, it) } ?: questionRepository.findTop100ByChatIdOrderByIdDesc(chatId)
         return questions.map { view(it) }
     }
 
-    /** 아직 답하지 않은 질문 (최근 것부터 20개) */
     @Transactional(readOnly = true)
     fun openQuestions(chatId: Long): List<QuestionView> = questionRepository.findTop20ByChatIdAndStatusInOrderByAskAtDesc(chatId, OPEN).map { view(it) }
 
@@ -196,7 +173,6 @@ class LedgerQuestionService(
     companion object {
         private val OPEN = LedgerQuestionStatus.entries.filter { it.open }
 
-        /** 버튼으로 보여줄 최근 답 수 */
         const val MAX_CHOICES = 3
     }
 }
@@ -205,7 +181,6 @@ data class QuestionView(
     val id: Long,
     val transactionId: Long,
     val chatId: Long,
-    /** 보낸 질문 메시지 id (보내기 전이면 null) */
     val telegramMessageId: Int?,
     val status: LedgerQuestionStatus,
     val merchant: String,
@@ -213,7 +188,6 @@ data class QuestionView(
     val currency: String,
     val paidAt: ZonedDateTime,
     val paymentMethod: String?,
-    /** 같은 가맹점에 했던 최근 답 (버튼 선택지) */
     val choices: List<String>,
     val answer: String?,
 )

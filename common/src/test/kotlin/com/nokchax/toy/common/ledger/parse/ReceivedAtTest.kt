@@ -9,7 +9,6 @@ import org.junit.jupiter.params.provider.MethodSource
 import org.junit.jupiter.params.provider.ValueSource
 import java.time.ZonedDateTime
 
-/** 사람이 옮겨 넣는 알림의 받은 시각 (ledger_add_raw_message · /lg rawadd) */
 class ReceivedAtTest {
     private val now = at(12, 3, 9, 0)
 

@@ -3,7 +3,6 @@ package com.nokchax.toy.common.domain.crawl
 import com.nokchax.toy.common.domain.BaseEntity
 import jakarta.persistence.*
 
-/** 추출한 항목을 거르는 조건. 같은 크롤의 필터는 seq 순서대로 모두 통과해야(AND) 남는다. */
 @Entity
 @Table(name = "crawl_filters")
 class Filter(

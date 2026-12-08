@@ -2,25 +2,11 @@ package com.nokchax.toy.common.ledger.parse
 
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * 알림 템플릿 하나: "{변수}" 가 들어간 알림 형식을 정규식으로 바꿔 원문과 맞춰 본다.
- *
- * 문법
- * - `{amount}` 금액 (쉼표 · 소수점). `{amount:usd}` 처럼 통화를 붙이면 그 통화
- * - `{merchant}` 가맹점 (한 줄 안에서 가능한 길게), `{paymentMethod}` 결제수단, `{installments}` 일시불 · N개월
- * - `{datetime}` 날짜와 시각 (11/29 12:34, 12.03 11:21, 11월 29일 12:34), `{currency}` USD · 달러 등
- * - 그 밖의 `{이름}` 은 한 줄 안의 글자. field_mappings 에서 조합에 쓴다 (예: paymentMethod=하나카드({card}))
- * - `{*}` 아무 글자 (줄바꿈 포함, 버린다). 받는 사람 이름 · 누적 금액 · 머리말처럼 알림마다 다른 부분
- * - 공백 · 줄바꿈은 "공백 하나 이상" 으로 본다 (텔레그램 명령으로 넣으면 줄바꿈이 공백이 된다). 붙어 있는 글자는 붙여 쓴다
- * - 원문 전체가 맞아야 한다 (앞뒤로 남는 글자가 있으면 `{*}` 로 받는다)
- */
 class NotificationTemplate private constructor(
     val pattern: String,
     private val regex: Regex,
-    /** 정규식 그룹 순서대로 변수 */
     val variables: List<TemplateVariable>,
 ) {
-    /** 맞으면 변수 이름 → 값, 안 맞으면 null */
     fun match(body: String): Map<String, String>? {
         val matched = regex.matchEntire(normalize(body)) ?: return null
         return variables.mapIndexed { i, variable -> variable.name to matched.groupValues[i + 1].trim() }.toMap()
@@ -34,14 +20,12 @@ class NotificationTemplate private constructor(
         private val CACHE = ConcurrentHashMap<String, NotificationTemplate>()
 
         /** 문자 앱이 연락처 이름 앞뒤에 붙이는 방향 제어 문자 등 보이지 않는 글자 */
-        private val INVISIBLE = Regex("""[​-‏‪-‮⁦-⁩]""")
+        private val INVISIBLE = Regex("""[\u200B-\u200F\u202A-\u202E\u2066-\u2069]""")
 
         fun visible(body: String): String = INVISIBLE.replace(body, "").trim()
 
-        /** 맞춰 보기 전에 원문을 다듬는다: 보이지 않는 글자 · \r 을 지우고 앞뒤 공백을 자른다 */
         fun normalize(body: String): String = INVISIBLE.replace(body, "").replace("\r", "").trim()
 
-        /** 잘못된 형식이면 BotException (사람 · Claude 가 고칠 수 있게 이유를 말한다) */
         fun compile(pattern: String): NotificationTemplate = CACHE[pattern] ?: build(pattern).also { if (CACHE.size < CACHE_SIZE) CACHE[pattern] = it }
 
         private fun build(pattern: String): NotificationTemplate {
@@ -52,7 +36,6 @@ class NotificationTemplate private constructor(
     }
 }
 
-/** hint: "{amount:usd}" 의 usd */
 data class TemplateVariable(
     val name: String,
     val hint: String?,
@@ -116,12 +99,8 @@ private class TemplateCompiler(
         val c = text[position]
         when {
             c == '{' -> readPlaceholder()
-
             c == '}' -> throw InvalidTemplateException.unmatchedClose()
-
-            // 텔레그램 명령으로 넣으면 줄바꿈이 공백이 되므로 공백 · 줄바꿈을 같게 본다
             c.isWhitespace() -> readWhitespace()
-
             else -> readLiteral(c)
         }
     }

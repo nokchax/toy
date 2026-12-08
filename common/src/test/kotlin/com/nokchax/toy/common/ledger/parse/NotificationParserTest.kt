@@ -16,10 +16,6 @@ import org.junit.jupiter.params.provider.MethodSource
 import org.junit.jupiter.params.provider.ValueSource
 import java.time.ZonedDateTime
 
-/**
- * 마이그레이션(V20)으로 넣은 템플릿 · 필터로 지금까지 받은 알림 형식을 읽는다 (DB 없이 SQL 의 값을 그대로 읽어 쓴다).
- * 예시의 이름 · 카드번호는 가짜다. 새 형식은 템플릿을 추가하고(봇 승인 · MCP) 여기에 예시를 추가한다.
- */
 class NotificationParserTest {
     private fun parse(body: String, at: ZonedDateTime = RECEIVED_AT, sender: String? = "app") = NotificationParser.parse(body, at, sender, SEEDED_FILTERS, SEEDED_TEMPLATES)
 
@@ -70,14 +66,12 @@ class NotificationParserTest {
         val notice = "공지 채널: 자금팀\n11월 법인카드 및 회계 마감 안내. 미승인 건은 지급이월 될 수 있습니다. 1. 마감완료기한 : 2026년 12월 3일(목)"
 
         assertThat(parse(notice, sender = "com.Slack")).isEqualTo(ParseResult.NotPayment("거르는 앱의 알림 (com.Slack)"))
-        // 메신저가 아니면 템플릿을 맞춰 보고, 맞는 게 없지만 "승인" 이 있어 새 형식으로 본다
         assertThat(parse(notice, sender = "com.samsung.android.messaging")).isEqualTo(ParseResult.NoTemplate)
     }
 
     @Test
     fun `보낸 앱 필터는 모두 통과해야 템플릿을 맞춰 본다`() {
         val filters = listOf(NotificationFilter(LedgerNotificationFilterType.SENDER, listOf("com.samsung.android.spay")))
-        // 모든 필터를 통과해야 한다 (AND)
         val both = filters + NotificationFilter(LedgerNotificationFilterType.SENDER_EXCLUDE, listOf("com.samsung.android.spay"))
         val body = "₩4,000 결제 완료\n순김밥"
 
@@ -146,7 +140,6 @@ class NotificationParserTest {
             arguments("승인 취소 (누적 금액)", "신한카드(1234)승인취소 홍*동 12,500원 11/29 13:00 스타벅스강남점 누적1,000원", RECEIVED_AT, payment("12500", "스타벅스강남점", "신한카드(1234)", at(11, 29, 13, 0), kind = PaymentKind.CANCEL)),
             // 문자 앱이 연락처 이름 앞뒤에 보이지 않는 방향 제어 문자(U+2068, U+2069)를 붙인다
             arguments("하나 체크카드 문자 (첫 줄은 보이지 않는 글자로 감싼 연락처 이름)", "⁨하나카드⁩\n[Web발신]\n하나1*2*체크승인 홍*동 21,000원11/29 17:13 쿠팡이츠", RECEIVED_AT, payment("21000", "쿠팡이츠", "하나카드(1*2*)", at(11, 29, 17, 13))),
-            // 연락처에 없는 번호라 첫 줄이 없어도 같다
             arguments("하나 체크카드 문자 (연락처에 없는 번호)", "[Web발신]\n하나1*2*체크승인 홍*동 21,000원11/29 17:13 쿠팡이츠", RECEIVED_AT, payment("21000", "쿠팡이츠", "하나카드(1*2*)", at(11, 29, 17, 13))),
             arguments("삼성페이 (결제수단 없음, 시각은 받은 시각)", "₩4,000 결제 완료\n순김밥", RECEIVED_AT, payment("4000", "순김밥", null)),
             arguments(
@@ -158,9 +151,7 @@ class NotificationParserTest {
             arguments("12월 31일 결제를 1월 1일에 받으면 작년", "신한카드(1234)승인 홍*동 9,000원 12/31 23:50 편의점", at(1, 1, 0, 5, year = 2027), payment("9000", "편의점", "신한카드(1234)", at(12, 31, 23, 50))),
             arguments("은행 출금 (사람에게)", "출금\n400,000원 홍길동 입출금(1234)\r\n11.29 11:21", RECEIVED_AT, payment("400000", "홍길동", "입출금(1234)", at(11, 29, 11, 21), withdrawal = true)),
             arguments("은행 출금 (계좌로)", "출금\n1,090,980원 110123456789 입출금(1234)\n11.29 06:00", RECEIVED_AT, payment("1090980", "110123456789", "입출금(1234)", at(11, 29, 6, 0), withdrawal = true)),
-            // 텔레그램 명령으로 넣으면 줄바꿈이 공백이 된다
             arguments("은행 출금 (텔레그램 명령으로 넣어 줄바꿈이 공백)", "출금 50,000원 110123456789 입출금(1234) 12.03 06:00", RECEIVED_AT, payment("50000", "110123456789", "입출금(1234)", at(12, 3, 6, 0, year = 2025), withdrawal = true)),
-            // 카드 결제는 출금이 아니다
             arguments("카드 결제는 출금이 아니다", "하나카드\n[Web발신]\n하나1*2*체크승인 홍*동 4,000원11/29 12:34 순김밥", RECEIVED_AT, payment("4000", "순김밥", "하나카드(1*2*)", at(11, 29, 12, 34))),
         )
 

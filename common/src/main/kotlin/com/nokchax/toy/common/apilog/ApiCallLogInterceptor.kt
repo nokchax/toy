@@ -10,13 +10,10 @@ import org.springframework.http.client.ClientHttpResponse
 import java.io.IOException
 
 /**
- * RestClient(`@HttpExchange`) 로 부르는 외부 API 호출을 api_call_logs 에 한 건씩 남긴다. 본문만 남기고 헤더(토큰)는 남기지 않는다.
  * 응답 본문을 읽고 나서도 호출한 쪽이 다시 읽어야 하므로 BufferingClientHttpRequestFactory 와 함께 쓴다.
- * 토큰 발급처럼 본문 자체가 비밀인 호출에는 붙이지 않는다.
  */
 class ApiCallLogInterceptor(
     private val provider: ApiProvider,
-    /** 무슨 호출인지 (예: events.list). 주소에 개인 정보(캘린더 id 등)가 있을 수 있어 주소 대신 이름으로 남긴다 */
     private val operation: (HttpRequest) -> String,
     private val record: (ApiCallLog) -> Unit,
 ) : ClientHttpRequestInterceptor {

@@ -10,7 +10,6 @@ import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import java.time.LocalDate
 
-/** 결제를 분류와 상관없이 묶는 태그 ("공주여행"). 기간이 있으면 그 기간 결제에 자동으로 붙는다 */
 @Entity
 @Table(name = "ledger_tags")
 class LedgerTag(
@@ -24,7 +23,6 @@ class LedgerTag(
     var startsOn: LocalDate? = null
         protected set
 
-    /** 기간 마지막 날 (포함) */
     var endsOn: LocalDate? = null
         protected set
 
@@ -45,7 +43,6 @@ class LedgerTag(
     }
 }
 
-/** 결제 ↔ 태그 */
 @Entity
 @Table(name = "ledger_transaction_tags")
 class LedgerTransactionTag(
@@ -61,7 +58,6 @@ interface LedgerTagRepository : JpaRepository<LedgerTag, Long> {
 
     fun findAllByChatIdOrderByIdDesc(chatId: Long): List<LedgerTag>
 
-    /** 그날을 기간에 넣은 태그 (새 결제에 자동으로 붙인다) */
     fun findAllByChatIdAndStartsOnLessThanEqualAndEndsOnGreaterThanEqual(chatId: Long, startsOn: LocalDate, endsOn: LocalDate): List<LedgerTag>
 }
 

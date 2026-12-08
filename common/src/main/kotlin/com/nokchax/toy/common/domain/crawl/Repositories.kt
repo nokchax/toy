@@ -23,7 +23,6 @@ interface CrawlRepository : JpaRepository<Crawl, Long> {
     @Query("SELECT c FROM Crawl c WHERE c.active = true AND c.nextRunAt <= :now ORDER BY c.nextRunAt")
     fun findDue(now: ZonedDateTime): List<Crawl>
 
-    /** 실행할 크롤을 선점한다. 다음 실행 시각을 먼저 옮겨서 같은 크롤을 두 번 집지 않는다. */
     @Modifying
     @Query(
         """
@@ -68,7 +67,6 @@ interface CrawlItemRepository : JpaRepository<CrawlItem, Long> {
 
 interface CrawlValueRepository : JpaRepository<CrawlValue, Long> {
 
-    /** since 이후 값을 최근 것부터 최대 5000개 */
     fun findTop5000ByCrawlIdAndObservedAtGreaterThanEqualOrderByObservedAtDesc(crawlId: Long, since: ZonedDateTime): List<CrawlValue>
 
     @Modifying
