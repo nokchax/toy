@@ -10,7 +10,6 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** /cal 응답 글과 버튼. 일정마다 id 앞 몇 글자를 [6p6l5s] 처럼 붙여 /cal mv · del 에 쓴다 */
 object CalendarFormats {
     private val DAY = DateTimeFormatter.ofPattern("M/d(E)", Locale.KOREAN)
     private val TIME = DateTimeFormatter.ofPattern("HH:mm")
@@ -26,21 +25,18 @@ object CalendarFormats {
         return "$header\n\n$days"
     }
 
-    /** 일정: "15:00~16:00 치과 [6p6l5s]", 공휴일: "🎌 기독탄신일", 기념일: "🎗 어버이날 (기념일)" */
     private fun line(event: CalendarEventView): String = when (event.holiday) {
         HolidayKind.PUBLIC -> "🎌 ${event.title}"
         HolidayKind.OBSERVANCE -> "🎗 ${event.title} (기념일)"
         null -> "${timePart(event)} ${event.title} ${shortId(event)}"
     }
 
-    /** 일정마다 🗑 버튼 (앞에서부터 몇 개만, 공휴일은 빼고) */
     fun listButtons(events: List<CalendarEventView>): List<List<Button>> = events
         .filter { it.holiday == null }
         .mapNotNull { e -> deleteCommand(e)?.let { Button("🗑 ${startDate(e).format(DAY)} ${e.title.ellipsis(BUTTON_TITLE_LENGTH)}", it) } }
         .take(MAX_DELETE_BUTTONS)
         .chunked(2)
 
-    /** "12/2(수) 15:00~16:00 치과 [6p6l5s]" */
     fun one(event: CalendarEventView): String = buildString {
         append(startDate(event).format(DAY)).append(' ').append(timePart(event)).append(' ').append(event.title).append(' ').append(shortId(event))
         event.location?.takeIf { it.isNotBlank() }?.let { append("\n📍 ").append(it) }
@@ -63,7 +59,6 @@ object CalendarFormats {
     /** 버튼 명령은 64바이트까지라 id 가 길면 null */
     private fun deleteCommand(event: CalendarEventView) = "/cal del ${event.id}".takeIf { it.toByteArray().size <= 64 }
 
-    /** "15:00~16:00", "하루 종일", 여러 날이면 "~12/26(토)", 다음 날 끝나면 "23:00~12/3(목) 01:00" */
     private fun timePart(event: CalendarEventView): String {
         val start = event.startAt()
         val end = event.endAt()

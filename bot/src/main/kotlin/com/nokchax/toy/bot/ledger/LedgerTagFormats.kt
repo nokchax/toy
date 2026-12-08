@@ -10,7 +10,6 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** /lg tag: 태그 목록 · 보고서 · 붙이기 결과 */
 object LedgerTagFormats {
     private val DAY = DateTimeFormatter.ofPattern("MM-dd(E)", Locale.KOREAN)
     private val PERIOD = DateTimeFormatter.ofPattern("M/d")
@@ -23,7 +22,6 @@ object LedgerTagFormats {
         "붙이기 · 떼기: /lg tag add <결제 id> 공주여행 · /lg tag rm <결제 id> 공주여행\n" +
         "지우기: /lg tag del 공주여행 (결제는 그대로)"
 
-    /** 결제 목록 한 줄 뒤에 붙인다: " 🔖공주여행" */
     fun labels(tags: List<String>): String = tags.joinToString("") { " 🔖$it" }
 
     private fun period(startsOn: LocalDate?, endsOn: LocalDate?): String = when {

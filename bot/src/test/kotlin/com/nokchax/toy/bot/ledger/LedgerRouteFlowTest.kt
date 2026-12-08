@@ -27,7 +27,6 @@ import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import java.time.ZonedDateTime
 
-/** 일반 글 → (Claude 가 고른) 처리 방법 → 실행. Claude 는 가짜라 판단 결과를 정해 두고, 넘긴 문맥과 실행 결과를 본다 */
 @SpringBootTest
 @ActiveProfiles("test")
 class LedgerRouteFlowTest(
@@ -60,7 +59,6 @@ class LedgerRouteFlowTest(
 
     private val dummy = RouteContext("", ZonedDateTime.now(), null, emptyList(), emptyList(), emptyList())
 
-    /** Claude 가 이렇게 고른다고 정하고, 넘긴 문맥을 seen 에 남긴다 */
     private fun routeTo(action: RouteAction, transactionId: Long? = null, questionId: Long? = null, reason: String = "테스트") {
         doAnswer {
             seen = it.getArgument(0)
@@ -95,7 +93,6 @@ class LedgerRouteFlowTest(
 
         assertThat(outcome.reply).contains("스타벅스강남점", "아예 지울까옹")
         assertThat(outcome.buttons.flatten().map { it.callback }).containsExactly("/lg delok ${starbucks.id}", "/lg items ${starbucks.id}")
-        // 넘긴 문맥: 최근 결제 · 대화 (방금 받은 글은 대화에서 빼고 <message> 로)
         val context = seen!!
         assertThat(context.recentPayments.map { it.merchant }).containsExactly("스타벅스강남점", "정산서법인카")
         assertThat(context.conversation.map { it.text }).containsExactly("💳 스타벅스강남점 4,500원 뭘 샀는지 답장해줘라옹")

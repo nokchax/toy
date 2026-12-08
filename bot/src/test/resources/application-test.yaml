@@ -12,5 +12,4 @@ toy:
     allowed-chat-ids: [100]
   ledger:
     order:
-      # 질문 흐름 테스트는 결제 직후 바로 보낸다 (주문내역 기다림 없이)
       question-delay: 0s

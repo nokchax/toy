@@ -19,11 +19,6 @@ import java.time.ZonedDateTime
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
-/**
- * 받은 답을 LLM 으로 품목 · 분류로 바꾼다. 답을 받은 직후가 아니라 주기적으로 훑어서,
- * API 키를 나중에 넣거나 LLM 이 잠깐 실패해도 쌓인 답을 이어서 처리한다.
- * 끝나면 질문 메시지를 품목으로 바꾼다.
- */
 @Component
 class LedgerInterpretJob(
     private val itemService: LedgerItemService,
@@ -41,19 +36,15 @@ class LedgerInterpretJob(
         inJob("ledger-interpret") { interpretPending() }
     }
 
-    /** 키 · 권한 · 크레딧 오류가 나면 이때까지 쉰다 */
     private var pausedUntil: Instant? = null
 
-    /** 설정 오류를 알렸는지. 한 번 성공하면 다시 알릴 수 있게 풀린다 */
     private var configErrorNotified = false
 
-    /** 쉬는 중이면 바로 다시 시작한다 (테스트) */
     internal fun resume() = lock.withLock {
         pausedUntil = null
         configErrorNotified = false
     }
 
-    /** 품목으로 바꾼 답 수 */
     fun interpretPending(): Int {
         if (!interpreter.enabled) return 0
         return lock.withLock {
@@ -67,20 +58,16 @@ class LedgerInterpretJob(
     private fun interpret(task: InterpretTask): SweepResult = try {
         val interpreted = interpreter.interpret(task.payment, task.answer, categoryService.choices(task.chatId))
         val items = itemService.saveInterpretation(task.questionId, interpreted, ZonedDateTime.now(clock))
-        // 자동 태그도 보이게 결제 전체 보기로 그린다
         val text = LedgerFormats.paymentItems(itemService.paymentItems(task.chatId, task.transactionId))
-        // 질문 메시지가 없으면 묻지 않고 채운 결제(주문내역): 새 메시지로 알린다
         task.telegramMessageId?.let { showItems(task, it, text) } ?: announce(task, text)
         log.info { "답을 품목 ${items.size}개로 바꿈 (대표 분류는 금액이 가장 큰 품목)" }
         configErrorNotified = false
         SweepResult.DONE
     } catch (e: InterpretException) {
         if (e.configError) {
-            // 답 탓이 아니라서 시도 횟수를 쓰지 않는다. 설정을 고치면 쌓인 답을 그대로 처리한다
             log.warn { "해석 ${CONFIG_ERROR_PAUSE.toMinutes()}분 쉼 (설정 오류): ${e.message}" }
             pausedUntil = clock.instant().plus(CONFIG_ERROR_PAUSE)
             notifyConfigError(task.chatId, e.message ?: "")
-            // 다음 답도 같은 이유로 실패하니 멈춘다
             SweepResult.STOP
         } else {
             log.warn { "해석 실패 (다시 시도=${e.retryable}): ${e.message} ${e.cause?.javaClass?.simpleName ?: ""}" }
@@ -99,7 +86,6 @@ class LedgerInterpretJob(
         }
     }
 
-    /** 주문내역으로 채운 결제를 알린다. 이 메시지에 답장하면 말로 고칠 수 있게 질문에 메시지 id 를 단다 */
     private fun announce(task: InterpretTask, text: String) {
         if (!sender.enabled) return
         try {

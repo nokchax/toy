@@ -19,16 +19,6 @@ import tools.jackson.databind.json.JsonMapper
 import java.net.InetAddress
 import java.net.InetSocketAddress
 
-/**
- * `verify` 프로필에서만 여는 입구: 가짜 텔레그램 업데이트(JSON)를 받아 TelegramBot 과 같은 처리기(명령 · 버튼 · 답)에 넣고,
- * 봇이 텔레그램으로 보냈을 답을 발송하지 않고 그대로 돌려준다. 토큰 · 텔레그램 연결이 없다.
- * 루프백(127.0.0.1)에만 열고, 운영에서는 이 빈이 없다 (VerifyProfile 이 운영에서 verify 를 켜지 못하게 막는다).
- *
- * POST http://127.0.0.1:<toy.verify.bot-port>/verify/telegram/update
- *   {"update_id":1,"message":{"message_id":10,"chat":{"id":1001},"from":{"id":1001},"text":"/lg list"}}
- *   {"update_id":2,"callback_query":{"id":"cb1","data":"/hb done 1","message":{"message_id":11,"chat":{"id":1001}}}}
- * → {"replies":[{"method":"sendMessage","chat_id":1001,"text":"…","buttons":[[{"text":"…","callback_data":"…"}]]}]}
- */
 @Component
 @Profile(VerifyProfile.NAME)
 class VerifyTelegramEndpoint(
@@ -63,7 +53,6 @@ class VerifyTelegramEndpoint(
         exchange.reply(200, mapOf("replies" to replies(update)))
     }
 
-    /** TelegramBot.handle 과 같은 갈래: 버튼 → 명령, "/" 글 → 명령, 그 밖의 글 → 가계부 답 */
     fun replies(update: JsonNode): List<Map<String, Any?>> {
         val query = update.get("callback_query")
         if (query != null && !query.isNull) {

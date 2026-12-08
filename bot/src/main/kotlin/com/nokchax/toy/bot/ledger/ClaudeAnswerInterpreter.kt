@@ -16,17 +16,11 @@ import java.util.Base64
 
 @ConfigurationProperties("toy.ledger.llm")
 data class LedgerLlmProperties(
-    /** Anthropic API 키. 비어 있으면 답을 해석하지 않는다 (원문은 남는다) */
     val apiKey: String = "",
     val model: String = "claude-opus-5-5",
-    /** 짧은 답을 나누는 일이라 low 로 충분하다 */
     val effort: String = "low",
 )
 
-/**
- * Claude 로 답 · 수동 입력을 품목으로 바꾼다. 분류는 사람마다 다른 목록(ledger_categories)을 메시지에 넣어 그 안에서 고르게 한다.
- * 출력은 구조화된 출력(JSON 스키마)으로 받아서 파싱 실패가 없다.
- */
 @Component
 class ClaudeAnswerInterpreter(
     private val claude: ClaudeClient,
@@ -36,7 +30,6 @@ class ClaudeAnswerInterpreter(
 
     override fun interpret(payment: PaymentInfo, answer: String, categories: List<Category>): List<NewItem> = claude.call("ledger.answer", answerParams(payment, answer, categories)).items.map { it.toNewItem() }
 
-    /** 분류 목록은 사람마다 바뀌므로 시스템 프롬프트가 아니라 메시지에 넣는다 */
     private fun categoryBlock(categories: List<Category>) = categories.joinToString("\n", "<categories>\n", "\n</categories>\n") { "- ${it.label}" }
 
     private fun paymentBlock(payment: PaymentInfo) = buildString {
@@ -74,7 +67,6 @@ class ClaudeAnswerInterpreter(
 
     override fun draftTemplate(body: String, sender: String?): TemplateDraft = claude.call("ledger.template-draft", templateParams(body, sender)).toDraft()
 
-    /** 원문은 보이지 않는 글자를 지운 그대로 넣는다 (템플릿이 이 원문 전체와 맞아야 한다) */
     internal fun templateParams(body: String, sender: String?) = claude.params(
         TEMPLATE_SYSTEM,
         "<sender>${sender ?: ""}</sender>\n<notification>\n${NotificationTemplate.normalize(body)}\n</notification>",
@@ -83,7 +75,6 @@ class ClaudeAnswerInterpreter(
 
     internal fun guessParams(merchant: String, categories: List<Category>) = claude.params(GUESS_SYSTEM, categoryBlock(categories) + "<merchant>\n$merchant\n</merchant>", GuessOutput::class.java)
 
-    /** 지금 품목: "- 마른오징어 ×1 | 81580원 | 식비 > 식재료 | " (이름 | 금액 | 분류 | 메모) */
     private fun itemsBlock(items: List<ItemView>) = items.joinToString("\n", "<items>\n", "\n</items>\n") {
         "- ${it.name} ×${it.quantity} | ${it.amount?.toPlainString()?.let { a -> "${a}원" } ?: "금액 모름"} | ${it.category.label} | ${it.memo ?: ""}"
     }
@@ -107,7 +98,6 @@ class ClaudeAnswerInterpreter(
 
     internal fun manualParams(text: String, categories: List<Category>) = claude.params(MANUAL_SYSTEM, manualPrompt(text, categories), ManualOutput::class.java)
 
-    /** 사진은 글보다 앞에 둔다 */
     internal fun imageParams(payment: PaymentInfo, jpeg: ByteArray, caption: String?, categories: List<Category>) = claude.params(
         IMAGE_SYSTEM,
         listOf(image(jpeg), ContentBlockParam.ofText(categoryBlock(categories) + paymentBlock(payment) + captionBlock(caption))),
@@ -227,13 +217,11 @@ class ClaudeAnswerInterpreter(
     }
 }
 
-/** 구조화된 출력 스키마. SDK 가 이 클래스에서 JSON 스키마를 만든다 */
 data class ItemsOutput(
     val items: List<ItemOutput>,
 )
 
 data class GuessOutput(
-    /** <categories> 의 한 줄. 모르면 빈 문자열 */
     val category: String,
     val confident: Boolean,
 )
@@ -242,11 +230,8 @@ data class TemplateDraftOutput(
     val name: String,
     val pattern: String,
     val payment: Boolean,
-    /** APPROVAL | CANCEL */
     val kind: String,
-    /** 고정 통화 코드. 없으면 빈 문자열 */
     val currency: String,
-    /** 조합 · 고정 결제수단 ("하나카드({card})"). 없으면 빈 문자열 */
     val paymentMethod: String,
     val withdrawal: Boolean,
 ) {
@@ -274,7 +259,6 @@ data class ItemOutput(
     val name: String,
     val quantity: Int,
     val amount: Long,
-    /** "식비 > 배달" 처럼 목록의 한 줄. 목록에 없는 이름이면 저장할 때 가장 가까운 분류로 맞춘다 */
     val category: String,
     val memo: String,
 ) {

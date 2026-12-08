@@ -15,10 +15,6 @@ import java.time.Clock
 import java.time.LocalDate
 import java.time.ZonedDateTime
 
-/**
- * 습관 명령 (internal MCP habit_* 와 짝). 습관은 id 또는 이름으로 가리킨다.
- * 일정 글은 HabitScheduleText: "08:00"(매일) · "월수금 19:00" · "평일 21:00 주말 10:00". 알림 기본은 제시간.
- */
 @Component
 @BotCommand("habit", aliases = ["hb"], description = "습관 (알림 · 완료 기록)")
 class HabitHandler(
@@ -38,7 +34,6 @@ class HabitHandler(
     @SubCommand("add", aliases = ["a"], usage = ADD_USAGE, description = "습관 등록 (요일을 안 주면 매일, 알림 기본은 제시간)")
     fun add(request: BotRequest): TextResponse {
         request.arg(0, ADD_USAGE)
-        // 이름은 일정(요일 · 시각)이나 "알림" 이 처음 나오는 칸 앞까지. 따옴표로 감싸도 된다 ("아침 운동")
         val split = request.args.indices.drop(1).firstOrNull { HabitScheduleText.startsSchedule(request.args[it]) || request.args[it].startsWith("알림") } ?: 1
         val name = request.args.take(split).joinToString(" ")
         val (schedule, reminder) = scheduleAndReminder(request.args.drop(split), ADD_USAGE)
@@ -111,10 +106,6 @@ class HabitHandler(
 
     private fun checked(result: CheckResult) = TextResponse(HabitFormats.checked(result))
 
-    /**
-     * 앞 칸들에서 습관 이름을 가장 길게 맞춰 찾고 (이름에 띄어쓰기가 있어도: "아침 운동 30분" → "아침 운동" · ["30분"]),
-     * 맞는 이름이 없으면 첫 칸을 습관(id · 이름 일부)으로 본다. 따옴표로 감싼 이름은 한 칸으로 들어온다
-     */
     private fun habitAndRest(request: BotRequest, usage: String): Pair<String, List<String>> {
         val args = request.args.ifEmpty { botError(usage) }
         val names = habitService.list(request.chatId).map { it.name.lowercase() }.toSet()
@@ -122,7 +113,6 @@ class HabitHandler(
         return args.take(k).joinToString(" ") to args.drop(k)
     }
 
-    /** "월수금 19:00 알림 10분전" → 일정 글, 알림. "알림" 앞이 일정 */
     private fun scheduleAndReminder(args: List<String>, usage: String): Pair<String?, ReminderSetting?> {
         val at = args.indexOfFirst { it.startsWith("알림") }
         if (at < 0) return args.joinToString(" ").ifBlank { null } to null

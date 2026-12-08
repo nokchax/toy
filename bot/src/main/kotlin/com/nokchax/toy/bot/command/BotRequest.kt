@@ -2,12 +2,6 @@ package com.nokchax.toy.bot.command
 
 import com.nokchax.toy.common.exception.botError
 
-/**
- * 메시지와 버튼 콜백을 같은 모양으로 다룬다.
- *
- * "/crawl add 핫딜 https://a.b \"ul li a\" -cron 10m -xpath"
- *   → command=crawl, args=[add, 핫딜, https://a.b, ul li a], options={cron=10m, xpath=true}
- */
 data class BotRequest(
     val chatId: Long,
     val userId: Long? = null,
@@ -25,7 +19,6 @@ data class BotRequest(
 
     fun longArg(index: Int, usage: String): Long = arg(index)?.toLongOrNull() ?: botError(usage)
 
-    /** index 부터 끝까지 공백으로 이어 붙인다 (따옴표 없이 적은 selector, 필터 값 등) */
     fun rest(index: Int, usage: String): String = args.drop(index).joinToString(" ").ifBlank { botError(usage) }
 
     fun option(name: String): String? = options[name]
@@ -78,7 +71,6 @@ data class BotRequest(
 
         private data class Token(val raw: String, val quoted: Boolean)
 
-        /** 공백으로 나누되 따옴표("…", '…') 안의 공백은 유지한다. */
         private fun tokenize(text: String): List<Token> {
             val tokens = mutableListOf<Token>()
             val current = StringBuilder()

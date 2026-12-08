@@ -27,7 +27,6 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 
-/** 결제 → 질문 발송 → 답(답장 · 그냥 보낸 글 · 버튼) · 건너뛰기 · 안 묻기 · 취소 */
 @SpringBootTest
 @ActiveProfiles("test")
 class LedgerQuestionFlowTest(
@@ -65,7 +64,6 @@ class LedgerQuestionFlowTest(
         sendWill { sentTexts.add(it.getArgument(1)) }
     }
 
-    /** sender.send 의 동작을 바꾼다. 기본은 보낸 글을 남기고 새 메시지 id 를 돌려준다 */
     private fun sendWill(block: (org.mockito.invocation.InvocationOnMock) -> Unit) {
         doAnswer {
             block(it)
@@ -86,16 +84,13 @@ class LedgerQuestionFlowTest(
         assertThat(first.status).isEqualTo(LedgerQuestionStatus.ASKED)
         assertThat(questionDispatcher.sendDue()).isZero()
 
-        // 먼저 온 질문(스타벅스)에 답장한다
         val outcome = answerHandler.handle(chatId, first.telegramMessageId, "아아랑 샌드위치")
         assertThat(outcome.answered!!.id).isEqualTo(first.id)
         assertThat(outcome.reply).contains("아아랑 샌드위치")
 
-        // 답장 없이 보내면 가장 최근 질문(GS25)에 단다
         assertThat(answerHandler.handle(chatId, null, "삼각김밥").answered!!.id).isEqualTo(second.id)
         assertThat(questions().map { it.answerText }).containsExactly("아아랑 샌드위치", "삼각김밥")
 
-        // 답할 질문이 없으면 안내만 한다
         assertThat(answerHandler.handle(chatId, null, "안녕").answered).isNull()
     }
 
@@ -107,7 +102,6 @@ class LedgerQuestionFlowTest(
         val transactionId = question.transactionId
         val rawId = transactionRepository.findById(transactionId).orElseThrow().rawMessageId!!
 
-        // 건너뛴 뒤에도 지울 수 있다: 닫힌 메시지에 삭제 버튼, 그 메시지에 "삭제해줘" 로 답장하면 지울지 묻는다
         val skipped = command("/lg skip ${question.id}")
         assertThat(skipped.buttons.flatten().map { it.callback }).contains("/lg del $transactionId")
         val asked = answerHandler.handle(chatId, question.telegramMessageId, "이거는 필요 없는건데 삭제해줘")
@@ -115,7 +109,6 @@ class LedgerQuestionFlowTest(
         assertThat(asked.buttons.flatten().map { it.callback }).containsExactly("/lg delok $transactionId", "/lg items $transactionId")
         assertThat(transactionRepository.existsById(transactionId)).isTrue()
 
-        // 지우면 결제 · 질문이 없어지고 원문은 DISMISSED. 다시 처리(reprocess)해도 결제가 생기지 않는다
         val deleted = command("/lg delok $transactionId")
         assertThat(deleted.text).contains("지웠다옹")
         assertThat(deleted.buttons.flatten().single().callback).isEqualTo("/lg undel $rawId")
@@ -125,7 +118,6 @@ class LedgerQuestionFlowTest(
         ingestService.reprocess(chatId)
         assertThat(transactionRepository.findAll()).isEmpty()
 
-        // 되돌리면 원문을 다시 처리해 새 결제 · 질문이 생긴다
         assertThat(command("/lg undel $rawId").text).contains("되돌렸다옹")
         assertThat(transactionRepository.findAll().single().rawMessageId).isEqualTo(rawId)
         assertThat(questions()).hasSize(1)
@@ -143,7 +135,6 @@ class LedgerQuestionFlowTest(
         assertThat(picked.buttons.flatten().map { it.callback }).containsExactly("/lg del ${target.id}")
         assertThat(questions().map { it.answerText }).containsOnlyNulls()
 
-        // 맞는 가게가 없으면 최근 결제를 보여 준다
         val fallback = answerHandler.handle(chatId, null, "편의점 지워줘")
         assertThat(fallback.reply).contains("\"편의점\"", "못 찾았다옹")
         assertThat(fallback.buttons.flatten()).hasSize(2)
@@ -183,12 +174,10 @@ class LedgerQuestionFlowTest(
         assertThat(command("/lg skip ${kimbap.id}").text).contains("건너뜀")
         assertThat(command("/lg never ${bus.id}").text).contains("앞으로 묻지 않는다옹")
 
-        // 묻지 않기로 한 가맹점은 질문을 만들지 않는다
         pay("1,500", merchant = "버스", time = "18:00")
         assertThat(questions()).hasSize(2)
         assertThat(questionDispatcher.sendDue()).isZero()
 
-        // 이미 닫힌 질문
         assertThat(command("/lg skip ${kimbap.id}").text).contains("이미 건너뛴 질문")
     }
 

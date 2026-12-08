@@ -4,24 +4,19 @@ spring:
   profiles:
     default: local
   config:
-    # 공통 설정(DB · JPA · Flyway) + 로컬 실행 시 프로젝트 루트의 .env (없으면 무시). Docker 에서는 compose 가 환경변수로 넣어준다
     import:
       - classpath:toy-common.yaml
       - optional:file:.env[.properties]
 
 toy:
   telegram:
-    # .env 또는 환경변수 TOY_TELEGRAM_TOKEN, TOY_TELEGRAM_ALLOWED_CHAT_IDS (쉼표 구분)
     token: ${TOY_TELEGRAM_TOKEN:}
     allowed-chat-ids: ${TOY_TELEGRAM_ALLOWED_CHAT_IDS:}
   notification:
-    # 텔레그램 발송은 bot 앱만 한다. 다른 앱(crawler, internal)이 쌓은 알림은 이 주기로 훑어서 보낸다
     sweep-interval: 5s
   ledger:
-    # 일반 글을 먼저 맡기는 상주 Claude Code 세션 (ops/claude-agent). 비어 있거나 꺼져 있으면 아래 llm 라우터 → 규칙으로 처리
     agent:
       url: ${TOY_CLAUDE_AGENT_URL:}
-    # 가계부 답 · 수동 입력을 품목으로 바꾸는 LLM. 키가 비어 있으면 답은 원문으로만 남는다
     llm:
       api-key: ${TOY_ANTHROPIC_API_KEY:}
       model: ${TOY_LEDGER_LLM_MODEL:claude-opus-5-5}

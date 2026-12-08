@@ -17,7 +17,6 @@ import java.math.BigDecimal
 import java.time.ZonedDateTime
 import java.util.Base64
 
-/** API 를 부르지 않고 요청 본문만 만든다: 구조화된 출력 스키마가 SDK 에서 받아들여지는지, 프롬프트에 필요한 것이 들어가는지 */
 class ClaudeAnswerInterpreterTest {
     private val logService = mock(ApiCallLogService::class.java)
     private val claude = ClaudeClient(LedgerLlmProperties(apiKey = "test"), logService)

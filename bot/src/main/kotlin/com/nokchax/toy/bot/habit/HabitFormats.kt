@@ -13,7 +13,6 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
-/** 습관 메시지 글 · 버튼 */
 object HabitFormats {
     private val TIME = DateTimeFormatter.ofPattern("HH:mm")
 
@@ -37,7 +36,6 @@ object HabitFormats {
         }
     }
 
-    /** 아직 안 한 오늘 습관 · 채울 수 있는 습관마다 완료 버튼 (한 줄에 둘) */
     fun todayButtons(t: TodayHabits): List<List<Button>> {
         val pending = t.due.filter { it.status == HabitDayStatus.PENDING }.map { it.habit.id to it.habit.name }
         val fill = t.fillable.map { it.habitId to it.name }
@@ -75,7 +73,6 @@ object HabitFormats {
         return head + (r.comment?.let { "\n💬 $it" } ?: "")
     }
 
-    /** 최근 몇 주 잔디 (월요일 시작, 한 줄에 한 주) + 달성률 · 연속 */
     fun history(h: HabitHistory): String = buildString {
         append("💪 ${h.habit.name} · ${h.habit.schedule}\n")
         append(h.rate?.let { "최근 ${h.days.size / 7}주 ${h.done}/${h.counted} ($it%)" } ?: "아직 셀 날이 없다옹")

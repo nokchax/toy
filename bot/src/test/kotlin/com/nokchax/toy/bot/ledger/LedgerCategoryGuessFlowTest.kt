@@ -32,7 +32,6 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 
-/** 가게별 분류 기억과, 아무도 분류하지 않은 결제의 가게 이름 추정 */
 @SpringBootTest
 @ActiveProfiles("test")
 class LedgerCategoryGuessFlowTest(
@@ -82,7 +81,6 @@ class LedgerCategoryGuessFlowTest(
         questionDispatcher.sendDue()
         val question = questionRepository.findAll().single()
 
-        // 답을 기다리는 동안은 추정하지 않는다
         assertThat(guessJob.guessPending()).isZero()
         verify(interpreter, never()).guessCategory(anyString(), anyList())
 
@@ -95,7 +93,6 @@ class LedgerCategoryGuessFlowTest(
         assertThat(guessJob.guessPending()).isZero()
         verify(interpreter, times(1)).guessCategory(anyString(), anyList())
 
-        // 사람이 고치면 그 분류를 기억한다
         itemService.recategorize(chatId, paymentOf(50000).id, Category("교통/차량", "정비"))
         pay("30,000", "12/04 10:00", "풍덕천주유소")
         assertThat(paymentOf(30000).category).isEqualTo(Category("교통/차량", "정비"))
@@ -105,7 +102,6 @@ class LedgerCategoryGuessFlowTest(
     fun `이름으로 알 수 없는 가게는 한 번만 묻고 분류 없이 둔다`() {
         `when`(interpreter.guessCategory(eq("홍길동") ?: "", anyList())).thenReturn(null)
         pay("10,000", "12/01 12:00", "홍길동")
-        // 안 묻는 가게처럼 질문이 없는 결제
         questionRepository.deleteAll()
 
         assertThat(guessJob.guessPending()).isZero()

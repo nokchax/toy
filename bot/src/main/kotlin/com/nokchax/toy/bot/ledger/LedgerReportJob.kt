@@ -13,7 +13,6 @@ import java.time.Clock
 import java.time.LocalDate
 import java.time.YearMonth
 
-/** 매달 1일 아침에 지난달 결산을 보낸다. 그 달에 결제가 있는 채팅에만 */
 @Component
 class LedgerReportJob(
     private val summaryService: LedgerSummaryService,
@@ -27,7 +26,6 @@ class LedgerReportJob(
         inJob("ledger-report") { sendReports(YearMonth.now(clock).minusMonths(1)) }
     }
 
-    /** 보낸 채팅 수 */
     fun sendReports(month: YearMonth): Int {
         if (!sender.enabled) return 0
         return summaryService.chatsWithPayments(month).count { chatId ->

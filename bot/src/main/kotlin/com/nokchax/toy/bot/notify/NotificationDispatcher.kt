@@ -21,11 +21,6 @@ import java.time.ZonedDateTime
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
-/**
- * 알림 큐(notification_messages)의 PENDING 을 꺼내 텔레그램으로 보낸다.
- * - crawler 가 커밋하면 바로 보낸다 (AFTER_COMMIT 이벤트)
- * - 실패한 건은 30초마다 다시 훑어서 재시도한다
- */
 @Component
 class NotificationDispatcher(
     private val repository: NotificationRepository,
@@ -37,7 +32,6 @@ class NotificationDispatcher(
     private val lock = ReentrantLock()
 
     /**
-     * 발송 결과는 항상 새 트랜잭션으로 커밋한다.
      * AFTER_COMMIT 리스너 안에서는 끝난 크롤 트랜잭션이 아직 스레드에 묶여 있어서,
      * 그냥 save 하면 그 트랜잭션에 참여한 채 커밋되지 않고 PENDING 으로 남는다 (→ sweep 이 한 번 더 보냄).
      */

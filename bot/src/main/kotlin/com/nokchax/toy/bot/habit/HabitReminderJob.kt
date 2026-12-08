@@ -15,10 +15,6 @@ import java.time.ZonedDateTime
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
-/**
- * 습관 알림 (할 시각 · N분 전, 완료 · 쉼 버튼) 과 저녁 정리 (오늘 안 한 습관 + 이번 주에 채울 수 있는 습관).
- * 이미 완료했으면 알리지 않는다. 버튼 · 답장에 쓰려고 알림 메시지 id 를 기록에 남긴다.
- */
 @Component
 class HabitReminderJob(
     private val habitService: HabitService,
@@ -37,7 +33,6 @@ class HabitReminderJob(
         }
     }
 
-    /** 보낸 알림 수 */
     fun sendReminders(): Int {
         if (!sender.enabled) return 0
         return lock.withLock {
@@ -46,7 +41,6 @@ class HabitReminderJob(
         }
     }
 
-    /** 저녁 정리를 보낸 채팅 수 (보낼 게 없으면 보내지 않고 오늘은 끝) */
     fun sendRecaps(): Int {
         if (!sender.enabled) return 0
         return lock.withLock {
@@ -55,7 +49,6 @@ class HabitReminderJob(
         }
     }
 
-    /** 보냈으면 true. 잠깐 실패면 오늘 정리를 끝내지 않는다 (다음 차례에 다시) */
     private fun recap(chatId: Long, now: ZonedDateTime): Boolean {
         val recap = habitService.recap(chatId, now)
         val sent = !recap.empty && try {
@@ -77,7 +70,6 @@ class HabitReminderJob(
         log.info { "습관 알림 보냄 #${reminder.habitId} ${reminder.name} ${reminder.dueOn} (message=$messageId)" }
         true
     } catch (e: SendException) {
-        // 다음 차례에 다시 (LATE_LIMIT 이 지나면 그만)
         log.warn { "습관 알림 발송 실패 #${reminder.habitId}: ${e.message}" }
         false
     }

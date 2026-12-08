@@ -42,7 +42,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean
 import java.math.BigDecimal
 import java.time.ZonedDateTime
 
-/** 카드 결제 ↔ 주문내역 (금액 · 시각) 맞추기 → 품목 요약을 답으로 → bot 해석. 브라우저 없이 서비스만 */
 @SpringBootTest
 @ActiveProfiles("test")
 class LedgerOrderFlowTest(
@@ -125,11 +124,9 @@ class LedgerOrderFlowTest(
         assertThat(question.answerText).startsWith("📦 네이버페이 컬리N마트")
         assertThat(transactionRepository.findAll().single().orderLookupAt).isNull()
         assertThat(orderRepository.findAll().single().transactionId).isEqualTo(lookup.transactionId)
-        // 거래처는 카드 알림의 "네이버페이" 대신 주문내역의 판매처
         val merchantId = transactionRepository.findAll().single().merchantId!!
         assertThat(merchantRepository.findById(merchantId).orElseThrow().displayName).isEqualTo("컬리N마트")
 
-        // 이미 쓴 주문은 다른 결제와 다시 맞추지 않는다
         assertThat(orderService.unused(chatId, listOf(found, order("B", "1000", paidAt))).map { it.externalId }).containsExactly("B")
 
         assertThat(interpretJob.interpretPending()).isEqualTo(1)
