@@ -1,9 +1,3 @@
-/*
- * 휴대폰에서 좌우로 밀어 위쪽 메뉴 탭(가계부 · 캘린더 · 크롤)을 오간다.
- * - 왼쪽으로 밀면 다음 탭, 오른쪽으로 밀면 이전 탭. 끝 탭에서는 살짝 밀리다 돌아온다.
- * - 손가락을 따라 화면이 움직이고, 충분히 밀었거나 빠르게 튕기면 넘어간다.
- * - 세로 스크롤로 시작한 동작, 가로로 스크롤되는 영역 안에서 시작한 동작은 건드리지 않는다.
- */
 (() => {
   const tabs = [...document.querySelectorAll('.topnav nav a')];
   const main = document.querySelector('main');
@@ -11,8 +5,6 @@
   const current = tabs.findIndex((a) => a.classList.contains('active'));
   if (current < 0) return;
 
-  // 휴대폰에서는 양옆 탭을 브라우저가 뒤에서 미리 그려 둔다 (Speculation Rules). 밀어 넘기면 바로 바뀐다.
-  // 지원하지 않는 브라우저는 그냥 넘어간다
   const neighbors = [tabs[current - 1], tabs[current + 1]].filter(Boolean).map((a) => a.href);
   if (neighbors.length && matchMedia('(pointer: coarse)').matches && HTMLScriptElement.supports?.('speculationrules')) {
     const rules = document.createElement('script');
@@ -22,11 +14,10 @@
   }
 
   const KEY = 'toy.swipe';
-  const DECIDE = 10; // 이만큼 움직이면 가로 · 세로 중 어느 쪽인지 정한다 (px)
-  const RATIO = 0.25; // 화면 폭의 이만큼 밀면 넘어간다
-  const FLICK = 0.5; // 이보다 빠르게 튕기면 짧아도 넘어간다 (px/ms)
+  const DECIDE_PX = 10;
+  const SWIPE_WIDTH_RATIO = 0.25;
+  const FLICK_PX_PER_MS = 0.5;
 
-  // 앞 화면에서 밀어서 왔으면 밀린 쪽에서 들어온다
   const from = sessionStorage.getItem(KEY);
   sessionStorage.removeItem(KEY);
   // 미리 그려 둔 화면은 이미 다 그려져 있어 들어오는 애니메이션 없이 바로 보인다. 앞 화면이 남긴 표시만 지운다
@@ -72,13 +63,12 @@
     const mx = t.clientX - start.x;
     const my = t.clientY - start.y;
     if (!axis) {
-      if (Math.abs(mx) < DECIDE && Math.abs(my) < DECIDE) return;
+      if (Math.abs(mx) < DECIDE_PX && Math.abs(my) < DECIDE_PX) return;
       axis = Math.abs(mx) > Math.abs(my) * 1.2 ? 'x' : 'y';
     }
     if (axis !== 'x') return;
     dx = mx;
     const target = current + (dx < 0 ? 1 : -1);
-    // 갈 탭이 없으면 덜 따라온다
     const shown = target < 0 || target >= tabs.length ? dx / 4 : dx;
     main.style.transition = 'none';
     main.style.transform = `translateX(${shown}px)`;
@@ -92,7 +82,7 @@
     if (axis !== 'x') return;
     const target = current + (dx < 0 ? 1 : -1);
     const speed = Math.abs(dx) / Math.max(e.timeStamp - began.time, 1);
-    const far = Math.abs(dx) > window.innerWidth * RATIO || speed > FLICK;
+    const far = Math.abs(dx) > window.innerWidth * SWIPE_WIDTH_RATIO || speed > FLICK_PX_PER_MS;
     if (!far || target < 0 || target >= tabs.length) {
       reset(true);
       return;

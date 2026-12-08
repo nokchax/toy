@@ -18,7 +18,6 @@ import java.time.Clock
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
-/** 읽기 전용 페이지. 크롤 변경은 봇 명령이나 인터널 API · MCP 로 한다. */
 @Controller
 class PageController(
     private val crawlService: CrawlService,
@@ -28,7 +27,6 @@ class PageController(
 ) {
     private val chatId = toyProperties.ownerChatId
 
-    /** 첫 화면은 가계부 */
     @GetMapping("/")
     fun home() = "redirect:/ledger"
 
@@ -57,13 +55,11 @@ class PageController(
         return "crawl"
     }
 
-    /** 없는 크롤 등 */
     @ExceptionHandler(BotException::class)
     @ResponseStatus(HttpStatus.NOT_FOUND)
     @ResponseBody
     fun notFound(e: BotException): String = e.message ?: "없음"
 
-    /** 배포 후 살아 있는지 확인용. 로그인 없이 열린다. */
     @GetMapping("/health")
     @ResponseBody
     fun health() = mapOf("status" to "ok")
@@ -73,14 +69,12 @@ class PageController(
     }
 }
 
-/** 크롤 목록 한 줄: 머리글자 · 이름 · "주소 · 주기 · 알림" · 상태 */
 data class CrawlRow(
     val id: Long,
     val name: String,
     val initial: String,
     val desc: String,
     val active: Boolean,
-    /** "연속 실패 3" · "다음 15:00" · "꺼짐" */
     val status: String,
     val failing: Boolean,
 ) {
@@ -106,7 +100,6 @@ data class CrawlRow(
     }
 }
 
-/** 값 추이 그래프 기간. days 가 null 이면 전체 */
 enum class ValueRange(val key: String, val label: String, val days: Long?) {
     WEEK("7d", "7일", 7),
     MONTH("30d", "30일", 30),

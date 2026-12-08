@@ -6,7 +6,6 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.service.annotation.HttpExchange
 import org.springframework.web.service.annotation.PostExchange
 
-/** 앱 로그를 모아 둔 OpenSearch (compose 의 opensearch, logs 네트워크). 검색만 한다 */
 @HttpExchange(contentType = "application/json", accept = ["application/json"])
 interface OpenSearchApi {
     @PostExchange("/{index}/_search")

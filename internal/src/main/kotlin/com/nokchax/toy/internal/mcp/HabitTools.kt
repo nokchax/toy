@@ -17,10 +17,6 @@ import java.time.Clock
 import java.time.LocalDate
 import java.time.ZonedDateTime
 
-/**
- * 습관 MCP 도구 (봇 /hb 와 짝). 습관은 id 또는 이름으로 가리킨다. 날짜는 한국 시간 yyyy-MM-dd.
- * 일정 글: "08:00"(매일) · "월수금 19:00" · "평일 21:00 주말 10:00". 알림: "제시간"(기본) · "10분전" · "1시간전" · "없음"
- */
 @Component
 class HabitTools(
     private val habitService: HabitService,

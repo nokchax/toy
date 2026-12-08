@@ -23,7 +23,6 @@ class CalendarEventsTest {
     private val december = YearMonth.of(2026, 12)
     private val event = CalendarEventView("a", "치과", "2026-12-02 15:00", "2026-12-02 16:00", false, null, null)
 
-    /** 시각을 옮길 수 있는 시계 */
     private class MovableClock(var now: Instant) : Clock() {
         override fun getZone(): ZoneId = ZoneOffset.ofHours(9)
 
@@ -45,14 +44,12 @@ class CalendarEventsTest {
         events.prefetch(december)
         verify(service, times(1)).list("2026-11-29", "2027-01-02", null)
 
-        // 1분이 지나면 예전 것을 바로 보여 주고 뒤에서 새로 받는다
-        clock.now = clock.now.plus(CalendarEvents.FRESH)
+        clock.now = clock.now.plus(CalendarEvents.RELOAD_IN_BACKGROUND_AFTER)
         assertThat(events.of(december)).containsExactly(event)
         verify(service, timeout(1000).times(2)).list("2026-11-29", "2027-01-02", null)
         await { events.of(december) == listOf(newer) }
 
-        // 30분이 지나면 받을 때까지 기다린다
-        clock.now = clock.now.plus(CalendarEvents.STALE)
+        clock.now = clock.now.plus(CalendarEvents.WAIT_FOR_RELOAD_AFTER)
         assertThat(events.of(december)).containsExactly(event)
         events.close()
     }

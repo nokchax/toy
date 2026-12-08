@@ -7,10 +7,6 @@ import java.time.Duration
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
-/**
- * 값 추이를 서버에서 SVG 로 그리기 위한 좌표 (JS 없음).
- * 값은 다음 값이 나올 때까지 유지되므로 계단 모양으로 잇고, 숫자가 없는 값(품절 등)에서 선을 끊는다.
- */
 data class ValueChart(
     val segments: List<String>,
     val points: List<ChartPoint>,
@@ -27,7 +23,6 @@ data class ValueChart(
     val right = WIDTH - RIGHT_PAD
     val viewBox = "0 0 $WIDTH $HEIGHT"
 
-    /** 마지막 값이 숫자가 아니면(품절 등) 원문을 보여준다 */
     val latestLabel = latest.value?.number() ?: latest.rawText
     val minLabel = min.value.number()
     val maxLabel = max.value.number()
@@ -40,14 +35,12 @@ data class ValueChart(
         private const val TOP = 16
         private const val BOTTOM_PAD = 32
 
-        /** 점이 이보다 많으면 점은 그리지 않고 선만 그린다 */
         private const val MAX_POINTS = 200
 
         private val POINT_TIME = DateTimeFormatter.ofPattern("MM-dd HH:mm")
         private val AXIS_DAY = DateTimeFormatter.ofPattern("MM-dd")
         private val AXIS_TIME = DateTimeFormatter.ofPattern("HH:mm")
 
-        /** values 는 시간 순서. 숫자가 하나도 없으면 null */
         fun of(values: List<ValueView>, now: ZonedDateTime): ValueChart? {
             val numbers = values.filter { it.value != null }
             if (numbers.isEmpty()) return null
@@ -67,7 +60,6 @@ data class ValueChart(
             var path = StringBuilder()
             for (v in values) {
                 if (v.value == null) {
-                    // 직전 값은 숫자가 사라진 시각까지 유지된다
                     if (path.isNotEmpty()) segments.add(path.append(" H${x(v.observedAt).round()}").toString())
                     path = StringBuilder()
                     continue
@@ -76,7 +68,6 @@ data class ValueChart(
                 val py = y(v.value!!).round()
                 if (path.isEmpty()) path.append("M$px $py") else path.append(" H$px V$py")
             }
-            // 마지막 값은 지금까지 유지된다
             if (path.isNotEmpty()) segments.add(path.append(" H${x(end).round()}").toString())
 
             val points = if (numbers.size > MAX_POINTS) {
@@ -114,18 +105,14 @@ data class ValueChart(
 
 data class ChartPoint(val x: Double, val y: Double, val label: String)
 
-/** 값 목록 표의 한 줄 */
 data class ValueRow(val observedAt: ZonedDateTime, val label: String, val rawText: String) {
     companion object {
         fun of(value: ValueView) = ValueRow(value.observedAt, value.value?.number() ?: "-", value.rawText)
     }
 }
 
-/** anchor: SVG text-anchor (start · middle · end) */
-data class ChartTick(val position: Double, val label: String, val anchor: String)
+data class ChartTick(val position: Double, val label: String, val textAnchor: String)
 
-/** 2249000.00 → 2,249,000 · 1299.90 → 1,299.9 */
 fun BigDecimal?.number(): String = this?.let { DecimalFormat("#,##0.##").format(it) } ?: "-"
 
-/** 64140 → "64,140원" */
 fun BigDecimal.won(): String = "${number()}원"

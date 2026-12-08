@@ -21,7 +21,6 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders
 import java.math.BigDecimal
 import java.time.ZonedDateTime
 
-/** 가계부 화면: 태그가 붙은 결제가 있으면 분류 요약 맨 위에 태그 줄을 보이고 분류 줄에서는 빼며, 없으면 태그 줄 · 구분선을 숨긴다 */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -61,7 +60,6 @@ class LedgerPageTest(
         return owner("/ledger?month=2026-11").getContentAsString(Charsets.UTF_8)
     }
 
-    /** 분류 줄 (태그 미포함) 부분만 */
     private fun categoryLegend(body: String) = body.substringAfter("id=\"stat-legend\"").substringBefore("id=\"stat-off-list\"")
 
     @Test

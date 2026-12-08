@@ -58,7 +58,6 @@
   <p class="foot">일정 추가 · 변경은 텔레그램 봇 <code>/cal</code> 이나 "내일 3시 치과" 처럼 말로 한다</p>
 </main>
 <script>
-  // 달력에서 누른 날: 그 날 일정 묶음은 CSS :target 으로 강조하고, 달력 칸도 표시한다
   (() => {
     const mark = () => document.querySelectorAll('.cal-day').forEach((c) => c.classList.toggle('picked', !!location.hash && c.getAttribute('href') === location.hash));
     window.addEventListener('hashchange', mark);

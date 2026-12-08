@@ -31,10 +31,6 @@ import java.net.http.HttpResponse
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
-/**
- * 실제 서버로 로그인 요구 → 네이버 로그인으로 보내기를 확인하고,
- * 로그인한 뒤의 페이지는 MockMvc 의 oauth2Login() 으로 본다 (네이버에 실제로 로그인하지 않는다).
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -57,7 +53,6 @@ class ExternalApplicationTest(
         HttpResponse.BodyHandlers.ofString(),
     )
 
-    /** 허용된 네이버 계정으로 로그인한 요청 */
     private fun owner(path: String): MockHttpServletResponse = mockMvc.perform(
         MockMvcRequestBuilders.get(path).with(oauth2Login().attributes { it["id"] = "owner-naver-id" }),
     ).andReturn().response
@@ -82,7 +77,6 @@ class ExternalApplicationTest(
 
     @Test
     fun `verify 프로필이 없으면(운영) 모든 화면이 로그인을 거친다`() {
-        // 운영 보호: verify 프로필의 "로그인 없이 owner" 는 이 설정에서 켜지지 않는다
         listOf("/ledger", "/calendar", "/habits", "/crawls", "/theme").forEach { path ->
             val response = get(path)
             assertThat(response.statusCode()).describedAs(path).isEqualTo(302)
@@ -137,7 +131,6 @@ class ExternalApplicationTest(
         assertThat(response.status).isEqualTo(200)
         val body = response.body()
         assertThat(body).contains("<svg class=\"chart\"", "<div class=\"hero\">2,190,000</div>", "최저 <span>2,190,000</span>", "최고 <span>2,249,000</span>", "품절")
-        // 품절에서 선이 끊겨 두 조각으로 그린다
         assertThat(Regex("""<path class="line"""").findAll(body).count()).isEqualTo(2)
 
         valueRepository.deleteAll()
@@ -149,13 +142,11 @@ class ExternalApplicationTest(
     fun `가계부 화면에서 이번 달 합계 · 월별 막대 · 분류별 · 결제 목록을 본다`() {
         assertThat(get("/ledger").statusCode()).isEqualTo(302)
 
-        // HookTest 가 남긴 결제
         transactionRepository.deleteAll()
         merchantRepository.deleteAll()
         val merchant = merchantRepository.save(LedgerMerchant(100L, "쿠팡이츠", "쿠팡이츠"))
         val seoul = ZoneId.of("Asia/Seoul")
         val now = ZonedDateTime.now()
-        // 오늘(한국) 0시: UTC 로는 어제 15시라, JVM 시간대가 UTC 여도 한국 날짜 · 시각으로 보여야 한다 (한국 0~9시 시간대 차이 재현)
         val paidAt = ZonedDateTime.now(seoul).toLocalDate().atStartOfDay(seoul)
         val paid = LedgerTransaction(100L, null, merchant.id, LedgerTransactionSource.MANUAL, paidAt, BigDecimal("21000"), "KRW", "하나카드(0*3*)", 0)
         paid.categorize(Category("식비", "배달"))
@@ -170,13 +161,11 @@ class ExternalApplicationTest(
         val body = response.body()
         assertThat(body).contains("<div class=\"hero\" id=\"stat-total\">21,000원</div>", "쿠팡이츠", "<span class=\"tag\">배달</span>", "<span class=\"amount\">21,000원</span>", "<span class=\"pct\">100%</span>", "item canceled")
         assertThat(Regex("""class="bar-row""").findAll(body).count()).isEqualTo(6)
-        // 통계에서 분류를 빼면 브라우저가 다시 계산할 재료: 분류별 금액 · 건수 (취소 제외), 결제 줄의 분류 키
         assertThat(body).contains(
             "/ledger.js",
             "&quot;key&quot;:&quot;식비&gt;배달&quot;,&quot;major&quot;:&quot;식비&quot;,&quot;minor&quot;:&quot;배달&quot;,&quot;amount&quot;:21000,&quot;count&quot;:1",
             "data-stats-key=\"식비&gt;배달\"",
         )
-        // 달력: 오늘 칸에 쓴 돈 (취소 뺌), 누르면 그 날 결제 묶음으로
         val today = paidAt.toLocalDate()
         assertThat(body).contains(
             "<span class=\"time\">00:00</span>",
@@ -186,7 +175,6 @@ class ExternalApplicationTest(
             "<section class=\"ledger-day\" id=\"d-$today\" data-date=\"$today\">",
             "data-krw=\"21000\"",
         )
-        // 다음 달 · 잘못된 달은 이번 달로
         assertThat(owner("/ledger?month=2999-01").body()).contains("<div class=\"hero\" id=\"stat-total\">21,000원</div>")
 
         transactionRepository.deleteAll()

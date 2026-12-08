@@ -12,7 +12,6 @@ import java.time.YearMonth
 
 private val log = KotlinLogging.logger {}
 
-/** 캘린더 화면 (읽기 전용): 한 달 달력 + 날짜별 일정. 일정 등록 · 수정은 텔레그램 /cal 이나 그냥 말로 한다 */
 @Controller
 class CalendarPageController(
     private val calendarEvents: CalendarEvents,

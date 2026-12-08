@@ -9,10 +9,6 @@ import org.springframework.ai.mcp.annotation.McpToolParam
 import org.springframework.stereotype.Component
 import java.time.Duration
 
-/**
- * 주문내역 수집 준비 (7단계 "먼저 확인할 것"): 로그인을 유지하는 브라우저로 판매처 페이지가 열리는지 본다.
- * 로그인은 사람이 화면 보기(noVNC, 내부망 7900 포트)로 직접 한다.
- */
 @Component
 class OrderBrowserTools(
     private val orderBrowser: OrderBrowser,

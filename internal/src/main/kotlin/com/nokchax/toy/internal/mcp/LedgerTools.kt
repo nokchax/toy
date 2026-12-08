@@ -43,7 +43,6 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZonedDateTime
 
-/** 가계부 MCP 도구: 받은 알림 원문 · 결제 조회, 분류 바꾸기, 파서를 고친 뒤 다시 처리. DB 를 직접 고치지 않고 이 도구로 고친다 */
 @Component
 class LedgerTools(
     private val queryService: LedgerQueryService,
@@ -169,14 +168,12 @@ class LedgerTools(
         return itemService.paymentItems(chatId, result.transactionId)
     }
 
-    /** 품목 입력 → 저장할 품목. 분류는 목록에 있는 이름만 */
     private fun newItems(items: List<ItemInput>): List<NewItem> {
         if (items.isEmpty()) botError("품목이 하나는 있어야 한다옹")
         val choices = categoryService.choices(chatId)
         return items.map { NewItem(it.name, it.quantity ?: 1, it.amount, category(it.category, choices), it.memo) }
     }
 
-    /** ledger_categories 에 있는 분류만 */
     private fun category(name: String, choices: List<Category>): Category = Category.parse(name).takeIf { it in choices } ?: botError("없는 분류다옹: $name (ledger_categories 에서 골라줘라옹)")
 
     private fun now() = ZonedDateTime.now(clock)
@@ -341,7 +338,6 @@ class LedgerTools(
         @McpToolParam(description = "true 면 추가, false 면 무시") approve: Boolean,
     ): TemplateAnswer = if (approve) TemplateAnswer(approved = templateService.approve(chatId, proposalId)) else TemplateAnswer(rejected = templateService.reject(chatId, proposalId))
 
-    /** 승인했으면 approved, 거절했으면 rejected */
     data class TemplateAnswer(
         val approved: ApprovedTemplate? = null,
         val rejected: ProposalView? = null,
@@ -363,7 +359,6 @@ class LedgerTools(
         val openProposals: List<ProposalView>,
     )
 
-    /** ledger_update_items 의 품목 하나 */
     data class ItemInput(
         @field:McpToolParam(description = "품목 이름") val name: String,
         @field:McpToolParam(description = "수량. 없으면 1", required = false) val quantity: Int?,

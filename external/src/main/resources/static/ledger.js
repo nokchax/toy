@@ -1,10 +1,3 @@
-/*
- * 가계부 통계에서 분류 빼기: 분류를 누르면 소분류와 비율이 펼쳐지고, 스위치로 그 소분류를 통계에서 뺀다.
- * 뺀 분류는 이 브라우저에만 둔다 (localStorage). 결제 · 분류 데이터는 그대로이고 봇 · MCP 통계에는 영향이 없다.
- * 합계 · 건수 · 하루 평균 · 지난달 대비 · 분류 비중 · 달마다 막대를 서버가 준 분류별 합계(data-stats)로 다시 계산한다.
- * 분류 줄은 태그가 붙은 결제를 뺀 금액(amount - tagged)이고, 태그 줄은 결제 줄(data-tags · data-krw)로 다시 낸다.
- * 뺀 분류의 결제는 합계처럼 태그 줄에서도 빠진다. 비율 · 막대는 모두 (뺀 분류를 뺀) 이 달 합계 대비
- */
 (() => {
   const root = document.getElementById('ledger-stats');
   if (!root || !root.dataset.stats) return;
@@ -29,7 +22,7 @@
   }
 
   function save() {
-    try { localStorage.setItem(STORE, JSON.stringify([...off])); } catch (e) { /* 저장 못 해도 이번 화면에는 반영 */ }
+    try { localStorage.setItem(STORE, JSON.stringify([...off])); } catch (e) {}
   }
 
   const won = (n) => `${Math.round(n).toLocaleString('ko-KR')}원`;
@@ -37,7 +30,6 @@
   const label = (g) => (g.minor ? `${g.major} > ${g.minor}` : g.major);
   const included = (m) => m.groups.filter((g) => !off.has(g.key));
   const sum = (groups) => groups.reduce((a, g) => a + g.amount, 0);
-  /** 분류 줄에 보일 몫: 태그가 붙은 결제는 위 태그 줄로 따로 보이므로 뺀다 */
   const untagged = (g) => g.amount - (g.tagged || 0);
 
   function el(tag, className, text) {
@@ -103,7 +95,6 @@
       .filter((m) => m.amount > 0)
       .sort((a, b) => b.amount - a.amount);
 
-    // 막대 맨 앞은 태그 몫 (태그 붙은 결제를 한 번씩)
     const tagged = included(current).reduce((a, g) => a + (g.tagged || 0), 0);
     const tagSeg = [];
     if (tagged > 0) {
@@ -157,10 +148,6 @@
     }));
   }
 
-  /**
-   * 태그 줄: 결제 줄의 data-tags · data-krw (취소 · 환산 전은 data-krw 가 없다) 로 태그마다 합계 · 건수를 다시 낸다.
-   * 뺀 분류의 결제는 빠진다. 다 빠진 태그는 숨기고, 태그 줄이나 분류 줄이 없으면 "태그 미포함" 구분선도 숨긴다
-   */
   function renderTags() {
     const box = document.getElementById('tag-legend');
     if (!box) return;
@@ -176,7 +163,7 @@
       });
     });
     let hash = location.hash;
-    try { hash = decodeURIComponent(hash); } catch (e) { /* 그대로 */ }
+    try { hash = decodeURIComponent(hash); } catch (e) {}
     const rows = [...byTag.entries()]
       .sort((a, b) => b[1].amount - a[1].amount || a[0].localeCompare(b[0]))
       .map(([tag, t]) => {
@@ -200,10 +187,6 @@
     if (divider) divider.hidden = rows.length === 0 || !legend || legend.children.length === 0;
   }
 
-  /**
-   * 뺀 분류 목록 (대분류가 통째로 빠지면 위 목록에서 사라지므로 여기서 다시 넣는다).
-   * 많아지면 지저분해서 처음엔 접어 두고 제목을 누르면 편다
-   */
   function renderOffList() {
     const list = document.getElementById('stat-off-list');
     list.hidden = off.size === 0;
@@ -233,7 +216,6 @@
   function renderMonths() {
     const values = new Map(months.map((m, i) => [i, sum(included(m))]));
     const max = Math.max(1, ...values.values());
-    // 서버는 최근 달부터 그린다
     const rows = [...document.querySelectorAll('#stat-months .bar-row')];
     rows.forEach((row, j) => {
       const v = values.get(months.length - 1 - j);
@@ -250,7 +232,6 @@
     });
   }
 
-  /** 달력 칸 합계도 뺀 분류를 빼고 다시 낸다 (결제 줄의 data-krw: 취소 · 환산 전은 없다) */
   function renderCalendar() {
     const totals = new Map();
     document.querySelectorAll('.ledger-day .item[data-krw]').forEach((item) => {
@@ -278,15 +259,10 @@
   render();
 })();
 
-/** 달력 칸에 쓸 금액: "21,000", 100만 원부터는 "123만" (LedgerCalendar.cellAmount 와 같다) */
 function cellAmount(won) {
   return won >= 1000000 ? `${Math.floor(won / 10000).toLocaleString('ko-KR')}만` : Math.round(won).toLocaleString('ko-KR');
 }
 
-/*
- * 결제 내역 거르기: 달력 칸을 누르면 그 날 결제만 (주소는 #d-2026-11-29), 태그별 줄을 누르면 그 태그 결제만 (#t-공주여행) 남긴다.
- * 같은 것을 다시 누르거나 "모두 보기" 를 누르면 다시 전부 보인다. 뒤로 가기로도 돌아간다
- */
 (() => {
   const cal = document.getElementById('ledger-cal');
   const payments = document.getElementById('payments');
@@ -332,7 +308,6 @@ function cellAmount(won) {
       });
       d.hidden = (!!date && d.dataset.date !== date) || visible === 0;
     });
-    // 고른 결제가 "더 보기" 안에 있을 수 있어서 고른 동안은 펴 두고, 풀면 원래대로
     if (more) more.open = filtered ? true : moreOpen;
     all.hidden = !filtered;
     const day = date && payments.querySelector(`.ledger-day[data-date="${date}"] .day`);

@@ -19,10 +19,6 @@ import java.time.Clock
 import java.time.DayOfWeek
 import java.time.LocalDate
 
-/**
- * 습관 화면: 습관마다 최근 26주 잔디 (깃헙처럼 한 칸이 하루, 세로가 월 ~ 일) 와 달성률 · 연속, 등록 · 수정 · 삭제 폼.
- * 웹에서 처음 생긴 쓰기 화면이다 (CSRF 토큰은 Thymeleaf 폼이 넣는다). 저장한 뒤에는 목록으로 돌아간다.
- */
 @Controller
 class HabitPageController(
     private val habitService: HabitService,
@@ -74,7 +70,6 @@ class HabitPageController(
         return "redirect:/habits"
     }
 
-    /** 저장에 실패하면 (이름 겹침 · 일정 없음 등) 입력한 그대로 폼을 다시 보여 준다 */
     private fun save(form: HabitForm, model: Model, redirect: RedirectAttributes, block: () -> HabitView): String = try {
         val habit = block()
         redirect.addFlashAttribute("notice", "${habit.name} 저장했어요 · ${habit.schedule} · ${habit.reminder}")
@@ -92,7 +87,6 @@ class HabitPageController(
     }
 
     companion object {
-        /** 1년 치. 화면에는 폭만큼 최근 주가 보이고 (가로 스크롤 없음), 달성률 · 최장 연속은 이 기간으로 센다 */
         const val WEEKS = 53L
         val DAYS = DayOfWeek.entries.map { DayOption(it.name, HabitScheduleText.dayName(it)) }
     }

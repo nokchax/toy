@@ -36,7 +36,6 @@ class TagRowTest {
     private val food = Category("식비", "외식")
     private val cafe = Category("간식", "카페")
 
-    /** 공주여행 식비 30,000 (가족 태그도) · 공주여행 카페 20,000 · 평소 식비 40,000 · 평소 카페 10,000, 취소 · 환산 전은 빠진다. 이 달 합계 100,000 */
     private val month = listOf(
         view("30000", listOf("공주여행", "가족"), category = food),
         view("20000", listOf("공주여행"), category = cafe),
@@ -72,7 +71,6 @@ class TagRowTest {
         assertThat(shares.map { it.major }).containsExactly("식비", "간식")
         assertThat(shares.map { it.amount }).containsExactly("40,000원", "10,000원")
         assertThat(shares.map { it.percent }).containsExactly(40, 10)
-        // 비중 막대의 태그 몫: 30,000 + 20,000 (태그 둘 붙은 결제도 한 번)
         assertThat(TagRow.stackStyle(month, BigDecimal("100000"))).isEqualTo("width: 50.0%")
     }
 

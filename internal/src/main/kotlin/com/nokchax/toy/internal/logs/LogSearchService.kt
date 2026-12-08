@@ -9,11 +9,6 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-/**
- * 앱 로그 검색 (OpenSearch 의 toy-logs). 앱 · 레벨 · 결제 id · 요청 id · 검색어 · 기간으로 거르고, 시간 순으로 돌려준다.
- * 앱 필드는 camelCase 한 단계 이름(requestBody 등)이고, ECS 가 겹쳐 넣은 필드는 "log.level" 처럼 점으로 펼친다.
- * 긴 글(본문 · 결과)은 full 이 아니면 앞부분만.
- */
 @Service
 class LogSearchService(
     private val api: OpenSearchApi,
@@ -47,7 +42,6 @@ class LogSearchService(
         private val LEVELS = listOf("TRACE", "DEBUG", "INFO", "WARN", "ERROR")
         private val TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS").withZone(ZoneId.of("Asia/Seoul"))
 
-        /** 따로 보여 주는 필드와 쓸모없는 필드는 fields 에서 뺀다 */
         private val HIDDEN = setOf("@timestamp", "message", "log.level", "log.logger", "service.name", "service.version", "ecs.version")
         private val HIDDEN_PREFIX = listOf("process.", "error.")
 
@@ -55,7 +49,7 @@ class LogSearchService(
             val filters = buildList {
                 add(mapOf("range" to mapOf("@timestamp" to mapOf("gte" to "now-${minutes}m"))))
                 condition.app?.trim()?.ifEmpty { null }?.let { add(mapOf("term" to mapOf("service.name" to appName(it)))) }
-                condition.level?.trim()?.ifEmpty { null }?.let { add(mapOf("terms" to mapOf("log.level" to levelsFrom(it)))) }
+                condition.level?.trim()?.ifEmpty { null }?.let { add(mapOf("terms" to mapOf("log.level" to levelsAtOrAbove(it)))) }
                 condition.transactionId?.let { add(mapOf("term" to mapOf("transactionId" to it.toString()))) }
                 condition.requestId?.trim()?.ifEmpty { null }?.let { add(mapOf("term" to mapOf("requestId" to it))) }
             }
@@ -70,11 +64,9 @@ class LogSearchService(
             )
         }
 
-        /** bot · toy-bot 모두 받는다 */
         internal fun appName(app: String): String = app.lowercase().let { if (it.startsWith("toy-")) it else "toy-$it" }
 
-        /** 이 레벨 이상 (WARN → WARN, ERROR) */
-        internal fun levelsFrom(level: String): List<String> {
+        internal fun levelsAtOrAbove(level: String): List<String> {
             val index = LEVELS.indexOf(level.uppercase())
             if (index < 0) botError("레벨은 ${LEVELS.joinToString(" · ")} 중 하나다옹: $level")
             return LEVELS.drop(index)
@@ -97,7 +89,6 @@ class LogSearchService(
 
         private fun clip(text: String, max: Int) = if (text.length > max) "${text.take(max)} …(${text.length}자 중 앞부분. full=true 로 전부)" else text
 
-        /** {"http":{"request":{"method":"GET"}}} → {"http.request.method":"GET"} */
         private fun flatten(map: Map<*, *>, prefix: String = ""): Map<String, Any?> = map.entries.flatMap { (key, value) ->
             val name = if (prefix.isEmpty()) key.toString() else "$prefix.$key"
             if (value is Map<*, *>) flatten(value, name).toList() else listOf(name to value)
@@ -105,7 +96,6 @@ class LogSearchService(
     }
 }
 
-/** app_logs 조건. 모두 비우면 최근 60분 · 50줄 */
 data class LogCondition(
     val app: String? = null,
     val level: String? = null,
@@ -118,23 +108,18 @@ data class LogCondition(
 )
 
 data class LogSearchResult(
-    /** 조건에 맞는 전체 줄 수 */
     val total: Long?,
     val shown: Int,
     val minutes: Long,
-    /** 오래된 것부터 */
     val entries: List<LogEntry>,
 )
 
 data class LogEntry(
-    /** 한국 시간 */
     val time: String?,
     val app: String?,
     val level: String?,
     val logger: String?,
     val message: String?,
-    /** MDC(transactionId · requestId …) · 요청/응답 · 텔레그램 · MCP 결과 등, 점으로 펼친 이름 */
     val fields: Map<String, Any?>,
-    /** 예외 스택 */
     val error: String?,
 )

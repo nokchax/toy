@@ -39,7 +39,6 @@ class CalendarMonthTest {
         assertThat(page.upcoming.map { it.label }).containsExactly("12월 2일 수요일", "12월 3일 목요일", "12월 4일 금요일", "12월 5일 토요일", "12월 6일 일요일")
         assertThat(page.upcoming[0].rows.single()).extracting("time", "title", "sub").containsExactly("15:00–16:00", "치과", "")
         assertThat(page.upcoming[1].rows.single().time).isEqualTo("22:00부터")
-        // 자정에 끝나면 그 날(12/5)에는 없다
         assertThat(page.upcoming[2].rows.single()).extracting("time", "sub").containsExactly("00:00까지", "12/3–12/4")
         assertThat(page.upcoming[3].rows.single()).extracting("time", "sub").containsExactly("하루 종일", "12/5–12/6 · 공주")
         assertThat(cell(page, "2026-12-06").titles).containsExactly("공주 여행")

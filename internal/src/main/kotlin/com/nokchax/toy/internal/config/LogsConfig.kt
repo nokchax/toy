@@ -11,7 +11,6 @@ import java.time.Duration
 
 @Configuration
 class LogsConfig {
-    /** 주소가 비어 있으면 아무 데도 붙지 않는 주소로 만든다 (LogSearchService 가 먼저 막는다) */
     @Bean
     fun openSearchApi(properties: InternalProperties): OpenSearchApi {
         val restClient = RestClient.builder()

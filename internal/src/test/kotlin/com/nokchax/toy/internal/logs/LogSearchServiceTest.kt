@@ -11,7 +11,6 @@ class LogSearchServiceTest {
 
     private fun hit(source: Map<String, Any?>) = SearchResponse.Hit(source)
 
-    /** 최근 것부터 온다 (sort desc) */
     private val api = object : OpenSearchApi {
         override fun search(index: String, body: Map<String, Any?>): SearchResponse {
             requests.add(body)

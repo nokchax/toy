@@ -21,10 +21,6 @@ import org.springframework.stereotype.Component
 import java.time.Clock
 import java.time.ZonedDateTime
 
-/**
- * MCP 도구 (Claude 등 MCP 클라이언트에서 크롤을 다룬다). 엔드포인트: POST /mcp
- * 검증 규칙은 CrawlService 에 있으므로 여기서는 인자만 넘긴다.
- */
 @Component
 class CrawlTools(
     private val crawlService: CrawlService,

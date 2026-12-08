@@ -11,7 +11,6 @@ import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders
 
-/** 테마 화면: 테마마다 미리보기 카드, 모든 화면이 그리기 전에 고른 테마를 넣는다 */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -45,7 +44,6 @@ class ThemePageTest(
                 val flavor = block("""[data-theme^="${theme.key.substringBeforeLast('-')}-"]""")
                 assertThat(flavor).describedAs("${theme.key} 바탕").isNotNull().contains("--f-bg:", "--f-fg:", "--f-line:")
                 assertThat((own + flavor).contains("--f-on-accent:")).describedAs("${theme.key} 강조색 위 글자").isTrue()
-                // latte 만 밝은 테마 (head 스크립트의 규칙과 같아야 한다)
                 assertThat(theme.fixed).isEqualTo(if (theme.key.startsWith("ctp-latte-")) "light" else "dark")
             }
         }
