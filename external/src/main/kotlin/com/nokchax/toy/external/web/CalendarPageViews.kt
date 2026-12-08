@@ -12,11 +12,14 @@ import java.time.format.TextStyle
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
-/** 한 달 달력 (일요일부터 6줄 이하) + 이 달 날짜별 일정 */
+/** 한 달 달력 (일요일부터 6줄 이하) + 이 달 날짜별 일정 (오늘부터 / 지난 날) */
 data class CalendarMonth(
     val weekdays: List<String>,
     val weeks: List<List<DayCell>>,
-    val agenda: List<AgendaDay>,
+    /** 오늘과 그 뒤 날짜의 일정. 이른 날이 위 */
+    val upcoming: List<AgendaDay>,
+    /** 오늘보다 앞선 날짜의 일정. 최근 날이 위 */
+    val past: List<AgendaDay>,
     val count: Int,
 ) {
     companion object {
@@ -65,9 +68,11 @@ data class CalendarMonth(
                     publicHoliday = dayHolidays.firstOrNull()?.holiday == HolidayKind.PUBLIC,
                 )
             }
-            val agenda = byDay.filter { (day, list) -> YearMonth.from(day) == month && (list.isNotEmpty() || holidaysByDay.getValue(day).isNotEmpty()) }.map { (day, list) ->
+
+            /** 날짜 하나의 일정 묶음 */
+            fun agendaDay(day: LocalDate, list: List<Span>): AgendaDay {
                 val dayHolidays = holidaysByDay.getValue(day)
-                AgendaDay(
+                return AgendaDay(
                     label = "${day.monthValue}월 ${day.dayOfMonth}일 ${day.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.KOREAN)}",
                     anchor = anchor(day),
                     today = day == today,
@@ -76,10 +81,15 @@ data class CalendarMonth(
                     publicHoliday = dayHolidays.any { it.holiday == HolidayKind.PUBLIC },
                 )
             }
+
+            // 일정이나 공휴일이 있는 이 달 날짜를 오늘 앞 · 뒤로 나눈다 (오늘은 뒤). 지난 날은 최근 날이 위
+            val (past, upcoming) = byDay.filter { (day, list) -> YearMonth.from(day) == month && (list.isNotEmpty() || holidaysByDay.getValue(day).isNotEmpty()) }
+                .toList().partition { (day, _) -> day.isBefore(today) }
             return CalendarMonth(
                 weekdays = WEEKDAYS,
                 weeks = cells.chunked(7),
-                agenda = agenda,
+                upcoming = upcoming.map { (day, list) -> agendaDay(day, list) },
+                past = past.reversed().map { (day, list) -> agendaDay(day, list) },
                 count = spans.count { it.touches(month) },
             )
         }

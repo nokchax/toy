@@ -33,8 +33,18 @@
   </div>
 
   <h2>일정</h2>
-  <p th:if="${#lists.isEmpty(page.agenda) and error == null}" class="empty">이 달 일정이 없어요.</p>
-  <section class="agenda-day" th:each="d : ${page.agenda}" th:id="${d.anchor}">
+  <p th:if="${#lists.isEmpty(page.upcoming) and error == null}" class="empty" th:text="${#lists.isEmpty(page.past)} ? '이 달 일정이 없어요.' : '남은 일정이 없어요.'">이 달 일정이 없어요.</p>
+  <th:block th:each="d : ${page.upcoming}"><section th:replace="~{:: agenda-day(${d})}"></section></th:block>
+
+  <!--/* 오늘보다 앞선 날 (최근 날이 위). 달력에서 지난 날을 누르면 같은 #d-날짜 로 여기 그 날에 간다 */-->
+  <th:block th:unless="${#lists.isEmpty(page.past)}">
+    <h2>지난 일정</h2>
+    <th:block th:each="d : ${page.past}"><section th:replace="~{:: agenda-day(${d})}"></section></th:block>
+  </th:block>
+
+  <!--/* 날짜 하나의 일정 묶음 (위 두 목록이 같이 쓴다). 이 자리에는 그리지 않는다 */-->
+  <th:block th:remove="all">
+  <section class="agenda-day" th:fragment="agenda-day(d)" th:id="${d.anchor}">
     <div class="day" th:classappend="${d.today} ? 'today'"><span th:text="${d.label} + (${d.today} ? ' · 오늘' : '')">12월 25일 금요일</span><span class="hol" th:if="${d.holidays != null}" th:classappend="${d.publicHoliday} ? 'public'" th:text="${d.holidays}">기독탄신일</span></div>
     <div class="item" th:each="r : ${d.rows}">
       <span class="avatar" th:classappend="${r.allDay} ? 'all-day'" aria-hidden="true" th:text="${r.initial}">치</span>
@@ -45,6 +55,7 @@
       </div>
     </div>
   </section>
+  </th:block>
 
   <p class="foot">일정 추가 · 변경은 텔레그램 봇 <code>/cal</code> 이나 "내일 3시 치과" 처럼 말로 한다</p>
 </main>
