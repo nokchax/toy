@@ -155,7 +155,7 @@ class LedgerIngestService(
         return "출금 (결제로 넣는 상대가 아님: ${payment.merchant})"
     }
 
-    private fun duplicate(raw: LedgerRawMessage, payment: ParseResult.Payment): String? = samePaymentFinder.duplicateOf(raw, payment)?.let { "같은 결제 알림이 이미 있음 (결제 #${it.id}: 같은 시각 · 금액 · 결제수단)" }
+    private fun duplicate(raw: LedgerRawMessage, payment: ParseResult.Payment): String? = samePaymentFinder.duplicateOf(raw, payment)?.let { "같은 결제 알림이 이미 있음 (결제 #${it.id}: 같은 시각 · 금액 · 결제수단 · 가맹점)" }
 
     private fun mergedIntoOtherApp(raw: LedgerRawMessage, payment: ParseResult.Payment): String? {
         val same = samePaymentFinder.sameFromOtherApp(raw, payment) ?: return null

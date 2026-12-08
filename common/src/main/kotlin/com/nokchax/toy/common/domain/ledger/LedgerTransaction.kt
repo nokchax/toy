@@ -141,14 +141,14 @@ interface LedgerTransactionRepository : JpaRepository<LedgerTransaction, Long> {
     fun findByRawMessageId(rawMessageId: Long): LedgerTransaction?
 
     /** paymentMethod 가 null 이면 결제수단이 없는 결제와 맞춘다 */
-    fun findFirstByChatIdAndSourceAndPaidAtAndAmountAndCurrencyAndPaymentMethod(
+    fun findAllByChatIdAndSourceAndPaidAtAndAmountAndCurrencyAndPaymentMethodOrderById(
         chatId: Long,
         source: LedgerTransactionSource,
         paidAt: ZonedDateTime,
         amount: BigDecimal,
         currency: String,
         paymentMethod: String?,
-    ): LedgerTransaction?
+    ): List<LedgerTransaction>
 
     fun findAllByChatIdAndPaidAtGreaterThanEqualAndPaidAtLessThan(chatId: Long, from: ZonedDateTime, to: ZonedDateTime): List<LedgerTransaction>
 

@@ -143,7 +143,7 @@ class HookTest(
     }
 
     @Test
-    fun `같은 결제를 알리는 다른 알림(시각 · 금액 · 결제수단이 같음)은 결제를 또 만들지 않는다`() {
+    fun `같은 결제를 알리는 다른 알림(시각 · 금액 · 결제수단 · 가맹점이 같음)은 결제를 또 만들지 않는다`() {
         post("하나카드\n[Web발신]\n하나0*3*체크승인 김*현 21,000원11/29 17:13 쿠팡이츠", sourceApp = "com.samsung.android.messaging")
         post("하나카드\n[Web발신]\n하나0*3*체크승인 김*현 21,000원11/29 17:13 쿠팡이츠 ", sourceApp = "com.other.sms")
         post(
@@ -159,6 +159,27 @@ class HookTest(
         assertThat(ignored.parseError).contains("같은 결제 알림이 이미 있음")
         assertThat(repository.findAll().single { it.sender == "dev.orca.app" }.parseStatus).isEqualTo(LedgerParseStatus.PENDING)
     }
+
+    @Test
+    fun `같은 카드 · 같은 분 · 같은 금액이라도 가맹점이 다르면 다른 결제다`() {
+        post(shinhanApp("4,500", "메가커피 역삼점", "100,000"))
+        post(shinhanApp("4,500", "김밥천국", "104,500"))
+
+        assertThat(transactions().map { it.amount.toInt() }).containsExactly(4500, 4500)
+        assertThat(repository.findAll().map { it.parseStatus }).containsOnly(LedgerParseStatus.PARSED)
+    }
+
+    @Test
+    fun `같은 가맹점에 같은 분 · 같은 금액으로 두 번 결제해도 누적금액이 다르면 다른 결제다`() {
+        post(shinhanApp("4,500", "메가커피 역삼점", "100,000"))
+        post(shinhanApp("4,500", "메가커피 역삼점", "104,500"))
+        post("[Web발신]\n신한카드(1234)승인 홍*동 4,500원(일시불)11/29 12:00 메가커피 역삼점 누적104,500원", sourceApp = "com.samsung.android.messaging")
+
+        assertThat(transactions().map { it.amount.toInt() }).containsExactly(4500, 4500)
+        assertThat(repository.findAll().single { it.sender == "com.samsung.android.messaging" }.parseError).contains("같은 결제 알림이 이미 있음")
+    }
+
+    private fun shinhanApp(amount: String, merchant: String, cumulative: String) = "[신한카드]\n[신한카드(1234)승인] 홍*동\n- 승인금액: ${amount}원(일시불)\n- 승인일시: 11/29 12:00\n- 가맹점명: $merchant\n- 누적금액: ${cumulative}원\n\n[신한카드 1544-7000]"
 
     @Test
     fun `삼성페이 알림과 카드 문자가 같은 결제를 알리면 하나만 남기고, 결제수단은 문자에서 채운다`() {

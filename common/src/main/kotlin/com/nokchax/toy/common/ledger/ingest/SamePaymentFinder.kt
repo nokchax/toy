@@ -19,14 +19,21 @@ class SamePaymentFinder(
 ) {
     fun duplicateOf(raw: LedgerRawMessage, payment: ParseResult.Payment): LedgerTransaction? {
         if (payment.kind == PaymentKind.CANCEL) return null
-        return transactionRepository.findFirstByChatIdAndSourceAndPaidAtAndAmountAndCurrencyAndPaymentMethod(
+        return transactionRepository.findAllByChatIdAndSourceAndPaidAtAndAmountAndCurrencyAndPaymentMethodOrderById(
             raw.chatId,
             LedgerTransactionSource.NOTIFICATION,
             payment.paidAt,
             payment.amount,
             payment.currency,
             payment.paymentMethod?.ellipsis(LedgerTransaction.PAYMENT_METHOD_LENGTH),
-        )?.takeIf { it.rawMessageId != raw.id }
+        ).firstOrNull { it.rawMessageId != raw.id && sameNotice(it, payment) }
+    }
+
+    private fun sameNotice(transaction: LedgerTransaction, payment: ParseResult.Payment): Boolean {
+        val other = transaction.rawMessageId?.let { rawMessageRepository.findById(it).orElse(null) }?.let(reader::payment) ?: return true
+        if (comparable(other.merchant) != comparable(payment.merchant)) return false
+        val (mine, theirs) = payment.cumulative to other.cumulative
+        return mine == null || theirs == null || mine.compareTo(theirs) == 0
     }
 
     fun sameFromOtherApp(raw: LedgerRawMessage, payment: ParseResult.Payment): LedgerTransaction? {

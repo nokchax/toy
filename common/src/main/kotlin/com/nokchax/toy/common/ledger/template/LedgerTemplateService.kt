@@ -24,6 +24,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
+import java.time.Clock
 import java.time.ZonedDateTime
 
 @Service
@@ -33,6 +34,7 @@ class LedgerTemplateService(
     private val rawMessageRepository: LedgerRawMessageRepository,
     private val transactionRepository: LedgerTransactionRepository,
     private val ingestService: LedgerIngestService,
+    private val clock: Clock,
     transactionManager: PlatformTransactionManager,
 ) {
     private val log = KotlinLogging.logger {}
@@ -44,7 +46,7 @@ class LedgerTemplateService(
     @Transactional
     fun addTemplate(name: String, pattern: String, fieldMappings: String?, isPayment: Boolean, sample: String?): TemplateView {
         val rule = TemplateRule.of(0, name, pattern, fieldMappings, isPayment)
-        sample?.let { TemplatePreview.of(rule, it, ZonedDateTime.now()) }
+        sample?.let { TemplatePreview.of(rule, it, ZonedDateTime.now(clock)) }
         templateRepository.findFirstByPattern(rule.template.pattern)?.let { throw InvalidTemplateException.duplicate(it.id, it.name) }
         val saved = templateRepository.save(LedgerNotificationTemplate(name.trim().ellipsis(LedgerNotificationTemplate.NAME_LENGTH), rule.template.pattern, TemplateRule.formatMappings(rule.mappings), isPayment))
         log.info { "알림 템플릿 추가: #${saved.id} ${saved.name}" }
