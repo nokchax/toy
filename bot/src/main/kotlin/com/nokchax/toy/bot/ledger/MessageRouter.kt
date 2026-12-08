@@ -10,29 +10,20 @@ import com.nokchax.toy.common.ledger.question.QuestionView
 import org.springframework.stereotype.Component
 import java.time.ZonedDateTime
 
-/**
- * 일반 글(명령어가 아닌 글)을 어떻게 처리할지 고른다 (LLM). 고르기만 하고 실행은 LedgerAnswerHandler 가 한다.
- * 구현은 ClaudeMessageRouter, 테스트에서는 가짜로 바꾼다. 쓸 수 없으면(키 없음 · 오류) 규칙으로 처리한다.
- */
 interface MessageRouter {
     val enabled: Boolean
 
     fun route(context: RouteContext): RouteDecision
 }
 
-/** 판단에 넘기는 것: 글, 답장한 메시지, 답을 기다리는 질문, 최근 결제, 최근 대화 */
 data class RouteContext(
     val text: String,
     val now: ZonedDateTime,
-    /** 사람이 답장한 봇 메시지 (답장이 아니면 null) */
     val replyTo: ChatLine?,
     val openQuestions: List<QuestionView>,
-    /** 최근 것부터 */
     val recentPayments: List<TransactionView>,
-    /** 오래된 것부터 */
     val conversation: List<ChatLine>,
 ) {
-    /** 판단 결과에 나와도 되는 결제 id (넘긴 것만) */
     val knownTransactionIds: Set<Long>
         get() = recentPayments.map { it.id }.toSet() + openQuestions.map { it.transactionId } + listOfNotNull(replyTo?.transactionId) + conversation.mapNotNull { it.transactionId }
 }
@@ -53,11 +44,9 @@ data class RouteDecision(
     val transactionId: Long?,
     val searchMerchant: String?,
     val searchDays: Int?,
-    /** 왜 그렇게 골랐는지 (UNCLEAR 면 무엇이 부족한지) */
     val reason: String,
 )
 
-/** 구조화된 출력 스키마. 모든 필드를 채우게 하고, 쓰지 않는 값은 0 · 빈 문자열 */
 data class RouteOutput(
     val action: RouteAction,
     val questionId: Long,

@@ -179,7 +179,6 @@ class CrawlHandler(
         return TextResponse("🗑 $name 삭제했다옹", LIST_BUTTONS)
     }
 
-    /** 상세 (앞에 알릴 말이 있으면 그 뒤에) */
     private fun detail(crawl: CrawlView, message: String? = null) = TextResponse(listOfNotNull(message, CrawlFormats.detail(crawl)).joinToString("\n\n"), detailButtons(crawl))
 
     private fun backButtons(id: Long) = buttons(listOf(Button("◀️ 상세", "/cr show $id")))
@@ -209,8 +208,6 @@ class CrawlHandler(
         private const val TEST_USAGE = "/crawl test <url> <selector> [-xpath] [-fetch http|browser]"
         private const val ADD_USAGE = "/crawl add <이름> <url> <selector> [-cron 10m] [-mode new|changed|always] [-xpath] [-fetch http|browser]"
         private const val MODE_USAGE = "/crawl mode <id> <new|changed|always>"
-
-        /** cron 식은 따옴표 없이 적어도 된다 (id 뒤를 모두 이어 붙인다) */
         private const val CRON_USAGE = "/crawl cron <id> <10m | 1h | cron식 \"*/10 * * * *\">"
         private val LIST_BUTTONS = buttons(listOf(Button("📋 목록", "/cr list")))
         private const val ADD_HINT = "/cr add 핫딜 https://example.com/board \"ul.list li a\" -cron 10m"

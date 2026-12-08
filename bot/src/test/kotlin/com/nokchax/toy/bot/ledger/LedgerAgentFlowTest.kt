@@ -27,7 +27,6 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 
-/** 일반 글 → 상주 Claude 세션(가짜). 답은 그대로, 바꾸는 작업은 ▶ 실행 버튼, 못 쓰면 규칙으로 */
 @SpringBootTest
 @ActiveProfiles("test")
 class LedgerAgentFlowTest(
@@ -80,10 +79,8 @@ class LedgerAgentFlowTest(
         val message = answerHandler.agentMessage(chatId, question.telegramMessageId, "아아")
         assertThat(message).containsPattern("\\[지금] \\d{4}-\\d{2}-\\d{2}\\([월화수목금토일]\\) \\d{2}:\\d{2}").contains("[답장한 봇 메시지] (질문 #${question.id} · 결제 #${question.transactionId})", "스타벅스강남점", "[글] 아아")
         assertThat(message).doesNotContain("[답을 기다리는 질문]")
-        // 답장 없이 보낸 글에는 답을 기다리는 질문을 함께 넘긴다 ("기름값" 을 새 지출로 보지 않게)
         assertThat(answerHandler.agentMessage(chatId, null, "아아"))
             .contains("[답을 기다리는 질문] 질문 #${question.id} · 결제 #${question.transactionId} · 11-30 15:31 스타벅스강남점 4,500원", "[글] 아아")
-        // 세션이 처리했으니 규칙으로 답을 달지 않는다
         assertThat(questionRepository.findAll().single().answerText).isNull()
     }
 

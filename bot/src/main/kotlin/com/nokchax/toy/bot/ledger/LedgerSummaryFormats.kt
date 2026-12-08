@@ -8,7 +8,6 @@ import com.nokchax.toy.common.ledger.summary.Total
 import java.math.BigDecimal
 import kotlin.math.roundToInt
 
-/** /lg sum · /lg month 와 매달 1일 결산 메시지 */
 object LedgerSummaryFormats {
     private const val BAR_WIDTH = 10
 
@@ -16,7 +15,6 @@ object LedgerSummaryFormats {
 
     private fun Total.line() = "${amount.won()} (${count}건)"
 
-    /** 한 줄 요약: /lg 위에 붙인다 */
     fun headline(o: Overview): String = "📊 오늘 ${o.today.amount.won()} · 이번 주 ${o.week.amount.won()} · 이번 달 ${o.month.amount.won()}"
 
     fun overview(o: Overview): String = buildString {
@@ -47,7 +45,6 @@ object LedgerSummaryFormats {
         unconverted(r.total.unconverted)
     }
 
-    /** " → +14% (40,000원 더)". 지난 기간이 0이면 비교하지 않는다 */
     private fun compare(current: BigDecimal, previous: BigDecimal): String {
         if (previous.signum() <= 0) return ""
         val diff = current - previous
@@ -59,11 +56,6 @@ object LedgerSummaryFormats {
         }
     }
 
-    /**
-     * 분류별: 금액 · 비율 · 막대, 소분류는 다음 줄에.
-     * "식비 210,000원 66% ███████"
-     * "  배달 120,000원 · 외식 60,000원"
-     */
     fun categories(title: String, shares: List<CategoryShare>): String = buildString {
         if (shares.isEmpty()) return@buildString
         append("\n\n$title")

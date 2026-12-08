@@ -12,10 +12,6 @@ import org.springframework.stereotype.Component
 import java.time.Clock
 import java.time.LocalDate
 
-/**
- * 구글 캘린더 명령 (internal MCP calendar_* 와 짝). 말로 하는 등록 · 수정은 claude-agent 가 MCP 로 한다.
- * 날짜 · 시각 글은 CalendarArgs 참고. 일정은 목록에 보이는 id 앞글자([6p6l5s])로 가리킨다.
- */
 @Component
 @BotCommand("calendar", aliases = ["cal"], description = "구글 캘린더 일정")
 class CalendarHandler(
@@ -62,7 +58,6 @@ class CalendarHandler(
         val id = calendarService.resolve(request.arg(0, MOVE_USAGE))
         val (time, _) = CalendarArgs.whenOf(request.args.drop(1), today(), MOVE_USAGE)
         val existing = calendarService.get(id)
-        // 날짜만 바꾸면 원래 시각을 그대로 쓴다 (하루 종일로 바뀌지 않게)
         val keepTime = !time.timed && !existing.allDay && time.end == time.start
         val start = if (keepTime) "${time.start}T${existing.start.substringAfter(' ')}" else time.start
         val end = if (keepTime) null else time.end
@@ -78,7 +73,6 @@ class CalendarHandler(
         return saved("바꿨다옹", renamed)
     }
 
-    /** 묻지 않고 바로 지운다 (구글 캘린더 휴지통에서 30일 안에 되살릴 수 있다) */
     @SubCommand("del", aliases = ["delete", "rm"], usage = "/cal del <id>", description = "일정 지우기 (바로 지운다)")
     fun delete(request: BotRequest): TextResponse {
         val deleted = calendarService.delete(calendarService.resolve(request.arg(0, "/cal del <id>")))

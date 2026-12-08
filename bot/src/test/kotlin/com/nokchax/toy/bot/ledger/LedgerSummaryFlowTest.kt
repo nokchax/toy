@@ -29,7 +29,6 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZonedDateTime
 
-/** 오늘 · 이번 주 · 이번 달 요약, 지난달 대비, 분류별, 월 결산 · 1일 자동 발송 */
 @SpringBootTest
 @ActiveProfiles("test")
 class LedgerSummaryFlowTest(
@@ -79,7 +78,6 @@ class LedgerSummaryFlowTest(
         pay("2026-10-20T12:00:00+09:00", "30000", "쿠팡이츠", Category("식비", "배달"))
         pay("2026-10-30T12:00:00+09:00", "99000", "지난달 뒤쪽")
 
-        // 2026-11-29 은 일요일 → 이번 주는 11-23(월)부터
         val overview = summaryService.overview(chatId, ZonedDateTime.parse("2026-11-29T18:00:00+09:00"))
         val text = LedgerSummaryFormats.overview(overview)
 
@@ -114,7 +112,6 @@ class LedgerSummaryFlowTest(
             "2. 편의점 8,000원 (1건)",
         )
 
-        // 결제가 없는 달은 보내지 않는다
         assertThat(reportJob.sendReports(YearMonth.of(2025, 5))).isZero()
         assertThat(LedgerSummaryFormats.monthReport(summaryService.monthReport(chatId, YearMonth.of(2025, 5), LocalDate.of(2026, 11, 30)))).contains("결제가 없다옹")
     }

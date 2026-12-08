@@ -39,7 +39,6 @@ import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import java.math.BigDecimal
 
-/** 답 → (LLM) 품목 · 대표 분류 → 질문 메시지 갱신, 실패 재시도, 수동 입력. LLM 은 가짜 */
 @SpringBootTest
 @ActiveProfiles("test")
 class LedgerInterpretFlowTest(
@@ -69,10 +68,9 @@ class LedgerInterpretFlowTest(
     private val chicken = NewItem("치킨", 1, BigDecimal("18000"), Category("식비", "배달"), null)
     private val coke = NewItem("콜라", 2, BigDecimal("3000"), Category("식비", "간식/카페"), "동료 것")
 
-    /** interpret(payment, answer, categories) 를 어떤 인자로 부르든 */
     private fun anyInterpret() = interpreter.interpret(any(PaymentInfo::class.java) ?: payment(), anyString(), anyList())
 
-    /** interpretManual(text, categories). Kotlin 의 non-null 인자라 eq() 가 돌려주는 null 대신 같은 값을 넘긴다 */
+    /** Kotlin 의 non-null 인자라 eq() 가 돌려주는 null 대신 같은 값을 넘긴다 */
     private fun anyManual(text: String) = interpreter.interpretManual(eq(text) ?: text, anyList())
 
     @BeforeEach
@@ -92,7 +90,6 @@ class LedgerInterpretFlowTest(
         doAnswer { edits.add(it.getArgument(2)) }.`when`(sender).edit(anyLong(), anyInt(), anyString(), anyList())
     }
 
-    /** 결제 → 질문 발송 → 답 */
     private fun answered(answer: String) {
         ingestService.ingestNotification(chatId, "card", "하나0*3*체크승인 김*현 21,000원11/29 17:13 쿠팡이츠")
         questionDispatcher.sendDue()
@@ -114,7 +111,6 @@ class LedgerInterpretFlowTest(
         assertThat(questionRepository.findAll().single().interpretedAt).isNotNull()
         assertThat(edits.last()).contains("✅ 쿠팡이츠 21,000원", "→ 치킨 18,000원 (식비 > 배달)", "→ 콜라 ×2 3,000원 (식비 > 간식/카페) · 동료 것")
 
-        // 이미 바꾼 답은 다시 하지 않는다
         assertThat(interpretJob.interpretPending()).isZero()
         assertThat(command("/lg list 30").text).contains("쿠팡이츠 21,000원 → 콜라, 치킨 (식비 > 배달)", "식비 21,000원 (배달 21,000원)")
     }
@@ -168,7 +164,6 @@ class LedgerInterpretFlowTest(
         assertThat(question.interpretError).contains("400")
         assertThat(question.answerText).isEqualTo("치킨")
 
-        // 포기한 답은 더 시도하지 않는다
         assertThat(interpretJob.interpretPending()).isZero()
         assertThat(itemRepository.count()).isZero()
     }
@@ -185,7 +180,6 @@ class LedgerInterpretFlowTest(
         assertThat(question.interpretAttempts).isZero()
         verify(sender).send(eq(chatId), contains("API 키 오류") ?: "", anyList(), anyBoolean())
 
-        // 쉬는 동안은 부르지 않는다
         assertThat(interpretJob.interpretPending()).isZero()
         verify(interpreter, times(1)).interpret(any(PaymentInfo::class.java) ?: payment(), anyString(), anyList())
 
@@ -201,7 +195,6 @@ class LedgerInterpretFlowTest(
         interpretJob.interpretPending()
         val transaction = transactionRepository.findAll().single()
 
-        // 1단계 대분류: 소분류가 있으면 소분류 단계로, 없으면 (보험) 바로 고른다
         val picker = command("/lg recat ${transaction.id}")
         assertThat(picker.text).contains("어떤 분류로 바꿀까옹")
         val majors = picker.buttons.flatten().associate { it.text to it.callback }
@@ -209,7 +202,6 @@ class LedgerInterpretFlowTest(
             .containsEntry("보험", "/lg setcat ${transaction.id} ${categoryService.choices(chatId).indexOf(Category("보험")) + 1}")
             .containsKey("↩️ 그대로")
 
-        // 2단계 소분류
         val minors = command("/lg recat ${transaction.id} 1")
         assertThat(minors.text).contains("식비 의 어느 분류일까옹")
         assertThat(minors.buttons.flatten().map { it.text }).contains("✔ 배달", "데이트", "← 대분류", "↩️ 그대로").doesNotContain("보험")
@@ -249,7 +241,6 @@ class LedgerInterpretFlowTest(
         assertThat(question.interpretedAt).isNotNull()
         assertThat(transactionRepository.findAll().single().category).isEqualTo(Category("식비", "배달"))
 
-        // 이미 읽었으니 해석 작업은 다시 하지 않는다
         assertThat(interpretJob.interpretPending()).isZero()
     }
 

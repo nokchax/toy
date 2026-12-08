@@ -20,11 +20,6 @@ import org.telegram.telegrambots.meta.api.objects.Update
 import org.telegram.telegrambots.meta.api.objects.photo.PhotoSize
 import java.util.concurrent.Executors
 
-/**
- * 텔레그램 메시지 수신 (long polling).
- * 메시지와 버튼 콜백을 BotRequest 로 바꿔 dispatcher 에 넘기고, 응답은 TelegramSender 로 보낸다.
- * "/" 로 시작하지 않는 글은 가계부 질문의 답으로 LedgerAnswerHandler 에 넘긴다.
- */
 @Component
 class TelegramBot(
     private val properties: TelegramProperties,
@@ -58,7 +53,6 @@ class TelegramBot(
 
     override fun isRunning(): Boolean = application != null
 
-    /** 처리 시간이 긴 명령(크롤 미리보기 등)이 다른 메시지를 막지 않도록 메시지마다 가상 스레드에서 처리한다. */
     override fun consume(updates: List<Update>) {
         updates.forEach { update ->
             executor.submit {
@@ -70,7 +64,6 @@ class TelegramBot(
         }
     }
 
-    /** 받은 메시지 · 버튼을 그대로 남긴다 (글 · 버튼 데이터 · 사진 설명). 사진 파일은 크기만 */
     private fun logReceived(update: Update) {
         val message = update.message
         val query = update.callbackQuery
@@ -90,7 +83,6 @@ class TelegramBot(
                     message?.photo?.maxByOrNull { it.fileSize ?: 0 }?.let { "telegramPhotoBytes" to it.fileSize },
                 ).toMap()
             }
-            // 최근 대화 (일반 글을 Claude 가 처리 방법을 고를 때 넘긴다). 버튼은 누른 봇 메시지에 답장한 것으로 남긴다
             if (chatId != null && dispatcher.isAllowed(chatId)) {
                 val text = if (query != null) "(버튼) ${query.data}" else listOfNotNull(if (message?.hasPhoto() == true) "(사진)" else null, message?.text ?: message?.caption).joinToString(" ")
                 chatService.record(chatId, ChatDirection.IN, text, telegramMessageId = message?.messageId, replyToMessageId = message?.replyToMessage?.messageId ?: query?.message?.messageId)
@@ -119,7 +111,6 @@ class TelegramBot(
         }
     }
 
-    /** 응답 발송. 실패하면 경고만 남긴다 (무시해도 되는 실패는 남기지 않는다) */
     private fun reply(block: () -> Unit) {
         try {
             block()
@@ -128,16 +119,10 @@ class TelegramBot(
         }
     }
 
-    /** "/" 로 시작하지 않는 글 */
     private fun Update.isPlainText(): Boolean = hasMessage() && message.hasText() && !message.text.trimStart().startsWith("/")
 
-    /** 사진 (영수증 · 주문 화면) */
     private fun Update.isPhoto(): Boolean = hasMessage() && message.hasPhoto()
 
-    /**
-     * 명령어가 아닌 글 · 사진은 가계부 질문의 답으로 받는다. 답을 달면 질문 메시지의 버튼을 없애고 결과로 바꾼다.
-     * 사진은 바로 읽으므로 몇 초 걸린다 (메시지마다 가상 스레드라 다른 메시지를 막지 않는다).
-     */
     private fun handleAnswer(update: Update) {
         val message = update.message
         val chatId = message.chatId

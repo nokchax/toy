@@ -6,7 +6,6 @@ import org.springframework.stereotype.Component
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 
-/** @BotCommand / @SubCommand 를 읽어서 "명령어 → 메서드" 표를 만든다. */
 @Component
 class CommandRegistry(handlers: List<CommandHandler>) {
 
@@ -17,7 +16,6 @@ class CommandRegistry(handlers: List<CommandHandler>) {
     fun find(name: String): CommandSpec? = byName[name.lowercase()]
 }
 
-/** 이름 · 별칭마다 하나씩. 겹치면 앱을 띄우지 않는다 */
 private fun <T> byKey(items: List<T>, keys: (T) -> List<String>, duplicated: (String) -> String): Map<String, T> = buildMap {
     items.forEach { item -> keys(item).forEach { key -> require(put(key, item) == null) { duplicated(key) } } }
 }
@@ -31,7 +29,6 @@ class CommandSpec(
     private val default = subCommands.firstOrNull { it.name.isEmpty() }
     private val byName = byKey(subCommands.filter { it.name.isNotEmpty() }, { listOf(it.name) + it.aliases }) { "/$name 의 하위 명령 이름이 겹침: $it" }
 
-    /** 첫 번째 인자가 하위 명령이면 그것을, 아니면 기본 처리를 고른다. */
     fun resolve(request: BotRequest): Pair<SubCommandSpec, BotRequest> {
         request.arg(0)?.lowercase()?.let { first -> byName[first]?.let { return it to request.shift() } }
         return (default ?: botError(usage())) to request

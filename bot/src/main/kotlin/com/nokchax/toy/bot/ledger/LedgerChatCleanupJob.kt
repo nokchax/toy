@@ -8,7 +8,6 @@ import org.springframework.stereotype.Component
 import java.time.Clock
 import java.time.ZonedDateTime
 
-/** 최근 대화 기록(ledger_chat_messages)은 처리 방법을 고를 때 최근 20개만 쓰므로 14일이 지나면 지운다 */
 @Component
 class LedgerChatCleanupJob(
     private val chatService: LedgerChatService,

@@ -20,11 +20,9 @@ import java.time.LocalTime
 import java.time.ZoneId
 
 class CalendarHandlerTest {
-    /** 구글 대신 메모리. id 는 구글처럼 긴 글 */
     private class FakeApi : GoogleCalendarApi {
         val events = linkedMapOf<String, GoogleEvent>()
 
-        /** 공휴일 캘린더(공휴일 + 기념일)의 일정. 법정 공휴일 캘린더는 비어 있다 */
         val holidays = mutableListOf<GoogleEvent>()
 
         override fun list(calendarId: String, timeMin: String, timeMax: String, q: String?, singleEvents: Boolean, orderBy: String, maxResults: Int, timeZone: String) = when {
@@ -50,7 +48,6 @@ class CalendarHandlerTest {
 
     private val api = FakeApi()
 
-    // 2026-12-01(화) 12:00 KST
     private val clock = Clock.fixed(Instant.parse("2026-12-01T03:00:00Z"), ZoneId.of("Asia/Seoul"))
     private val handler = CalendarHandler(CalendarService(api, CalendarProperties(calendarId = "me@example.com", serviceAccountKey = "key"), clock), clock)
 

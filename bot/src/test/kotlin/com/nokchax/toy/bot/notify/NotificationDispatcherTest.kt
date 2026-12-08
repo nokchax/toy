@@ -42,7 +42,6 @@ class NotificationDispatcherTest(
 
     @Test
     fun `커밋 직후 보낸 알림은 SENT 로 저장되고 sweep 에서 다시 보내지 않는다`() {
-        // crawler 의 CrawlResultRecorder 와 같은 방식: 트랜잭션 안에서 저장하고 이벤트를 발행한다
         val id =
             transaction.execute {
                 val message = repository.save(NotificationMessage(100, "새 항목", 1, ZonedDateTime.now()))

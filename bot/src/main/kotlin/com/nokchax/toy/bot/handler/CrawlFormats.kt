@@ -20,7 +20,6 @@ object CrawlFormats {
 
     fun ZonedDateTime?.short(): String = this?.format(TIME) ?: "-"
 
-    /** 켜짐 🟢 · 꺼짐 ⚪ */
     fun dot(crawl: CrawlView) = if (crawl.active) "🟢" else "⚪"
 
     fun summary(crawl: CrawlView): String = "${dot(crawl)} #${crawl.id} ${crawl.name} · ${crawl.cron.humanCron()}" +
@@ -92,7 +91,6 @@ object CrawlFormats {
         }
     }
 
-    /** 2249000.00 → 2,249,000 · 1299.90 → 1,299.9 */
     fun BigDecimal.number(): String = DecimalFormat("#,##0.##").format(this)
 
     fun run(result: CrawlRunResult): String = if (result.status == CrawlStatus.SUCCESS) {
@@ -102,7 +100,6 @@ object CrawlFormats {
         "❌ 실행 실패다옹: ${result.error}" + if (result.disabled) "\n연속 실패로 크롤을 껐다옹" else ""
     }
 
-    /** 자주 쓰는 모양만 사람이 읽기 쉽게 바꾼다. */
     fun String.humanCron(): String {
         Regex("""^0 \*/(\d+) \* \* \* \*$""").matchEntire(this)?.let { return "${it.groupValues[1]}분마다" }
         Regex("""^0 0 \*/(\d+) \* \* \*$""").matchEntire(this)?.let { return "${it.groupValues[1]}시간마다" }

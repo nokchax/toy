@@ -27,7 +27,6 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
-/** 습관: 등록 · 완료(미리 · 그 주 안에 채우기) · 쉼 · 되돌리기 · 기록, 알림 · 답장 코멘트 · 저녁 정리, /hb 명령 */
 @SpringBootTest
 @ActiveProfiles("test")
 class HabitFlowTest(
@@ -45,7 +44,6 @@ class HabitFlowTest(
     private val chatId = 100L
     private val seoul = ZoneId.of("Asia/Seoul")
 
-    // 2026-11-30 월 ~ 12-06 일
     private val mon = LocalDate.of(2026, 11, 30)
     private val tue = mon.plusDays(1)
     private val wed = mon.plusDays(2)
@@ -67,14 +65,12 @@ class HabitFlowTest(
     fun `매일이 아닌 습관은 놓친 날을 그 주 남은 날에 채우고, 할 시각 전에도 완료할 수 있다`() {
         habitService.add(chatId, "독서", HabitScheduleText.parse("월수금 21:00"), 0, mon)
 
-        // 화요일: 할 날이 아니니 월요일 몫을 채운다
         val filled = habitService.done(chatId, "독서", tue, "30쪽", at(tue, "22:00"))
         assertThat(filled.dueOn).isEqualTo(mon)
         assertThat(filled.madeUp).isTrue()
         assertThat(HabitFormats.checked(filled)).contains("11/30(월) 몫을 12/1(화) 에 채웠다옹", "💬 30쪽")
         assertThatThrownBy { habitService.done(chatId, "독서", tue, null, at(tue, "22:10")) }.isInstanceOf(BotException::class.java).hasMessageContaining("이번 주에 채울 날도 없다옹")
 
-        // 수요일 아침 (21:00 전): 오늘 몫
         assertThat(habitService.done(chatId, "독", wed, null, at(wed, "07:00")).dueOn).isEqualTo(wed)
 
         val history = habitService.history(chatId, "독서", mon, mon.plusDays(6), wed)
@@ -89,7 +85,6 @@ class HabitFlowTest(
         )
         assertThat(history).extracting("done", "counted", "rate", "streak").containsExactly(2, 2, 100, 2)
 
-        // 다음 주 월요일에는 지난주를 채우지 않는다
         assertThat(habitService.today(chatId, fri.plusDays(3)).fillable).isEmpty()
     }
 
@@ -132,10 +127,8 @@ class HabitFlowTest(
         assertThat(due.name).isEqualTo("운동")
         habitService.reminded(due.habitId, due.dueOn, 901, at(wed, "18:50"))
         assertThat(habitService.dueReminders(at(wed, "18:51"))).isEmpty()
-        // 너무 늦으면 보내지 않는다
         assertThat(habitService.dueReminders(at(fri, "21:00"))).isEmpty()
 
-        // 답장은 실제 시계로 처리한다. 12/2(수) 몫이라 그날이 지나면 "채웠다옹" 이 되므로 완료 문구는 보지 않는다
         val reply = answerHandler.handle(chatId, 901, "스쿼트 50개")
         assertThat(reply.reply).contains("✅ 운동", "💬 스쿼트 50개")
         assertThat(checkRepository.findAll().single { it.reminderMessageId == 901 }.status).isEqualTo(HabitCheckStatus.DONE)
@@ -165,7 +158,6 @@ class HabitFlowTest(
         assertThat(send("/hb add \"저녁 산책\" 매일 21:00").text).contains("저녁 산책 · 매일 21:00")
         assertThat(habitRepository.findAll().map { it.name }).containsExactlyInAnyOrder("아침 운동", "저녁 산책")
 
-        // 이름을 가장 길게 맞춰 찾고 나머지는 코멘트
         assertThat(send("/hb done 저녁 산책 공원 한 바퀴").text).contains("✅ 저녁 산책 완료다옹", "💬 공원 한 바퀴")
         assertThat(send("/hb memo \"저녁 산책\" 비 옴").text).contains("💬 비 옴")
         assertThat(send("/hb edit 아침 운동 알림 없음").text).contains("아침 운동 · 평일 07:00 · 알림 없음")

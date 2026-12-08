@@ -26,10 +26,6 @@ import org.telegram.telegrambots.meta.exceptions.TelegramApiRequestException
 import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * 텔레그램으로 메시지를 보내는 유일한 창구.
- * 명령어 응답과 크롤 알림 모두 여기를 거치므로 전송 한도(같은 채팅 초당 1건)를 한곳에서 지킨다.
- */
 @Component
 class TelegramSender(
     private val properties: TelegramProperties,
@@ -42,7 +38,6 @@ class TelegramSender(
 
     val enabled: Boolean get() = properties.enabled
 
-    /** 보낸 메시지의 id 를 돌려준다 (가계부 질문은 이 id 로 답장을 잇는다) */
     fun send(chatId: Long, text: String, buttons: List<List<Button>> = emptyList(), preview: Boolean = false): Int = throttled(chatId) {
         client.execute(
             SendMessage.builder()
@@ -54,7 +49,6 @@ class TelegramSender(
         ).messageId.also { logSent("보냄", chatId, it, text, buttons) }
     }
 
-    /** 보낸 · 고친 메시지를 그대로 남긴다 (글 · 버튼). 실패는 부른 쪽이 남긴다 */
     private fun logSent(action: String, chatId: Long, messageId: Int, text: String, buttons: List<List<Button>>) = withLogFields(LogFields.CHAT_ID to chatId) {
         log.atInfo {
             message = "텔레그램 $action"
@@ -64,12 +58,10 @@ class TelegramSender(
                 "telegramButtons" to buttons.flatten().joinToString(" | ") { "${it.text} → ${it.callback}" },
             )
         }
-        // 최근 대화. 관련 결제는 지금 처리 중인 결제(MDC) 또는 버튼(/lg del 7 등)에서
         val transactionId = MDC.get(LogFields.TRANSACTION_ID)?.toLongOrNull() ?: buttons.flatten().firstNotNullOfOrNull { TRANSACTION_BUTTON.find(it.callback)?.groupValues?.get(1)?.toLongOrNull() }
         chatService.record(chatId, ChatDirection.OUT, if (action == "보냄") text else "(메시지 고침) $text", telegramMessageId = messageId, transactionId = transactionId)
     }
 
-    /** 받은 사진 파일 (가계부 사진 답). 저장하지 않고 메모리에서만 쓴다 */
     fun download(fileId: String): ByteArray = try {
         val file = client.execute(GetFile.builder().fileId(fileId).build())
         client.downloadFileAsStream(file).use { it.readBytes() }
@@ -92,7 +84,7 @@ class TelegramSender(
         logSent("고침", chatId, messageId, text, buttons)
     }
 
-    /** 버튼을 누른 뒤 도는 로딩 표시를 끈다. 실패해도 무시. */
+    /** 버튼을 누른 뒤 도는 로딩 표시를 끈다. */
     fun answerCallback(callbackQueryId: String) {
         try {
             client.execute(AnswerCallbackQuery.builder().callbackQueryId(callbackQueryId).build())
@@ -101,7 +93,6 @@ class TelegramSender(
         }
     }
 
-    /** 텔레그램 입력창의 "/" 메뉴에 명령어 목록을 등록한다. */
     fun registerCommands(registry: CommandRegistry) {
         try {
             client.execute(
@@ -147,19 +138,16 @@ class TelegramSender(
     )
 
     companion object {
+        // 텔레그램 전송 한도(같은 채팅 초당 1건)
         private const val MIN_INTERVAL_MS = 1_000L
-
-        /** 결제 id 를 받는 버튼 (/lg del 7, /lg items 7, /lg recat 7 …) */
         private val TRANSACTION_BUTTON = Regex("""^/lg (?:del|delok|items|recat|setcat) (\d+)""")
     }
 }
 
 class SendException(
     message: String,
-    /** 다시 보내도 소용없는 실패 (봇 차단, 잘못된 요청) */
     val permanent: Boolean,
     val retryAfter: Duration? = null,
-    /** "내용이 같아서 수정할 게 없음" 처럼 무시해도 되는 실패 */
     val ignorable: Boolean = false,
     cause: Throwable? = null,
 ) : RuntimeException(message, cause)

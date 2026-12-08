@@ -31,7 +31,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean
 import java.math.BigDecimal
 import java.time.ZonedDateTime
 
-/** 같은 가게 · 같은 금액의 지난 결제가 늘 같은 품목이면 묻지 않고 그 품목으로 채운다 */
 @SpringBootTest
 @ActiveProfiles("test")
 class LedgerHistoryFillFlowTest(
@@ -61,7 +60,6 @@ class LedgerHistoryFillFlowTest(
 
     private fun itemsOf(question: LedgerQuestion) = itemRepository.findAllByTransactionIdInOrderById(listOf(question.transactionId))
 
-    /** 결제하고 질문에 답해 이 품목으로 해석한 것으로 둔다. 지난 품목으로 채워져 묻지 않았으면 사람이 이 품목으로 고친 것으로 둔다 */
     private fun paidAndAnswered(amount: String, time: String, answer: String, vararg items: NewItem) {
         pay(amount, time)
         questionDispatcher.sendDue()
@@ -105,11 +103,9 @@ class LedgerHistoryFillFlowTest(
         assertThat(itemsOf(filled).map { it.name to it.source }).containsExactly("아이스 아메리카노" to LedgerItemSource.HISTORY)
         assertThat(transactionRepository.findById(filled.transactionId).orElseThrow().category).isEqualTo(itemsOf(filled).single().category)
 
-        // 질문 대신 채웠다고 알리고, 그 메시지에 답장하면 품목 고치기로 이어진다
         assertThat(sentTexts.single()).contains("아이스 아메리카노", "늘 사던 걸로 채웠다옹")
         assertThat(questionService.answeredByMessage(chatId, filled.telegramMessageId!!)!!.id).isEqualTo(filled.id)
 
-        // 해석할 답으로 다시 잡히지 않는다
         assertThat(itemService.pendingInterpretations()).isEmpty()
     }
 
@@ -129,7 +125,6 @@ class LedgerHistoryFillFlowTest(
     @Test
     fun `같은 금액이어도 지난번에 다른 걸 산 적이 있으면 묻는다`() {
         paidAndAnswered("4,500", "09:00", "아아", americano)
-        // 두 번째는 아아로 채워졌지만 사람이 라떼로 고쳤다
         paidAndAnswered("4,500", "10:00", "라떼", latte)
         assertThat(itemsOf(questions().last()).map { it.name }).containsExactly("카페라떼")
 

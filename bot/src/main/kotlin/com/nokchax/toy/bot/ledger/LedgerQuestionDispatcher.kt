@@ -18,11 +18,6 @@ import java.time.ZonedDateTime
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
-/**
- * 보낼 차례가 된 가계부 질문을 텔레그램으로 보낸다.
- * 질문은 버튼과 메시지 id 가 필요해서 알림 큐(notification_messages)를 거치지 않고 직접 보낸다 (docs/ledger-plan.md).
- * 결제는 external 이 만들므로 bot 은 주기적으로 훑는다.
- */
 @Component
 class LedgerQuestionDispatcher(
     private val questionService: LedgerQuestionService,
@@ -38,7 +33,6 @@ class LedgerQuestionDispatcher(
         inJob("ledger-question") { sendDue() }
     }
 
-    /** 보낸 질문 수 (지난 품목으로 채워 묻지 않은 것은 빼고) */
     fun sendDue(): Int {
         if (!sender.enabled) return 0
         return lock.withLock {
@@ -52,7 +46,6 @@ class LedgerQuestionDispatcher(
         }
     }
 
-    /** 지난 품목으로 채운 결제를 알린다. 이 메시지에 답장하면 말로 고칠 수 있게 질문에 메시지 id 를 단다 */
     private fun announce(question: QuestionView, filled: PaymentItems) {
         try {
             val messageId = sender.send(question.chatId, LedgerFormats.filledFromHistory(filled), LedgerFormats.itemButtons(filled.transactionId))

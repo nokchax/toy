@@ -31,10 +31,6 @@ import java.time.YearMonth
 import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
 
-/**
- * 가계부 질문 버튼과 명령. 버튼은 질문 메시지를 결과로 바꾼다 (TelegramBot 이 콜백이면 원래 메시지를 수정한다).
- * 글로 한 답은 명령이 아니라서 LedgerAnswerHandler 가 받는다.
- */
 @Component
 @BotCommand("ledger", aliases = ["lg"], description = "가계부")
 class LedgerHandler(
@@ -119,7 +115,6 @@ class LedgerHandler(
         return TextResponse("${LedgerFormats.closed(question)}\n🔕 ${question.merchant} 은(는) 앞으로 묻지 않는다옹")
     }
 
-    /** 대분류를 고르고, 소분류가 있으면 대분류 번호를 붙여 다시 불러 소분류를 고른다 */
     @SubCommand("recat", usage = "/ledger recat <결제 id> [대분류 번호]", description = "분류 바꾸기 (버튼)")
     fun recategorize(request: BotRequest): TextResponse {
         val payment = itemService.paymentItems(request.chatId, request.longArg(0, "/ledger recat <결제 id> [대분류 번호]"))
@@ -219,7 +214,6 @@ class LedgerHandler(
         return TextResponse(LedgerFormats.rawMessages(queryService.rawMessages(request.chatId, status), status, RAW_LIMIT))
     }
 
-    /** 은행 출금 알림을 결제로 넣을 상대: 목록 · 추가 · 빼기. 이미 받은 출금은 MCP reprocess_ledger 로 다시 처리하면 결제가 된다 */
     @SubCommand("wd", aliases = ["withdraw"], usage = WD_USAGE, description = "출금 알림을 결제로 넣을 상대 (전세대출 이자 · 월세 등)")
     fun withdrawals(request: BotRequest): TextResponse {
         val text = when (request.arg(0)?.lowercase()) {
@@ -231,17 +225,12 @@ class LedgerHandler(
         return TextResponse(text)
     }
 
-    /** 폰이 보내지 못한 알림을 옮겨 넣기. 텔레그램 명령은 줄바꿈이 공백이 된다 (파서는 상관없다) */
     @SubCommand("rawadd", usage = RAW_ADD_USAGE, description = "폰이 못 보낸 알림 원문 넣기 (결제면 결제가 되고, 아니면 원문만 남는다)")
     fun rawAdd(request: BotRequest): TextResponse {
         val raw = ingestService.addRawMessage(request.chatId, request.option("app"), request.rest(0, RAW_ADD_USAGE), request.option("at"))
         return TextResponse("📨 원문을 넣었다옹\n\n${LedgerFormats.rawMessage(raw)}")
     }
 
-    /**
-     * 태그. 띄어쓰기 없는 이름만 (예: 공주여행).
-     * /lg tag · /lg tag 공주여행 · /lg tag 공주여행 12/5~12/7 · /lg tag add|rm <결제 id> 공주여행 · /lg tag del 공주여행
-     */
     @SubCommand("tag", aliases = ["t"], usage = "/ledger tag [이름 [기간]|add|rm|del]", description = "태그 (여행처럼 결제 묶어 보기)")
     fun tag(request: BotRequest): TextResponse {
         val chatId = request.chatId
@@ -265,7 +254,6 @@ class LedgerHandler(
             else -> {
                 val name = request.arg(0, "/ledger tag <태그>")
                 if (request.arg(1) == null) return TextResponse(LedgerTagFormats.report(tagService.report(chatId, name)))
-                // "12/5 ~ 12/7" 처럼 띄어 써도 된다
                 val period = request.rest(1, "/ledger tag <태그> <기간>").replace(" ", "")
                 val (from, to) = CalendarArgs.dates(period, LocalDate.now(clock), future = false) ?: botError("/ledger tag <태그> <기간> (예: 12/5~12/7, 2026-12-05, 오늘)")
                 val tag = tagService.create(chatId, name, from, to)
@@ -274,7 +262,6 @@ class LedgerHandler(
         }
     }
 
-    /** 알림 템플릿 · 필터 · 답을 기다리는 새 형식 초안. 템플릿 추가는 새 형식 알림이 오면 묻고, 직접 넣을 때는 MCP ledger_add_template */
     @SubCommand("tpl", aliases = ["template"], usage = TPL_USAGE, description = "알림 템플릿 목록 · 지우기")
     fun templates(request: BotRequest): TextResponse = when (request.arg(0)?.lowercase()) {
         null, "list", "ls" -> TextResponse(LedgerTemplateFormats.list(templateService.templates(), filterService.filters(), templateService.openProposals(request.chatId)))
@@ -293,7 +280,6 @@ class LedgerHandler(
     @SubCommand("tplno", usage = "/ledger tplno <초안 id>", description = "새 알림 형식 무시 (버튼)")
     fun rejectTemplate(request: BotRequest) = TextResponse(LedgerTemplateFormats.rejected(templateService.reject(request.chatId, request.longArg(0, "/ledger tplno <초안 id>"))))
 
-    /** 템플릿 앞의 보낸 앱 필터. 값을 주지 않으면 그 필터를 지운다 */
     @SubCommand("filter", usage = FILTER_USAGE, description = "알림 필터 (받는 앱 · 거르는 앱)")
     fun filter(request: BotRequest): TextResponse {
         val typeArg = request.arg(0) ?: return TextResponse(LedgerTemplateFormats.filters(filterService.filters()))
@@ -328,7 +314,6 @@ class LedgerHandler(
         private const val RAW_ADD_USAGE = "/ledger rawadd [-at \"12-03 06:00\"] [-app 앱] <알림 내용> (예: /lg rawadd -at \"12-03 06:00\" -app SOL 출금 50,000원 입출금(1234))"
         private const val EDIT_USAGE = "/ledger edit <결제 id> 가게|수단 <값> (예: /lg edit 11 가게 풍덕천주유소, /lg edit 11 수단 현금)"
 
-        /** null → 이번 달, last · 지난달 → 지난달, 2026-11, 11 (이번 달보다 뒤면 작년) */
         fun parseMonth(arg: String?, current: YearMonth): YearMonth? = when (arg?.lowercase()) {
             null, "this", "이번달" -> current
 

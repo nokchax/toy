@@ -29,7 +29,6 @@ import java.math.BigDecimal
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
-/** MCP 도구와 짝인 가계부 명령: 취소 표시 · 되돌리기, 다시 묻기, 질문 · 원문 목록, 태그 */
 @SpringBootTest
 @ActiveProfiles("test")
 class LedgerCommandTest(

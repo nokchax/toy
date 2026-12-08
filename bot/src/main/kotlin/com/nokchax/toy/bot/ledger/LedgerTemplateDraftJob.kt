@@ -14,10 +14,6 @@ import org.springframework.stereotype.Component
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
-/**
- * 맞는 템플릿이 없어 PENDING 으로 남은 알림 원문의 템플릿 초안을 Claude 로 만들고, 사람에게 추가할지 묻는다 (예 /lg tplok · 아니오 /lg tplno).
- * 원문은 external 이 받으므로 주기적으로 훑는다. 초안이 원문과 맞지 않으면 묻지 않고 원문을 FAILED 로 두고 알린다.
- */
 @Component
 class LedgerTemplateDraftJob(
     private val templateService: LedgerTemplateService,
@@ -35,7 +31,6 @@ class LedgerTemplateDraftJob(
         }
     }
 
-    /** 초안을 만든 원문 수 (맞지 않아 FAILED 가 된 것 포함) */
     fun draftPending(): Int {
         if (!interpreter.enabled) return 0
         return lock.withLock {
@@ -43,7 +38,6 @@ class LedgerTemplateDraftJob(
         }
     }
 
-    /** DONE: 초안 저장 (또는 FAILED), SKIPPED: 그 사이 처리돼 저장 안 함, STOP: 요청 한도 · 설정 오류라 다음 차례에 */
     private fun draft(target: DraftTarget): SweepResult {
         val proposal = try {
             templateService.saveDraft(target.rawMessageId, interpreter.draftTemplate(target.body, target.sender))
@@ -60,7 +54,6 @@ class LedgerTemplateDraftJob(
         return SweepResult.DONE
     }
 
-    /** 만든 초안을 묻는다. 보낸 수 */
     fun askDrafted(): Int {
         if (!sender.enabled) return 0
         return lock.withLock {

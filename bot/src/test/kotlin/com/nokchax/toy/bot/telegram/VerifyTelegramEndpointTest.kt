@@ -10,7 +10,6 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 
-/** verify 프로필: 가짜 텔레그램 업데이트를 루프백 입구로 넣으면 봇이 보낼 답을 돌려준다 (발송 없음) */
 @SpringBootTest(properties = ["server.address=127.0.0.1", "toy.verify.bot-port=0"])
 @ActiveProfiles("test", "verify")
 class VerifyTelegramEndpointTest(

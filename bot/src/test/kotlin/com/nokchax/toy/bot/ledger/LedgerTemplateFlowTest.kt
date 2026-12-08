@@ -40,7 +40,6 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 
-/** 맞는 템플릿이 없는 알림 → Claude 초안 → 사람에게 예/아니오 → 템플릿 저장 · 다시 처리 / IGNORED */
 @SpringBootTest
 @ActiveProfiles("test")
 class LedgerTemplateFlowTest(
@@ -67,7 +66,6 @@ class LedgerTemplateFlowTest(
     private val chatId = 100L
     private var nextMessageId = 700
 
-    /** 보낸 메시지 (글, 버튼) */
     private val sent = mutableListOf<Pair<String, List<List<Button>>>>()
     private lateinit var seededTemplates: Set<Long>
     private lateinit var seededFilters: Map<LedgerNotificationFilterType, List<String>>
@@ -90,7 +88,6 @@ class LedgerTemplateFlowTest(
         }.`when`(sender).send(anyLong(), anyString(), anyList(), anyBoolean())
     }
 
-    /** 시드 템플릿 · 필터는 남기고 테스트가 넣은 것만 지운다 */
     @AfterEach
     fun tearDown() {
         clean()
@@ -128,10 +125,8 @@ class LedgerTemplateFlowTest(
         val proposal = proposalRepository.findAll().single()
         assertThat(proposal.status).isEqualTo(LedgerTemplateProposalStatus.ASKED)
         assertThat(buttons.flatten().map { it.callback }).containsExactly("/lg tplok ${proposal.id}", "/lg tplno ${proposal.id}")
-        // 묻는 동안은 다시 초안을 만들지 않는다
         assertThat(draftJob.draftPending()).isZero()
 
-        // 같은 형식이 또 오면 기다린다
         val second = "카카오페이\n결제 완료\n12,000원 · 교보문고"
         ingest(second)
         assertThat(raw(second).parseStatus).isEqualTo(LedgerParseStatus.PENDING)
@@ -142,10 +137,8 @@ class LedgerTemplateFlowTest(
         assertThat(raw(second).parseStatus).isEqualTo(LedgerParseStatus.PARSED)
         assertThat(transactionRepository.findAll().map { it.amount.toInt() to it.paymentMethod }).containsExactlyInAnyOrder(4500 to "카카오페이", 12000 to "카카오페이")
         assertThat(proposalRepository.findAll().single().status).isEqualTo(LedgerTemplateProposalStatus.APPROVED)
-        // 두 번째 원문은 초안을 만들기 전에 처리됐으므로 초안이 없다
         assertThat(proposalRepository.count()).isEqualTo(1)
 
-        // 이제 같은 형식은 Claude 없이 바로 결제가 된다
         ingest("카카오페이\n결제 완료\n3,000원 · GS25")
         assertThat(transactionRepository.count()).isEqualTo(3)
         assertThat(draftJob.draftPending()).isZero()
@@ -186,7 +179,6 @@ class LedgerTemplateFlowTest(
         assertThat(proposalRepository.findAll().single().status).isEqualTo(LedgerTemplateProposalStatus.FAILED)
         assertThat(sent.single().first).contains("템플릿 초안을 만들지 못했다옹", "템플릿이 원문과 맞지 않는다옹")
 
-        // 다시 처리하면 초안을 새로 만든다
         ingestService.reprocess(chatId)
         assertThat(raw(kakaoPay).parseStatus).isEqualTo(LedgerParseStatus.PENDING)
         `when`(interpreter.draftTemplate(anyString(), anyString())).thenReturn(kakaoDraft)
