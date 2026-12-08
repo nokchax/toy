@@ -1,5 +1,3 @@
-// 권한 게이트 (stdio MCP 서버, claude 세션마다 하나). 자동으로 허용하지 않은 도구를 쓰려 할 때 claude 가 부른다.
-// 중계 서버(server.mjs)에 물어보고, 사람이 봇의 ▶ 실행 / ✋ 그만 버튼을 누를 때까지 기다린다.
 import readline from 'node:readline'
 
 const RELAY = process.env.AGENT_RELAY_URL

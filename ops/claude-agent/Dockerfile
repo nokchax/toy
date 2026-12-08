@@ -1,5 +1,3 @@
-# 상주 Claude Code 세션 중계 (bot → HTTP → 채팅마다 claude -p 세션 하나, toy MCP 도구만)
-# 인증은 구독 장기 토큰(CLAUDE_CODE_OAUTH_TOKEN, claude setup-token). 토큰이 없으면 꺼진 채로 떠 있고 bot 은 API 라우터로 처리한다
 FROM node:24.22.3-bookworm-slim
 RUN npm install -g @anthropic-ai/claude-code@2.1.332 && npm cache clean --force \
     && useradd --system --uid 1001 --create-home --home-dir /home/agent agent \

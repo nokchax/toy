@@ -1,12 +1,7 @@
-# APP_HOME: NAS 에서는 배포 워크플로가 앱 디렉토리로 지정한다.
-#           로컬에서는 지정하지 않으면 현재 디렉토리의 .env 를 쓴다.
-# 앱마다 서비스 하나. 배포 태그에 따라 일부 서비스만 다시 빌드 · 재시작한다 (.github/workflows/deploy.yml)
-# DB 는 NAS MySQL 이라 데이터 볼륨이 없다. 웹 포트는 127.0.0.1 에만 바인딩한다 (외부 공개는 리버스 프록시로만)
 x-app: &app
   restart: unless-stopped
   env_file: ${APP_HOME:-.}/.env
   mem_limit: 512m
-  # 파일 로그 (ECS JSON). 앱마다 파일 이름이 달라서 한 볼륨을 같이 쓴다. 로그 수집기(Fluent Bit)가 이 볼륨을 읽는다
   volumes:
     - logs:/app/logs
   logging:
@@ -15,14 +10,12 @@ x-app: &app
       max-size: 10m
       max-file: "3"
 
-# 브라우저로 가져오기(FetchMethod.BROWSER)를 쓰는 앱. crawl-core 로 페이지를 가져오는 bot(/cr test · run) · crawler · internal
 x-browser-client: &browser-client
   environment:
     TOY_CRAWL_BROWSER_URL: http://browser:4444
   depends_on: [browser]
 
 services:
-  # 텔레그램 메시지 수신 · 처리 · 발송. 텔레그램으로 보내는 유일한 앱
   bot:
     <<: [*app, *browser-client]
     build: { context: ., args: { APP: bot } }
@@ -31,10 +24,8 @@ services:
     # browser-client 의 environment 를 덮으므로 다시 적는다
     environment:
       TOY_CRAWL_BROWSER_URL: http://browser:4444
-      # 일반 글을 먼저 맡기는 상주 Claude Code 세션. 꺼져 있으면 API 라우터 → 규칙으로 처리
       TOY_CLAUDE_AGENT_URL: http://claude-agent:8091
 
-  # 주기 크롤 실행. 알림은 DB 알림 큐에 쌓고 발송은 bot 이 한다
   crawler:
     <<: [*app, *browser-client]
     build: { context: ., args: { APP: crawler } }
@@ -43,12 +34,9 @@ services:
     # browser-client 의 environment · depends_on 을 덮으므로 둘 다 적는다
     environment:
       TOY_CRAWL_BROWSER_URL: http://browser:4444
-      # 가계부 7단계: 카드 결제를 네이버페이 결제내역과 맞춘다 (LedgerOrderJob)
       TOY_CRAWL_ORDER_BROWSER_URL: http://order-browser:4444
     depends_on: [browser, order-browser]
 
-  # REST API · MCP. 리버스 프록시 없음 (외부 비공개)
-  # 기본은 127.0.0.1 만. TOY_INTERNAL_BIND_IP 에 NAS 의 내부망 IP 를 넣으면 집 안 네트워크에서도 붙는다 (공유기 포트포워딩은 하지 않는다)
   internal:
     <<: [*app, *browser-client]
     build: { context: ., args: { APP: internal } }
@@ -59,17 +47,11 @@ services:
     # browser-client 의 environment · depends_on 을 덮으므로 둘 다 적는다
     environment:
       TOY_CRAWL_BROWSER_URL: http://browser:4444
-      # 주문내역 브라우저 (MCP order_browser_* 로 로그인 · 확인)
       TOY_CRAWL_ORDER_BROWSER_URL: http://order-browser:4444
-      # 앱 로그 검색 (MCP app_logs). 로그 스택이 안 떠 있어도 internal 은 뜬다 (검색만 실패)
       TOY_LOGS_OPENSEARCH_URL: http://opensearch:9200
-    # default: 브라우저 · DB, logs: OpenSearch
     networks: [default, logs]
     depends_on: [browser, order-browser]
 
-  # 계속 떠 있는 원격 브라우저. 앱은 요청마다 세션만 열고 닫는다 (crawl-core BrowserFetcher)
-  # 앱 배포와 상관없이 유지된다. 앱 서비스를 올리면 depends_on 으로 같이 뜨고, 이미 떠 있으면 건드리지 않는다
-  # 버전은 crawl-core 의 selenium 의존성과 맞춘다
   browser:
     image: selenium/standalone-chromium:4.52.0-20261101
     container_name: toy-browser
@@ -77,15 +59,11 @@ services:
     shm_size: 2g
     mem_limit: 2g
     environment:
-      # 동시에 여는 탭 수. 넘치면 Grid 가 줄을 세운다 (앱의 readTimeout 2분 안에서 기다림)
       SE_NODE_MAX_SESSIONS: 2
       SE_NODE_OVERRIDE_MAX_SESSIONS: "true"
-      # 앱이 죽어서 세션을 못 닫아도 5분 뒤 정리한다
       SE_NODE_SESSION_TIMEOUT: 300
-      # 화면 보기(VNC)는 쓰지 않는다
       SE_START_VNC: "false"
     ports:
-      # 로컬 개발용 (127.0.0.1 만). NAS 에서도 외부에는 열리지 않는다
       - "127.0.0.1:4444:4444"
     logging:
       driver: json-file
@@ -93,10 +71,6 @@ services:
         max-size: 10m
         max-file: "3"
 
-  # 주문내역 수집용 브라우저 (가계부 7단계). 크롤용 browser 와 따로 둔다:
-  # - 로그인 쿠키가 남도록 프로필 폴더를 NAS 에 둔다 (배포 워크플로가 만든다). 같은 프로필은 한 번에 한 세션만 쓰므로 세션 1개
-  # - 사람이 직접 로그인하도록 화면 보기(noVNC 7900)를 켠다. 내부망 주소에만 열고 공유기 · 리버스 프록시에는 연결하지 않는다
-  #   (여기에 닿으면 로그인된 쇼핑 계정 브라우저를 조작할 수 있다). 비밀번호가 비어 있으면 compose 가 멈춘다
   order-browser:
     image: selenium/standalone-chromium:4.52.0-20261101
     container_name: toy-order-browser
@@ -104,9 +78,9 @@ services:
     shm_size: 1g
     mem_limit: 1g
     environment:
+      # 같은 프로필은 한 번에 한 세션만 쓰므로 세션 1개
       SE_NODE_MAX_SESSIONS: 1
       SE_NODE_OVERRIDE_MAX_SESSIONS: "true"
-      # 로그인 창은 앱이 30초마다 건드려 유지한다. 앱이 죽으면 10분 뒤 정리
       SE_NODE_SESSION_TIMEOUT: 600
       SE_START_VNC: "true"
       SE_VNC_PASSWORD: ${TOY_ORDER_BROWSER_VNC_PASSWORD:?TOY_ORDER_BROWSER_VNC_PASSWORD 를 .env 에 넣어야 한다 (noVNC 비밀번호)}
@@ -122,7 +96,6 @@ services:
         max-size: 10m
         max-file: "3"
 
-  # 웹 페이지. DSM 리버스 프록시가 localhost:8080 으로 넘긴다
   external:
     <<: *app
     build: { context: ., args: { APP: external } }
@@ -131,10 +104,6 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
 
-  # 상주 Claude Code 세션 중계 (ops/claude-agent). bot 이 일반 글을 넘긴다. 포트를 열지 않는다 (도커 네트워크 안에서 bot 만)
-  # - 구독 장기 토큰(claude setup-token)으로 로그인. 비어 있으면 꺼진 채 떠 있고 bot 은 API 라우터로 처리한다
-  # - 도구는 toy MCP(internal)만. 셸 · 파일 같은 Claude Code 기본 도구는 끈다
-  # - 바꾸는 도구(지우기 · 크롤 바꾸기 등)는 bot 이 ▶ 실행 버튼으로 사람에게 묻는다
   claude-agent:
     build: ops/claude-agent
     image: toy-claude-agent:latest
@@ -154,11 +123,6 @@ services:
         max-size: 10m
         max-file: "3"
 
-  # ── 로그: 앱 파일 로그(logs 볼륨) → Fluent Bit → OpenSearch → OpenSearch Dashboards (로그인은 logs-web) ──
-  # Elasticsearch 8.15+ 는 seccomp 가 없는 Synology 커널에서 뜨지 않아서 OpenSearch 를 쓴다 (seccomp 필터를 끌 수 있다)
-  # 배포마다 앱과 별도로 올린다 (.github/workflows/deploy.yml "Start log stack"). 바뀐 게 없으면 건드리지 않는다
-
-  # 노드 하나. 보안 플러그인은 끄고 도커 네트워크 · NAS 안(127.0.0.1)에서만 쓴다. 사람은 logs-web(로그인) 으로만 본다
   # - bootstrap.system_call_filter: DSM 커널에 seccomp 가 없다
   # - node.store.allow_mmap: DSM 의 vm.max_map_count(65530)가 낮다. 로그 양이 적어 mmap 없이도 충분하다
   opensearch:
@@ -179,7 +143,6 @@ services:
     volumes:
       - opensearch-data:/usr/share/opensearch/data
     ports:
-      # NAS 안에서만 (ssh 터널로 확인할 때). 인증이 없으니 공유기 · 리버스 프록시에 연결하지 않는다
       - "127.0.0.1:9200:9200"
     healthcheck:
       test: ["CMD-SHELL", "curl -s -o /dev/null -w '%{http_code}' http://localhost:9200/_cluster/health | grep -q 200"]
@@ -192,7 +155,6 @@ services:
         max-size: 10m
         max-file: "3"
 
-  # 일회용: 보관 정책(ISM, 14일) · toy-logs 템플릿 (ops/logs/setup/setup-opensearch.sh). 몇 번 돌아도 같다
   logs-setup:
     build: ops/logs/setup
     image: toy-logs-setup:latest
@@ -203,7 +165,6 @@ services:
     depends_on:
       opensearch: { condition: service_healthy }
 
-  # 로그 화면. 보안 플러그인을 끄고 포트를 열지 않는다 (logs-web 뒤에서만)
   opensearch-dashboards:
     image: opensearchproject/opensearch-dashboards:3.10.0
     container_name: toy-opensearch-dashboards
@@ -222,7 +183,6 @@ services:
         max-size: 10m
         max-file: "3"
 
-  # 일회용: 인덱스 패턴 toy-logs* 를 만들고 기본으로 (ops/logs/setup/setup-dashboards.sh)
   dashboards-setup:
     # logs-setup 이 만든 이미지를 그대로 쓴다. 두 서비스가 같은 이미지를 동시에 빌드하면 BuildKit 이 충돌해서
     # (failed to load provenance blob) 여기서는 빌드하지 않고, 레지스트리에서 받지도 않는다
@@ -235,7 +195,6 @@ services:
     depends_on:
       opensearch-dashboards: { condition: service_started }
 
-  # Dashboards 앞의 로그인 (Caddy basic auth). 사용자 toy / TOY_LOGS_PASSWORD. 내부망 주소(TOY_INTERNAL_BIND_IP)에만 연다
   logs-web:
     build: ops/logs/web
     image: toy-logs-web:latest
@@ -255,8 +214,7 @@ services:
         max-size: 10m
         max-file: "3"
 
-  # 앱 로그 수집. 템플릿이 생긴 뒤에 올린다 (먼저 쓰면 데이터 스트림이 아닌 일반 인덱스가 생긴다)
-  # 어디까지 읽었는지(fluent-bit-data)를 남겨서 재시작해도 다시 보내지 않는다
+  # 템플릿이 생긴 뒤에 올린다 (먼저 쓰면 데이터 스트림이 아닌 일반 인덱스가 생긴다)
   fluent-bit:
     build: ops/logs/fluent-bit
     image: toy-fluent-bit:latest
@@ -276,13 +234,9 @@ services:
         max-file: "3"
 
 networks:
-  # 로그 스택 전용. OpenSearch 는 인증이 없어서, 아무 페이지나 여는 크롤용 브라우저(browser · order-browser)와 같은 네트워크에 두지 않는다
   logs:
 
 volumes:
-  # 앱 파일 로그. 이미지의 /app/logs 소유자(toy)를 받아서 만들어진다
   logs:
-  # OpenSearch 데이터 (로그 14일치)
   opensearch-data:
-  # Fluent Bit 읽은 위치
   fluent-bit-data:
