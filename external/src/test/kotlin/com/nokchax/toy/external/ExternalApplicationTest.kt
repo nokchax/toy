@@ -143,8 +143,11 @@ class ExternalApplicationTest(
         transactionRepository.deleteAll()
         merchantRepository.deleteAll()
         val merchant = merchantRepository.save(LedgerMerchant(100L, "쿠팡이츠", "쿠팡이츠"))
+        val seoul = ZoneId.of("Asia/Seoul")
         val now = ZonedDateTime.now()
-        val paid = LedgerTransaction(100L, null, merchant.id, LedgerTransactionSource.MANUAL, now, BigDecimal("21000"), "KRW", "하나카드(0*3*)", 0)
+        // 오늘(한국) 0시: UTC 로는 어제 15시라, JVM 시간대가 UTC 여도 한국 날짜 · 시각으로 보여야 한다 (한국 0~9시 시간대 차이 재현)
+        val paidAt = ZonedDateTime.now(seoul).toLocalDate().atStartOfDay(seoul)
+        val paid = LedgerTransaction(100L, null, merchant.id, LedgerTransactionSource.MANUAL, paidAt, BigDecimal("21000"), "KRW", "하나카드(0*3*)", 0)
         paid.categorize(Category("식비", "배달"))
         transactionRepository.save(paid)
         val canceled = LedgerTransaction(100L, null, merchant.id, LedgerTransactionSource.MANUAL, now, BigDecimal("5000"), "KRW", null, 0)
@@ -164,8 +167,9 @@ class ExternalApplicationTest(
             "data-stats-key=\"식비&gt;배달\"",
         )
         // 달력: 오늘 칸에 쓴 돈 (취소 뺌), 누르면 그 날 결제 묶음으로
-        val today = now.withZoneSameInstant(ZoneId.of("Asia/Seoul")).toLocalDate()
+        val today = paidAt.toLocalDate()
         assertThat(body).contains(
+            "<span class=\"time\">00:00</span>",
             "id=\"ledger-cal\"",
             "href=\"#d-$today\" data-date=\"$today\"",
             "<span class=\"spent\">21,000</span>",

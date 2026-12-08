@@ -38,7 +38,9 @@ class LedgerPageController(
 
         val from = selected.atDay(1).atStartOfDay(clock.zone)
         val to = from.plusMonths(1)
+        // DB 에서 읽은 시각은 JVM 시간대로 온다. 날짜 묶기 · 시각 표시는 오늘(clock)과 같은 시간대로 맞춘다
         val transactions = queryService.transactions(chatId, from).filter { it.paidAt.isBefore(to) }
+            .map { it.copy(paidAt = it.paidAt.withZoneSameInstant(clock.zone)) }
         val rows = transactions.map { LedgerRow.of(it) }
 
         model.addAttribute("title", "${selected.year}년 ${selected.monthValue}월")
