@@ -22,7 +22,6 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 
-/** 실제 서버를 띄워 API 키 검사, REST API, MCP 도구 목록을 HTTP 로 확인한다. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 @ExtendWith(OutputCaptureExtension::class)
@@ -140,7 +139,6 @@ class InternalApplicationTest {
         assertThat(ok.body()).contains("식비")
         assertThat(rejected.body()).contains("없는 결제")
         loggers.forEach { it.detachAppender(events) }
-        // 콘솔에는 메시지(요청은 요약)만, 도구 이름 · 결과 · 요청 값은 필드(MDC · key-value)로
         assertThat(output.out).contains("MCP 도구 성공", "MCP 도구 거절", "POST /mcp → 200 (")
         fun fields(event: ILoggingEvent) = event.keyValuePairs.orEmpty().associate { it.key to it.value }
         val success = events.list.single { it.formattedMessage == "MCP 도구 성공" }

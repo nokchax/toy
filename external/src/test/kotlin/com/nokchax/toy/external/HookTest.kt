@@ -32,7 +32,6 @@ import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
-/** 폰이 결제 알림을 보내는 /hook/notifications: 키 · 원문 저장 · 중복 · 크기 제한 */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 class HookTest(
@@ -54,7 +53,6 @@ class HookTest(
 
     private fun post(body: String, key: String? = "hook-key", sourceApp: String? = "com.shcard.smartpay"): HttpResponse<String> {
         val request = HttpRequest.newBuilder(URI("http://localhost:$port/hook/notifications"))
-            // MacroDroid 처럼 charset 없이 보낸다
             .header("Content-Type", "text/plain")
             .POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray(Charsets.UTF_8)))
         key?.let { request.header("Authorization", "Bearer $it") }
@@ -103,7 +101,6 @@ class HookTest(
         assertThat(payment.rawMessageId).isEqualTo(repository.findAll().single().id)
         assertThat(merchantRepository.findAll().single().rawName).isEqualTo("스타벅스강남점")
 
-        // 같은 가맹점이면 가맹점을 다시 만들지 않는다
         post(sample.replace("12,500원", "6,000원"))
         assertThat(merchantRepository.count()).isEqualTo(1)
         assertThat(transactions()).hasSize(2)
@@ -148,15 +145,12 @@ class HookTest(
     @Test
     fun `같은 결제를 알리는 다른 알림(시각 · 금액 · 결제수단이 같음)은 결제를 또 만들지 않는다`() {
         post("하나카드\n[Web발신]\n하나0*3*체크승인 김*현 21,000원11/29 17:13 쿠팡이츠", sourceApp = "com.samsung.android.messaging")
-        // 같은 결제 문자가 다른 앱(카드사 앱 알림 미러링 등)으로 한 번 더 온다
         post("하나카드\n[Web발신]\n하나0*3*체크승인 김*현 21,000원11/29 17:13 쿠팡이츠 ", sourceApp = "com.other.sms")
-        // 결제 내용을 옮겨 적은 다른 앱의 알림: 맞는 템플릿이 없어 새 형식으로 묻는다 (결제는 만들지 않는다)
         post(
             "toy / feat/ledger-fx - Claude 완료됨\n배포가 끝났고 외화 환산이 동작합니다. | 결제 | 금액 | 원화 | 분류 | |---|---|---|---| " +
                 "| 11-29 17:13 쿠팡이츠 · 하나카드(0*3*) | 21,000원 | 21,000원 | **식비 > 배달** (가마치 통닭) | …",
             sourceApp = "dev.orca.app",
         )
-        // 같은 카드 · 시각이라도 금액이 다르면 다른 결제
         post("하나카드\n[Web발신]\n하나0*3*체크승인 김*현 3,000원11/29 17:13 쿠팡이츠", sourceApp = "com.samsung.android.messaging")
 
         assertThat(transactions().map { it.amount.toInt() }).containsExactly(21000, 3000)
@@ -168,17 +162,14 @@ class HookTest(
 
     @Test
     fun `삼성페이 알림과 카드 문자가 같은 결제를 알리면 하나만 남기고, 결제수단은 문자에서 채운다`() {
-        // 문자의 시각은 받은 시각의 시간대로 읽힌다 (DB 에서 읽으면 JVM 시간대. 운영은 한국 시간, CI 는 UTC)
         val now = ZonedDateTime.now(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("MM/dd HH:mm"))
         fun sms(amount: String) = "하나카드\n[Web발신]\n하나0*3*체크승인 김*현 ${amount}원$now 순김밥"
 
-        // 페이 앱이 먼저: 문자는 결제수단만 채운다
         post("₩4,000 결제 완료\n순김밥", sourceApp = "com.samsung.android.spay")
         post(sms("4,000"), sourceApp = "com.samsung.android.messaging")
         assertThat(transactions().map { it.amount.toInt() to it.paymentMethod }).containsExactly(4000 to "하나카드(0*3*)")
         assertThat(repository.findAll().single { it.sender == "com.samsung.android.messaging" }.parseError).contains("다른 앱이 알린 같은 결제", "결제수단을 채움")
 
-        // 문자가 먼저: 페이 앱 알림은 넣지 않는다. 금액이 다르면 다른 결제
         clean()
         post(sms("4,000"), sourceApp = "com.samsung.android.messaging")
         post("₩4,000 결제 완료\n순 김밥", sourceApp = "com.samsung.android.spay")
@@ -233,7 +224,6 @@ class HookTest(
     fun `길이는 저장할 때와 같은 기준(보이지 않는 글자 · 앞뒤 공백 뺀 글자 수)으로 잰다`() {
         assertThat(post("가".repeat(4000) + "​".repeat(10) + "  ").body()).contains("saved")
         assertThat(repository.findAll().single().body).hasSize(4000)
-        // 웹훅을 거치지 않고 불러도 500(require) 이 아니라 사용자 오류다
         assertThatThrownBy { ingestService.ingestNotification(100L, "app", "나".repeat(4001)) }
             .isInstanceOf(InvalidNotificationException::class.java)
             .hasMessage("알림이 4000자를 넘는다옹")

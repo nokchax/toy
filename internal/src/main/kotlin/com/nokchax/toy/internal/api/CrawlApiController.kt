@@ -28,10 +28,6 @@ import org.springframework.web.bind.annotation.RestController
 import java.time.Clock
 import java.time.ZonedDateTime
 
-/**
- * 크롤 관리 REST API. 모든 크롤은 toy.owner-chat-id 소유로 다룬다.
- * 실행 결과 알림은 알림 큐에 쌓이고 텔레그램 발송은 bot 앱이 한다.
- */
 @RestController
 @RequestMapping("/api/crawls")
 class CrawlApiController(
@@ -50,7 +46,6 @@ class CrawlApiController(
     @GetMapping("/{id}/history")
     fun history(@PathVariable id: Long): List<HistoryView> = crawlService.history(chatId, id)
 
-    /** 값 추이. days 를 주면 최근 며칠, 없으면 전체 (최대 5000개) */
     @GetMapping("/{id}/values")
     fun values(@PathVariable id: Long, @RequestParam(required = false) days: Long?): List<ValueView> = crawlService.values(chatId, id, days?.let { ZonedDateTime.now(clock).minusDays(it) })
 
@@ -87,11 +82,9 @@ class CrawlApiController(
     @PutMapping("/{id}/mode")
     fun changeMode(@PathVariable id: Long, @RequestBody request: ModeRequest): CrawlView = crawlService.changeMode(chatId, id, request.notifyMode)
 
-    /** 바꾼 방법으로 다시 가져와 지금 보이는 항목을 기준값으로 잡는다 */
     @PutMapping("/{id}/fetch-method")
     fun changeFetchMethod(@PathVariable id: Long, @RequestBody request: FetchMethodRequest): CrawlView = crawlService.changeFetchMethod(chatId, id, request.fetchMethod)
 
-    /** 값 추이 저장 켜기/끄기. 켜면 지금 읽은 값을 돌려준다 */
     @PutMapping("/{id}/track-value")
     fun changeTrackValue(@PathVariable id: Long, @RequestBody request: TrackValueRequest): TrackResult = crawlService.changeTrackValue(chatId, id, request.trackValue)
 
@@ -138,7 +131,6 @@ data class FetchMethodRequest(val fetchMethod: FetchMethod)
 data class TrackValueRequest(val trackValue: Boolean)
 
 data class FilterRequest(
-    /** contains, not_contains, equals, not_equals, starts_with, ends_with, regex */
     val op: String,
     val pattern: String,
     val field: FilterField = FilterField.TEXT,

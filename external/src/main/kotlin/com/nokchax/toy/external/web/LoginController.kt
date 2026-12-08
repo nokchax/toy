@@ -8,7 +8,6 @@ import org.springframework.ui.Model
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestParam
 
-/** 로그인 화면: 네이버 로그인 버튼만. 실패하면 이유(허용되지 않은 계정이면 그 id)를 보여 준다 */
 @Controller
 class LoginController {
 

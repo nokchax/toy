@@ -20,16 +20,11 @@ data class ReminderOption(val value: String, val label: String) {
     companion object {
         private val BASE = listOf("0", "5", "10", "30", "60", "none")
 
-        /** 기본 선택지 + 지금 값이 그 밖이면 (봇에서 90분 전으로 정함 등) 그것도 */
         fun options(current: String): List<ReminderOption> = (BASE + listOf(current).filter { it !in BASE })
             .map { ReminderOption(it, if (it == "none") "알림 없음" else HabitScheduleText.reminderText(it.toInt())) }
     }
 }
 
-/**
- * 등록 · 수정 폼 값. mode same: 고른 요일(안 고르면 매일)에 같은 시각, each: 요일마다 시각 (빈 요일은 안 함).
- * reminder: 분 수 글자 또는 "none"
- */
 data class HabitForm(
     val id: Long?,
     val name: String,
@@ -85,7 +80,6 @@ data class HabitForm(
     }
 }
 
-/** 습관 하나의 카드: 이름 · 일정 · 알림 · 달성률 · 연속, 잔디 (주마다 한 열) */
 data class HabitCard(
     val id: Long,
     val name: String,
@@ -94,11 +88,9 @@ data class HabitCard(
     val rate: String,
     val streak: Int,
     val bestStreak: Int,
-    /** 오늘 상태. 오늘 할 날이 아니면 OFF */
     val today: HabitDayStatus?,
     val todayText: String,
     val weeks: List<List<GrassCell>>,
-    /** 열마다 위에 쓸 달 ("12월"), 달이 바뀌는 주에만 */
     val monthLabels: List<String>,
 ) {
     companion object {
@@ -145,7 +137,6 @@ data class HabitCard(
     }
 }
 
-/** 잔디 한 칸: css 는 g-done · g-made · g-skip · g-miss · g-today · g-next · g-off */
 data class GrassCell(val css: String, val info: String) {
     companion object {
         fun of(d: HabitDay) = GrassCell(

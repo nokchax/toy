@@ -10,7 +10,6 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 
-/** verify 프로필(에이전트 검증용 로컬 인스턴스): 루프백에서 로그인 없이 owner 로 화면을 연다 */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = ["server.address=127.0.0.1"])
 @ActiveProfiles("test", "verify")
 class VerifyProfileTest {

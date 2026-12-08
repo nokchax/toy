@@ -4,11 +4,6 @@ import org.springframework.stereotype.Controller
 import org.springframework.ui.Model
 import org.springframework.web.bind.annotation.GetMapping
 
-/**
- * 테마 고르기: 테마마다 미리보기 카드를 보여 주고, 누르면 바로 바꾼다.
- * 고른 것은 이 브라우저의 localStorage 에 둔다 (서버에 저장하지 않는다). 색은 style.css 의 [data-theme] 팔레트.
- * 기본 테마는 밝게 · 어둡게 짝이라 밝기 설정을 따르고, 카푸치노 · 도쿄 나이트는 버전마다 밝기가 정해져 있다 (fixed).
- */
 @Controller
 class ThemePageController {
     @GetMapping("/theme")
@@ -64,5 +59,4 @@ class ThemePageController {
 
 data class ThemeGroup(val name: String, val description: String, val themes: List<Theme>)
 
-/** fixed: 밝기가 정해진 테마면 "light" · "dark", 밝기 설정을 따르면 null */
 data class Theme(val key: String, val name: String, val description: String, val fixed: String? = null)

@@ -14,7 +14,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders
 
-/** 캘린더 화면: 받은 일정이 달력 칸과 날짜별 목록에 보인다 */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")

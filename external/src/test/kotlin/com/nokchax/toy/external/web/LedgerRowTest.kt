@@ -40,7 +40,6 @@ class LedgerRowTest {
         val row = LedgerRow.of(view(listOf(item("볼펜 0.7"), item("볼펜 0.7"), item("고시펜", 2), item("지우개"), item("자"))))
 
         assertThat(row.what).isEqualTo("볼펜 0.7 ×2, 고시펜 ×2 외 2개")
-        // 산 것이 큰 줄, 가게는 작은 줄
         assertThat(row.title).isEqualTo("볼펜 0.7 ×2, 고시펜 ×2 외 2개")
         assertThat(row.sub).isEqualTo("맥스 스토어")
         assertThat(row.time).isEqualTo("22:54")

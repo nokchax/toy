@@ -5,7 +5,6 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException
 
-/** 네이버 회원 정보 응답에서 허용한 계정만 들여보낸다 (네이버를 부르지 않는다) */
 class NaverUserServiceTest {
     private val service = NaverUserService(ExternalProperties(naverAllowedIds = setOf(" owner-id ", "")))
 

@@ -7,7 +7,6 @@ import org.springframework.ai.mcp.annotation.McpTool
 import org.springframework.ai.mcp.annotation.McpToolParam
 import org.springframework.stereotype.Component
 
-/** 앱 로그 검색 MCP 도구. 디버깅할 때 DB 상태만 보고 추측하지 않고 실제로 무슨 일이 있었는지 본다 */
 @Component
 class LogTools(
     private val logSearchService: LogSearchService,

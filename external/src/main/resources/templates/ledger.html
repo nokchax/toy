@@ -10,7 +10,6 @@
     <span th:text="${title}">2026년 11월</span>
     <a th:if="${nextMonth != null}" th:href="@{/ledger(month=${nextMonth})}" aria-label="다음 달">›</a>
   </div>
-  <!-- 아래 숫자 · 분류 · 막대는 ledger.js 가 data-stats 로 다시 그린다 (통계에서 뺀 분류를 빼고). 서버 글자는 스크립트 전 · 없을 때 -->
   <div id="ledger-stats" th:data-stats="${statsData}">
   <div class="hero" id="stat-total" th:text="${stats.total}">0원</div>
   <div class="hero-sub" id="stat-sub">
@@ -23,12 +22,10 @@
   <th:block th:with="empty=${#lists.isEmpty(shares) and #lists.isEmpty(tagRows)}">
   <p th:if="${empty}" class="empty" id="stat-empty">이 달 결제가 없어요.</p>
   <th:block th:unless="${empty}">
-    <!-- 비중 막대: 맨 앞이 태그 몫 (태그 붙은 결제를 한 번씩), 그 뒤가 태그 안 붙은 분류. 모두 이 달 합계 대비 -->
     <div class="stack" id="stat-stack" role="img" aria-label="분류별 비중">
       <span th:if="${tagStackStyle != null}" class="tag-seg" th:style="${tagStackStyle}" title="태그"></span>
       <span th:each="s : ${shares}" th:class="${s.colorClass}" th:style="${s.widthStyle}" th:title="${s.major + ' ' + s.percent + '%'}"></span>
     </div>
-    <!-- 태그 줄 (취소 · 환산 전 외화 빼고). 태그가 붙은 결제가 없으면 숨긴다. 누르면 결제 내역이 그 태그만 남는다 (ledger.js) -->
     <div class="legend" id="tag-legend" th:unless="${#lists.isEmpty(tagRows)}">
       <a class="row" th:each="t : ${tagRows}" th:href="'#' + ${t.anchor}" th:data-tag="${t.name}">
         <span class="dot tag-dot"></span>
@@ -38,7 +35,6 @@
         <span class="pct" th:text="${t.percent} + '%'">0%</span>
       </a>
     </div>
-    <!-- 아래 분류 줄은 태그가 붙은 결제를 뺀 금액 -->
     <div class="legend-divider" id="tag-divider" th:unless="${#lists.isEmpty(tagRows) or #lists.isEmpty(shares)}">태그 미포함</div>
     <div class="legend" id="stat-legend">
       <div class="row" th:each="s : ${shares}">
@@ -54,7 +50,6 @@
   </div>
 
   <h2>달력</h2>
-  <!-- 칸마다 그 날 쓴 돈 (취소 · 환산 전 외화 빼고). 누르면 아래 결제 내역이 그 날 것만 남는다 (ledger.js). 스크립트가 없으면 그 날로 내려간다 -->
   <div class="cal ledger-cal" id="ledger-cal" role="grid" aria-label="날짜별 쓴 돈">
     <div class="cal-head" role="row">
       <span th:each="w, s : ${calendar.weekdays}" th:text="${w}" th:classappend="${s.first} ? 'sun' : (${s.last} ? 'sat' : '')" role="columnheader">일</span>

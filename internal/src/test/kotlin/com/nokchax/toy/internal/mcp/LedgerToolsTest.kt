@@ -225,7 +225,6 @@ class LedgerToolsTest(
         assertThat(changed.category).isEqualTo(Category("교통/차량", "주유"))
         assertThat(transactionRepository.findById(saved.id).orElseThrow().merchantId).isEqualTo(station.id)
 
-        // 결제수단만, "" 는 지우기. 새 가게는 만든다
         assertThat(tools.editPayment(saved.id, null, "").payment.paymentMethod).isNull()
         assertThat(tools.editPayment(saved.id, "손세차장", null).payment.merchant).isEqualTo("손세차장")
         assertThat(merchantRepository.findAll().map { it.rawName }).contains("손세차장")

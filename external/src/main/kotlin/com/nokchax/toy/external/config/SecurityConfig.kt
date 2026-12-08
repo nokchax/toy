@@ -31,20 +31,13 @@ private val log = KotlinLogging.logger {}
 
 @ConfigurationProperties("toy.external")
 data class ExternalProperties(
-    /**
-     * 로그인을 허용할 네이버 회원 고유 id (네이버 로그인 API 가 주는 id, 앱마다 다르다).
-     * 비어 있으면 아무도 들어오지 못하고, 로그인을 시도하면 로그인 화면에 그 계정의 id 를 보여 준다.
-     */
+    /** 네이버 로그인 API 가 주는 회원 id 는 앱마다 다르다 */
     val naverAllowedIds: Set<String> = emptySet(),
 )
 
 @Configuration
 class SecurityConfig {
 
-    /**
-     * 폰이 결제 알림을 보내는 /hook 아래 경로는 로그인 대신 키로 막는다.
-     * 세션 · CSRF 를 쓰지 않고, 키 검사는 HookKeyFilter 가 한다.
-     */
     @Bean
     @Order(1)
     fun hookFilterChain(http: HttpSecurity, properties: HookProperties, clock: Clock): SecurityFilterChain {
@@ -59,15 +52,9 @@ class SecurityConfig {
             .build()
     }
 
-    /**
-     * 웹 페이지는 네이버 로그인으로만 들어온다 (아이디 · 비밀번호 로그인 없음).
-     * 네이버 계정이면 누구나 네이버 인증은 통과하므로, 허용한 회원 id 인지 NaverUserService 가 본다.
-     * 네이버 client id 가 비어 있으면 Spring 이 앱을 띄우지 않는다 (공개 페이지라 로그인 없이 띄우지 않는다).
-     */
     @Bean
     fun securityFilterChain(http: HttpSecurity, naverUserService: NaverUserService, environment: Environment): SecurityFilterChain = http
         .also {
-            // 에이전트 검증용 로컬 인스턴스에서만: 로그인 없이 owner 로 (VerifyProfile 이 운영에서 켜지지 않게 막는다)
             if (environment.acceptsProfiles(Profiles.of(VerifyProfile.NAME))) {
                 log.warn { "verify 프로필: 로그인 없이 owner 로 들여보낸다 (루프백 요청만)" }
                 it.addFilterBefore(VerifyOwnerFilter(), AuthorizationFilter::class.java)
@@ -81,14 +68,12 @@ class SecurityConfig {
             it.loginPage("/login")
             it.userInfoEndpoint { endpoint -> endpoint.userService(naverUserService) }
             it.defaultSuccessUrl("/", true)
-            // 실패 이유(허용되지 않은 계정의 id 등)를 세션에 남겨 로그인 화면에서 보여 준다
             it.failureHandler(SimpleUrlAuthenticationFailureHandler("/login?error"))
         }
         .logout { it.logoutSuccessUrl("/login?logout") }
         .build()
 }
 
-/** 네이버 회원 정보(`/v1/nid/me` 의 response)에서 고유 id 를 꺼내 허용한 계정만 들여보낸다 */
 @Component
 class NaverUserService(
     private val properties: ExternalProperties,

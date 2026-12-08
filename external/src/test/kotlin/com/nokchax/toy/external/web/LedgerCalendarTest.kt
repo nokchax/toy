@@ -49,10 +49,8 @@ class LedgerCalendarTest {
             today,
         )
 
-        // 11월 1일이 일요일이라 그 주부터, 30일이 든 주의 토요일(12/5)까지
         assertThat(calendar.weeks).hasSize(5).allSatisfy { assertThat(it).hasSize(7) }
         assertThat(cell(calendar, "2026-11-29")).extracting("amount", "count", "linked", "weekday", "anchor").containsExactly("24,500", 4, true, "sun", "d-2026-11-29")
-        // 취소만 있는 날도 눌러서 볼 수 있지만 쓴 돈은 없다
         assertThat(cell(calendar, "2026-11-03")).extracting("amount", "linked").containsExactly(null, true)
         assertThat(cell(calendar, "2026-11-04")).extracting("amount", "linked").containsExactly(null, false)
         assertThat(cell(calendar, "2026-11-30").today).isTrue()

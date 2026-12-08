@@ -6,7 +6,6 @@ import org.springframework.ai.mcp.annotation.McpTool
 import org.springframework.ai.mcp.annotation.McpToolParam
 import org.springframework.stereotype.Component
 
-/** 구글 캘린더 MCP 도구: 설정한 캘린더(기본 캘린더) 하나의 일정 조회 · 등록 · 수정 · 삭제 (조회에는 공휴일 · 기념일도). 알림은 캘린더 기본 알림을 쓴다 */
 @Component
 class CalendarTools(
     private val calendarService: CalendarService,

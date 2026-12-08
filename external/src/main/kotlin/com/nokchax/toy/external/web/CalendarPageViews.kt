@@ -12,7 +12,6 @@ import java.time.format.TextStyle
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
-/** 한 달 달력 (일요일부터 6줄 이하) + 이 달 날짜별 일정 */
 data class CalendarMonth(
     val weekdays: List<String>,
     val weeks: List<List<DayCell>>,
@@ -23,19 +22,15 @@ data class CalendarMonth(
     companion object {
         private val TIME = DateTimeFormatter.ofPattern("HH:mm")
 
-        /** 달력 칸에 이름을 쓰는 일정 수. 나머지는 "+N" */
         private const val CELL_TITLES = 2
 
-        /** 달력에 보이는 첫날(그 달 1일이 든 주의 일요일) ~ 마지막 날(말일이 든 주의 토요일) */
         fun gridRange(month: YearMonth): Pair<LocalDate, LocalDate> = month.atDay(1).with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY)) to
             month.atEndOfMonth().with(TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY))
 
         val WEEKDAYS = listOf("일", "월", "화", "수", "목", "금", "토")
 
-        /** 달력에 보이는 날 (gridRange 의 첫날 ~ 마지막 날) */
         fun gridDays(month: YearMonth): List<LocalDate> = gridRange(month).let { (first, last) -> generateSequence(first) { it.plusDays(1) }.takeWhile { !it.isAfter(last) }.toList() }
 
-        /** 글자색: "sun"(일요일 · 공휴일) · "sat" · "" */
         fun weekday(day: LocalDate, publicHoliday: Boolean = false): String = when {
             day.dayOfWeek == DayOfWeek.SUNDAY || publicHoliday -> "sun"
             day.dayOfWeek == DayOfWeek.SATURDAY -> "sat"
@@ -43,7 +38,6 @@ data class CalendarMonth(
         }
 
         fun of(month: YearMonth, events: List<CalendarEventView>, today: LocalDate): CalendarMonth {
-            // 공휴일 · 기념일은 일정 수에 넣지 않고 날짜 옆에 이름만 쓴다 (공휴일이 먼저)
             val (holidays, mine) = events.partition { it.holiday != null }
             val spans = mine.map { Span.of(it) }.sortedWith(compareBy({ !it.allDay }, { it.start }))
             val holidaySpans = holidays.map { Span.of(it) }.sortedBy { it.event.holiday }
@@ -110,7 +104,6 @@ data class CalendarMonth(
 
         private fun anchor(day: LocalDate) = "d-$day"
 
-        /** 일정이 걸친 날짜 범위. 시각 일정이 자정에 끝나면 그 날은 빼고, 하루 종일 일정의 끝은 포함하는 마지막 날 */
         private data class Span(val event: CalendarEventView, val allDay: Boolean, val start: LocalDateTime, val end: LocalDateTime) {
             val firstDay: LocalDate get() = start.toLocalDate()
             val lastDay: LocalDate
@@ -126,7 +119,6 @@ data class CalendarMonth(
 
             fun endedBefore(day: LocalDate) = lastDay.isBefore(day)
 
-            /** 그 날 목록에 쓸 한 줄. 여러 날에 걸치면 시작 · 끝 날에만 시각을 쓴다 */
             fun row(day: LocalDate): AgendaRow {
                 val multiDay = firstDay != lastDay
                 val time = when {
@@ -154,7 +146,6 @@ data class CalendarMonth(
     }
 }
 
-/** 달력 칸 하나. weekday 는 "sun"(일요일 · 공휴일) · "sat" · "" (글자색) */
 data class DayCell(
     val day: Int,
     val anchor: String,
@@ -165,12 +156,10 @@ data class DayCell(
     val titles: List<String>,
     val more: Int,
     val count: Int,
-    /** 공휴일 · 기념일 이름 (여럿이면 공휴일 먼저 하나만) */
     val holiday: String? = null,
     val publicHoliday: Boolean = false,
 )
 
-/** 날짜 하나에 묶은 일정 ("12월 2일 수요일"). holidays 는 "기독탄신일" · "어버이날(기념일)" */
 data class AgendaDay(
     val label: String,
     val anchor: String,
@@ -180,12 +169,10 @@ data class AgendaDay(
     val publicHoliday: Boolean = false,
 )
 
-/** 일정 한 줄: 제목 / "15:00–16:00" · 기간 · 장소 */
 data class AgendaRow(
     val time: String,
     val title: String,
     val initial: String,
-    /** "12/5–12/7 · 공주" 처럼 여러 날 기간 · 장소. 없으면 빈 글자 */
     val sub: String,
     val memo: String?,
     val allDay: Boolean,
