@@ -45,16 +45,22 @@ data class CalendarMonth(
             val byDay = days.associateWith { day -> spans.filter { it.covers(day) } }
             val holidaysByDay = days.associateWith { day -> holidaySpans.filter { it.covers(day) }.map { it.event } }
 
-            val agendaByDay = byDay
-                .mapValues { (day, list) -> if (day.isBefore(today)) list.filter { it.endedBefore(today) } else list }
-                .filter { (day, list) -> YearMonth.from(day) == month && (list.isNotEmpty() || holidaysByDay.getValue(day).isNotEmpty()) }
+            fun agendaDay(span: Span): LocalDate? = span.takeIf { it.touches(month) }
+                ?.let { maxOf(it.firstDay, month.atDay(1), if (it.endedBefore(today)) it.firstDay else today) }
+                ?.takeIf { YearMonth.from(it) == month }
+
+            val spansByAgendaDay = spans.groupBy(::agendaDay)
+            val agendaByDay = days
+                .filter { YearMonth.from(it) == month }
+                .associateWith { spansByAgendaDay[it].orEmpty() }
+                .filter { (day, list) -> list.isNotEmpty() || holidaysByDay.getValue(day).isNotEmpty() }
             val todayHref = if (YearMonth.from(today) == month) "#${anchor(today)}" else "/calendar?month=${YearMonth.from(today)}#${anchor(today)}"
 
-            fun href(day: LocalDate): String? = when {
-                YearMonth.from(day) != month -> null
-                day in agendaByDay -> "#${anchor(day)}"
-                byDay.getValue(day).isNotEmpty() -> todayHref
-                else -> null
+            fun href(day: LocalDate): String? {
+                if (YearMonth.from(day) != month) return null
+                val dayAgendaDays = byDay.getValue(day).mapNotNull(::agendaDay)
+                val target = day.takeIf { it in dayAgendaDays } ?: dayAgendaDays.firstOrNull() ?: day.takeIf { it in agendaByDay }
+                return target?.let { "#${anchor(it)}" } ?: todayHref.takeIf { byDay.getValue(day).isNotEmpty() }
             }
 
             val cells = byDay.map { (day, list) ->
