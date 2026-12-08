@@ -44,14 +44,13 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 
 | 모듈 | 종류 | 내용 |
 |---|---|---|
-| `common` | 라이브러리 | Entity · Repository · Flyway 마이그레이션 (`db/migration`) · 공통 설정 `toy-common.yaml`, 가계부 로직 (`common/ledger`) |
-| `crawl-core` | 라이브러리 | 크롤 엔진 (`FetcherRouter` → `HttpFetcher` · `BrowserFetcher` → `Extractor` → 필터 → `CrawlResultRecorder`), `CrawlClaimer`, `CrawlService` |
+| `common` | 라이브러리 | Entity · Repository · Flyway 마이그레이션 (`db/migration`) · 공통 설정 `toy-common.yaml`, 가계부 로직 (`common/ledger`), 크롤 엔진 (`FetcherRouter` → `HttpFetcher` · `BrowserFetcher` → `Extractor` → 필터 → `CrawlResultRecorder`), `CrawlClaimer`, `CrawlService` |
 | `bot` | 앱 | 텔레그램 수신 (`TelegramBot`), 명령어 (`@BotCommand` / `@SubCommand`), 발송 (`TelegramSender`, `NotificationDispatcher`), 가계부 질문 (`LedgerQuestionDispatcher`, `LedgerHandler`, `LedgerAnswerHandler`), 답 해석 (`LedgerInterpretJob`, `ClaudeAnswerInterpreter`) |
 | `crawler` | 앱 | `CrawlScheduler` |
 | `internal` | 앱 | `CrawlApiController` · `LedgerApiController` (REST), `CrawlTools` · `LedgerTools` (MCP 도구), `ApiKeyFilter` |
 | `external` | 앱 | `PageController` · `LedgerPageController` · `CalendarPageController` · `HabitPageController` + Thymeleaf 템플릿, `ThemePageController` (`/theme`: 테마 6개 미리보기 · 고르기, 브라우저 localStorage 에 저장), `swipe.js` (좌우로 밀어 탭 이동, 휴대폰에서는 양옆 탭을 미리 그려 둠), `CalendarEvents` (캘린더 일정 미리 받기: 1분 지나면 보여 주면서 뒤에서 새로, 30분 지나면 기다림), `ValueChart` (값 추이 SVG) · `MonthlyChart` (월별 합계 SVG), `SecurityConfig` (네이버 로그인, 허용한 회원 id 만) · `LoginController`, `HookController` · `HookKeyFilter` (결제 알림 수신) |
 
-크롤 엔진 · 서비스는 `crawl-core` 를 bot · crawler · internal 이 함께 쓴다 (봇의 `/cr test` · `/cr run` 은 봇이 직접 가져온다).
+크롤 엔진 · 서비스(`com.nokchax.toy.crawl`)는 `common` 에 있고 bot · crawler · internal 이 함께 쓴다 (봇의 `/cr test` · `/cr run` 은 봇이 직접 가져온다).
 
 ## 명령어
 

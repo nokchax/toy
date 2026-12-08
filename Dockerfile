@@ -4,7 +4,6 @@ WORKDIR /src
 COPY gradlew settings.gradle.kts build.gradle.kts gradle.properties ./
 COPY gradle gradle
 COPY common common
-COPY crawl-core crawl-core
 COPY bot bot
 COPY crawler crawler
 COPY internal internal
