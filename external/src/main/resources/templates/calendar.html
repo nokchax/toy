@@ -21,7 +21,7 @@
     </div>
     <div class="cal-week" role="row" th:each="week : ${page.weeks}">
       <a role="gridcell" th:each="c : ${week}" class="cal-day"
-         th:href="${c.linked} ? '#' + ${c.anchor} : null"
+         th:href="${c.href}"
          th:classappend="${c.weekday} + (${c.inMonth} ? '' : ' out') + (${c.today} ? ' today' : '') + (${c.count > 0} ? ' has' : '')">
         <span class="num" th:text="${c.day}">1</span>
         <span class="hol" th:if="${c.holiday != null}" th:classappend="${c.publicHoliday} ? 'public'" th:text="${c.holiday}">기독탄신일</span>
@@ -33,7 +33,7 @@
   </div>
 
   <h2>일정</h2>
-  <p th:if="${#lists.isEmpty(page.upcoming) and error == null}" class="empty" th:text="${#lists.isEmpty(page.pastNewestFirst)} ? '이 달 일정이 없어요.' : '남은 일정이 없어요.'">이 달 일정이 없어요.</p>
+  <p th:if="${#lists.isEmpty(page.upcoming) and error == null}" class="empty" th:text="${page.count == 0} ? '이 달 일정이 없어요.' : '남은 일정이 없어요.'">이 달 일정이 없어요.</p>
   <th:block th:each="d : ${page.upcoming}"><section th:replace="~{:: agenda-day(${d})}"></section></th:block>
 
   <th:block th:unless="${#lists.isEmpty(page.pastNewestFirst)}">

@@ -54,7 +54,7 @@ class CalendarMonthTest {
         val page = CalendarMonth.of(december, listOf(christmas, parents, dentist), today)
 
         assertThat(page.count).isEqualTo(1)
-        assertThat(cell(page, "2026-12-25")).extracting("weekday", "holiday", "publicHoliday", "count", "linked").containsExactly("sun", "기독탄신일", true, 0, true)
+        assertThat(cell(page, "2026-12-25")).extracting("weekday", "holiday", "publicHoliday", "count", "href").containsExactly("sun", "기독탄신일", true, 0, "#d-2026-12-25")
         assertThat(cell(page, "2026-12-03")).extracting("weekday", "holiday", "publicHoliday", "titles").containsExactly("", "어버이날", false, listOf("치과"))
         assertThat(page.upcoming.map { it.label to it.holidays }).containsExactly("12월 3일 목요일" to "어버이날(기념일)", "12월 25일 금요일" to "기독탄신일")
         assertThat(page.upcoming.last().rows).isEmpty()
@@ -81,16 +81,16 @@ class CalendarMonthTest {
 
         assertThat(page.count).isZero()
         assertThat(page.upcoming).isEmpty()
-        assertThat(cell(page, "2027-01-01").titles).containsExactly("새해")
+        assertThat(cell(page, "2027-01-01")).extracting("titles", "href").containsExactly(listOf("새해"), null)
     }
 
     @Test
-    fun `오늘보다 앞선 날의 일정은 지난 일정으로 빠지고 최근 날이 위, 오늘 일정은 남는다`() {
+    fun `어제 이전에 끝난 일정은 지난 일정에 최근 날이 위로, 오늘 일정은 위 목록에 남는다`() {
         val midMonth = LocalDate.of(2026, 12, 10)
         val events = listOf(
             event("치과", "2026-12-02 15:00", "2026-12-02 16:00"),
             event("회식", "2026-12-08 19:00", "2026-12-08 21:00"),
-            event("출장", "2026-12-09", "2026-12-10", allDay = true),
+            event("워크숍", "2026-12-08", "2026-12-09", allDay = true),
             event("점심", "2026-12-10 12:00", "2026-12-10 13:00"),
             event("공연", "2026-12-20 19:00", "2026-12-20 21:00"),
         )
@@ -99,10 +99,35 @@ class CalendarMonthTest {
 
         assertThat(page.count).isEqualTo(5)
         assertThat(page.upcoming.map { it.label }).containsExactly("12월 10일 목요일", "12월 20일 일요일")
-        assertThat(page.upcoming.first().rows.map { it.title }).containsExactly("출장", "점심")
         assertThat(page.pastNewestFirst.map { it.label }).containsExactly("12월 9일 수요일", "12월 8일 화요일", "12월 2일 수요일")
-        assertThat(page.pastNewestFirst.first().rows.map { it.title }).containsExactly("출장")
-        assertThat(cell(page, "2026-12-02")).extracting("linked", "anchor").containsExactly(true, page.pastNewestFirst.last().anchor)
+        assertThat(page.pastNewestFirst[1].rows.map { it.title }).containsExactly("워크숍", "회식")
+        assertThat(cell(page, "2026-12-02").href).isEqualTo("#d-2026-12-02")
+    }
+
+    @Test
+    fun `아직 안 끝난 여러 날 일정은 지난 일정에 나누지 않고 위 목록에만, 그 지난 날 칸은 오늘 묶음으로 간다`() {
+        val midMonth = LocalDate.of(2026, 12, 10)
+        val trip = event("출장", "2026-12-08", "2026-12-11", allDay = true)
+        val dentist = event("치과", "2026-12-09 15:00", "2026-12-09 16:00")
+
+        val page = CalendarMonth.of(december, listOf(trip, dentist), midMonth)
+
+        assertThat(page.upcoming.map { it.label }).containsExactly("12월 10일 목요일", "12월 11일 금요일")
+        assertThat(page.upcoming.first().rows.map { it.title }).containsExactly("출장")
+        assertThat(page.pastNewestFirst.map { it.label to it.rows.map { r -> r.title } }).containsExactly("12월 9일 수요일" to listOf("치과"))
+        assertThat(cell(page, "2026-12-08")).extracting("titles", "href").containsExactly(listOf("출장"), "#d-2026-12-10")
+        assertThat(cell(page, "2026-12-09").href).isEqualTo("#d-2026-12-09")
+    }
+
+    @Test
+    fun `지난 달을 보면 아직 안 끝난 일정의 칸은 이번 달의 오늘 묶음으로 간다`() {
+        val trip = event("출장", "2026-12-30", "2027-01-03", allDay = true)
+
+        val page = CalendarMonth.of(december, listOf(trip), LocalDate.of(2027, 1, 2))
+
+        assertThat(page.upcoming).isEmpty()
+        assertThat(page.pastNewestFirst).isEmpty()
+        assertThat(cell(page, "2026-12-30").href).isEqualTo("/calendar?month=2027-01#d-2027-01-02")
     }
 
     @Test
