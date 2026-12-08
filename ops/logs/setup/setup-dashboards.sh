@@ -1,5 +1,4 @@
 #!/bin/bash
-# Dashboards 준비: 앱 로그 인덱스 패턴(toy-logs*)을 만들고 기본으로 둔다. 이미 있으면 그대로 둔다
 set -euo pipefail
 DB=http://opensearch-dashboards:5601
 
