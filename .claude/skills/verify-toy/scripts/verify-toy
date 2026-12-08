@@ -1,0 +1,332 @@
+#!/usr/bin/env bash
+# verify-toy: toy 앱을 운영과 떨어진 로컬 인스턴스로 띄우고, 사용자 경로로 몰고, 증거를 남기는 도구.
+#
+# 격리 원칙 (이 스크립트가 지키는 것):
+# - 앱은 저장소 루트가 아니라 실행마다 새로 만든 빈 폴더에서 `java -jar` 로 띄운다.
+#   저장소 루트의 진짜 .env 와 ./data(H2) 를 읽지 않게 하려는 것이다 (bootRun 은 루트에서 돌아서 .env 를 읽는다).
+# - `env -i` 로 셸 환경변수를 물려주지 않고, 가짜 키 · local 프로필만 넣는다. 텔레그램 · Claude 토큰은 비운다.
+# - DB 는 실행 폴더 안의 H2 파일 DB 뿐이다. MySQL · 운영 주소는 어디에도 넣지 않는다.
+# - 정리(cleanup)는 이 실행이 띄운 pid 만 끈다. 증거 폴더는 지우지 않는다.
+set -euo pipefail
+
+REPO=$(cd "$(dirname "$0")/../../../.." && pwd)
+HOME_DIR=${VERIFY_TOY_HOME:-$HOME/.cache/verify-toy}
+APPS_ALL="external internal bot crawler"
+
+die() { echo "verify-toy: $*" >&2; exit 1; }
+log() { echo "verify-toy: $*" >&2; }
+
+java_home() {
+  # 앱은 JDK 25 로 컴파일된다 (class file 69). 셸의 JAVA_HOME 이 다른 버전이면 쓰지 않는다
+  local c
+  for c in "${VERIFY_TOY_JAVA_HOME:-}" "${JAVA_HOME:-}" /opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home; do
+    [[ -n "$c" && -x "$c/bin/java" ]] || continue
+    "$c/bin/java" -version 2>&1 | grep -qE 'version "25' && { echo "$c"; return; }
+  done
+  die "JDK 25 를 찾지 못했다. JAVA_HOME 을 JDK 25 로 두고 다시 실행한다"
+}
+
+current_run() {
+  local id=${VERIFY_TOY_RUN:-}
+  [[ -z "$id" && -f "$HOME_DIR/current" ]] && id=$(cat "$HOME_DIR/current")
+  [[ -n "$id" && -d "$HOME_DIR/$id" ]] || die "진행 중인 실행이 없다. 먼저 'verify-toy launch' 를 한다"
+  echo "$id"
+}
+
+run_dir() { echo "$HOME_DIR/$(current_run)"; }
+evidence_dir() { echo "$(run_dir)/evidence"; }
+inst_dir() { echo "$(run_dir)/instance"; }
+env_get() { grep -E "^$1=" "$(inst_dir)/verify.env" | tail -1 | cut -d= -f2-; }
+
+free_port() {
+  python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()'
+}
+
+# ---------------------------------------------------------------- build
+cmd_build() {
+  local apps=${*:-$APPS_ALL} tasks=()
+  for a in $apps; do tasks+=(":$a:bootJar"); done
+  log "bootJar 빌드: ${tasks[*]}"
+  (cd "$REPO" && JAVA_HOME=$(java_home) ./gradlew -q "${tasks[@]}")
+  for a in $apps; do ls "$REPO/$a/build/libs/$a-"*.jar >/dev/null || die "$a jar 가 없다"; done
+}
+
+# ---------------------------------------------------------------- launch
+cmd_launch() {
+  local apps=${*:-external internal}
+  local id; id=$(date +%Y%m%d-%H%M%S)
+  local run="$HOME_DIR/$id" inst="$HOME_DIR/$id/instance"
+  mkdir -p "$inst/logs" "$run/evidence"
+  echo "$id" >"$HOME_DIR/current"
+
+  # 가짜 설정. 실제 비밀값은 하나도 없다. 이 파일은 저장소 밖(실행 폴더)에만 생긴다.
+  # 이름을 .env 로 두지 않는다: 앱이 작업 폴더의 .env 를 스스로 읽기 때문에, 그 경로는 비워 둔다.
+  local ext_port int_port
+  ext_port=$(free_port); int_port=$(free_port)
+  umask 077
+  cat >"$inst/verify.env" <<EOF
+SPRING_PROFILES_ACTIVE=local
+TOY_OWNER_CHAT_ID=1001
+TOY_HOOK_API_KEY=verify-hook-$(openssl rand -hex 12)
+TOY_INTERNAL_API_KEY=verify-internal-$(openssl rand -hex 12)
+TOY_EXTERNAL_NAVER_CLIENT_ID=verify-fake-client
+TOY_EXTERNAL_NAVER_CLIENT_SECRET=verify-fake-secret
+TOY_EXTERNAL_NAVER_ALLOWED_IDS=
+TOY_TELEGRAM_TOKEN=
+TOY_TELEGRAM_ALLOWED_CHAT_IDS=
+TOY_ANTHROPIC_API_KEY=
+TOY_CLAUDE_CODE_OAUTH_TOKEN=
+TOY_GOOGLE_CALENDAR_ID=
+TOY_GOOGLE_SERVICE_ACCOUNT_KEY=
+TOY_LOGS_OPENSEARCH_URL=
+TOY_CRAWL_BROWSER_URL=
+EXTERNAL_PORT=$ext_port
+INTERNAL_PORT=$int_port
+EOF
+  umask 022
+  git -C "$REPO" rev-parse HEAD >"$inst/git-rev"
+  git -C "$REPO" status --porcelain >"$inst/git-dirty"
+
+  local jh; jh=$(java_home)
+  for a in $apps; do
+    local jar; jar=$(ls "$REPO/$a/build/libs/$a-"*.jar 2>/dev/null | head -1)
+    [[ -n "$jar" ]] || die "$a jar 가 없다. 먼저 'verify-toy build $a'"
+    cp "$jar" "$inst/$a.jar"
+    local port=""
+    [[ $a == external ]] && port=$ext_port
+    [[ $a == internal ]] && port=$int_port
+    # env -i: 셸의 DB_URL · TOY_* 같은 값이 새어 들어오지 않게 한다
+    # TZ: 운영 이미지(Dockerfile ENV TZ=Asia/Seoul)와 같게. 다르면 한국 시간 0~9시에 화면 날짜가 하루 어긋난다
+    (
+      cd "$inst"
+      # shellcheck disable=SC2046
+      env -i HOME="$inst" PATH="/usr/bin:/bin" JAVA_HOME="$jh" TZ=Asia/Seoul \
+        $(grep -vE '^(EXTERNAL_PORT|INTERNAL_PORT)=' verify.env) \
+        ${port:+SERVER_PORT=$port} \
+        nohup "$jh/bin/java" -Xmx512m -jar "$inst/$a.jar" >"$inst/logs/$a.log" 2>&1 &
+      echo $! >"$inst/$a.pid"
+    )
+    log "$a 시작 (pid $(cat "$inst/$a.pid")${port:+, port $port})"
+  done
+
+  for a in $apps; do wait_ready "$a" || { tail -40 "$inst/logs/$a.log" >&2; die "$a 가 준비되지 않았다"; }; done
+  echo "$id" >"$inst/apps.started"
+  printf '%s\n' $apps >"$inst/apps"
+  log "준비 완료. run=$id  run dir=$run"
+  log "external http://127.0.0.1:$ext_port  internal http://127.0.0.1:$int_port"
+}
+
+wait_ready() {
+  local a=$1 inst; inst=$(inst_dir)
+  local pid; pid=$(cat "$inst/$a.pid")
+  for _ in $(seq 1 120); do
+    kill -0 "$pid" 2>/dev/null || return 1
+    # Started... 는 Flyway 마이그레이션까지 끝난 뒤에 찍힌다 (준비 = DB 까지 쓸 수 있음)
+    if grep -qE "Started [A-Za-z]+Application" "$inst/logs/$a.log"; then
+      case $a in
+        external) curl -fsS "http://127.0.0.1:$(env_get EXTERNAL_PORT)/health" >/dev/null || { sleep 1; continue; } ;;
+        internal) curl -fsS "http://127.0.0.1:$(env_get INTERNAL_PORT)/health" >/dev/null || { sleep 1; continue; } ;;
+      esac
+      log "$a 준비됨"
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
+# ---------------------------------------------------------------- doctor (읽기 전용)
+cmd_doctor() {
+  local inst; inst=$(inst_dir)
+  local ok=0
+  check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; ok=1; fi; }
+  echo "run: $(current_run)  dir: $(run_dir)"
+  echo "build: $(cat "$inst/git-rev")$( [[ -s $inst/git-dirty ]] && echo ' (작업 트리에 안 올린 변경 있음)')  HEAD now: $(git -C "$REPO" rev-parse HEAD)"
+  check "작업 폴더에 .env 가 없다 (저장소 .env 를 읽지 않음)" "[[ ! -e '$inst/.env' ]]"
+  for a in $(cat "$inst/apps"); do
+    local pid; pid=$(cat "$inst/$a.pid")
+    check "$a pid $pid 살아 있음" "kill -0 $pid 2>/dev/null"
+    check "$a pid 가 이 실행의 jar 를 돌림" "ps -o command= -p $pid | grep -qF '$inst/$a.jar'"
+    check "$a local 프로필" "grep -q 'profile is active: \"local\"' '$inst/logs/$a.log'"
+    check "$a DB 가 실행 폴더의 H2 (MySQL 아님)" "grep -q 'Database: jdbc:h2:file:./data/toy' '$inst/logs/$a.log' && ! grep -qi 'jdbc:mysql' '$inst/logs/$a.log'"
+    case $a in
+      external | internal)
+        local port; port=$(env_get "$(echo "$a" | tr a-z A-Z)_PORT")
+        check "$a 포트 $port 를 이 pid 가 연다" "lsof -nP -a -p $pid -iTCP:$port -sTCP:LISTEN >/dev/null"
+        check "$a /health 200" "curl -fsS http://127.0.0.1:$port/health >/dev/null"
+        ;;
+      bot) check "bot 이 텔레그램에 붙지 않음" "grep -q '텔레그램에 연결하지 않음' '$inst/logs/bot.log'" ;;
+    esac
+  done
+  [[ -f "$inst/verify.env" ]] && check "internal 키가 가짜 키" "[[ \$(grep '^TOY_INTERNAL_API_KEY=' '$inst/verify.env') == *verify-internal-* ]]"
+  return $ok
+}
+
+# ---------------------------------------------------------------- drive
+# 결과는 모두 증거 폴더에 남는다: evidence/<feature>/<NN>-<step>.{req,res}.txt
+step_file() {
+  local feature=$1 step=$2 dir; dir="$(evidence_dir)/$feature"
+  mkdir -p "$dir"
+  local n; n=$(find "$dir" -maxdepth 1 -name '*.res.txt' | wc -l | tr -d ' ')
+  printf '%s/%02d-%s' "$dir" $((n + 1)) "$step"
+}
+
+# 결제 알림 보내기 (폰 MacroDroid 경로와 같은 요청). verify-toy hook <feature> <step> [--app 앱] <본문>
+cmd_hook() {
+  local feature=$1 step=$2; shift 2
+  local app=""
+  if [[ ${1:-} == --app ]]; then app=$2; shift 2; fi
+  local body=$1 f; f=$(step_file "$feature" "$step")
+  local url="http://127.0.0.1:$(env_get EXTERNAL_PORT)/hook/notifications"
+  printf 'POST %s\nX-Source-App: %s\nContent-Type: text/plain\n\n%s\n' "$url" "$app" "$body" >"$f.req.txt"
+  curl -sS -i -X POST "$url" -H "Authorization: Bearer $(env_get TOY_HOOK_API_KEY)" \
+    ${app:+-H "X-Source-App: $app"} -H 'Content-Type: text/plain' --data-binary "$body" | tee "$f.res.txt"
+  echo
+}
+
+# external 에 그냥 요청 (로그인 벽 확인 등). verify-toy web <feature> <step> <path>
+cmd_web() {
+  local feature=$1 step=$2 path=$3 f; f=$(step_file "$feature" "$step")
+  local url="http://127.0.0.1:$(env_get EXTERNAL_PORT)$path"
+  echo "GET $url" >"$f.req.txt"
+  curl -sS -i "$url" | tee "$f.res.txt" | head -30
+}
+
+# internal REST API. verify-toy api <feature> <step> <METHOD> <path> [json-body]
+cmd_api() {
+  local feature=$1 step=$2 method=$3 path=$4 body=${5:-} f; f=$(step_file "$feature" "$step")
+  local url="http://127.0.0.1:$(env_get INTERNAL_PORT)$path"
+  printf '%s %s\n\n%s\n' "$method" "$url" "$body" >"$f.req.txt"
+  curl -sS -X "$method" "$url" -H "Authorization: Bearer $(env_get TOY_INTERNAL_API_KEY)" \
+    ${body:+-H 'Content-Type: application/json' --data "$body"} -w '\nHTTP %{http_code}\n' | tee "$f.res.txt"
+}
+
+# internal MCP 도구 호출 (Streamable HTTP). verify-toy mcp <feature> <step> <tool> [json-arguments]
+cmd_mcp() {
+  local feature=$1 step=$2 tool=$3 args=${4:-'{}'} f; f=$(step_file "$feature" "$step")
+  local url="http://127.0.0.1:$(env_get INTERNAL_PORT)/mcp" key; key=$(env_get TOY_INTERNAL_API_KEY)
+  local hdr; hdr=$(mktemp)
+  local h=(-H "Authorization: Bearer $key" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream')
+  curl -sS -D "$hdr" -o /dev/null "${h[@]}" "$url" \
+    --data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"verify-toy","version":"1"}}}'
+  local sid; sid=$(grep -i '^mcp-session-id:' "$hdr" | cut -d' ' -f2 | tr -d '\r')
+  rm -f "$hdr"
+  local sh=(); [[ -n "$sid" ]] && sh=(-H "Mcp-Session-Id: $sid")
+  curl -sS -o /dev/null "${h[@]}" "${sh[@]}" "$url" --data '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+  local req; req=$(jq -cn --arg t "$tool" --argjson a "$args" '{jsonrpc:"2.0",id:2,method:"tools/call",params:{name:$t,arguments:$a}}')
+  printf 'POST %s (session %s)\n%s\n' "$url" "${sid:-none}" "$req" >"$f.req.txt"
+  curl -sS "${h[@]}" "${sh[@]}" "$url" --data "$req" | tee "$f.res.txt"
+  echo
+}
+
+# 실행 폴더의 H2 DB 를 직접 읽는다 (부수 효과 확인용, SELECT 만). verify-toy sql <feature> <step> "<SELECT ...>"
+cmd_sql() {
+  local feature=$1 step=$2 q=$3 f; f=$(step_file "$feature" "$step")
+  [[ $q =~ ^[[:space:]]*([Ss][Ee][Ll][Ee][Cc][Tt]|[Ww][Ii][Tt][Hh])[[:space:]] ]] || die "sql 은 SELECT 만 받는다"
+  local inst; inst=$(inst_dir)
+  local h2="$inst/h2.jar"
+  if [[ ! -f "$h2" ]]; then
+    local jar; jar=$(ls "$inst"/*.jar | grep -v h2.jar | head -1)
+    local entry; entry=$(unzip -Z1 "$jar" | grep -E 'BOOT-INF/lib/h2-[0-9].*\.jar$' | head -1)
+    unzip -p "$jar" "$entry" >"$h2"
+  fi
+  echo "$q" >"$f.req.txt"
+  "$(java_home)/bin/java" -cp "$h2" org.h2.tools.Shell \
+    -url "jdbc:h2:file:$inst/data/toy;MODE=MySQL;DATABASE_TO_LOWER=TRUE;AUTO_SERVER=TRUE" \
+    -user sa -password "" -sql "$q" | tee "$f.res.txt"
+}
+
+# 크롤 대상으로 쓸 로컬 정적 페이지 서버 (127.0.0.1 만). 외부 사이트를 긁지 않으려는 것이다.
+# verify-toy serve <html 파일>  → 실행 폴더 fixture/ 에 index.html 로 복사하고 주소를 출력한다
+cmd_serve() {
+  local src=$1 inst; inst=$(inst_dir)
+  mkdir -p "$inst/fixture"
+  cp "$src" "$inst/fixture/index.html"
+  if [[ ! -f "$inst/fixture.pid" ]] || ! kill -0 "$(cat "$inst/fixture.pid")" 2>/dev/null; then
+    local port; port=$(free_port)
+    # cd 를 && 로 묶어 & 하면 묶음 전체가 이 셸의 stdout 을 쥔 채 남아 $(verify-toy serve) 가 끝나지 않는다
+    (
+      cd "$inst/fixture"
+      nohup python3 -m http.server "$port" --bind 127.0.0.1 </dev/null >"$inst/logs/fixture.log" 2>&1 &
+      echo $! >"$inst/fixture.pid"
+    )
+    echo "FIXTURE_PORT=$port" >>"$inst/verify.env"
+    for _ in $(seq 1 20); do curl -fsS "http://127.0.0.1:$port/" >/dev/null 2>&1 && break; sleep 0.5; done
+  fi
+  echo "http://127.0.0.1:$(env_get FIXTURE_PORT)/index.html"
+}
+
+# 증거에 메모 한 줄 (무엇을 왜 했는지). verify-toy note <feature> <text>
+cmd_note() {
+  mkdir -p "$(evidence_dir)/$1"
+  echo "$(date '+%F %T') $2" >>"$(evidence_dir)/$1/notes.txt"
+}
+
+# ---------------------------------------------------------------- cleanup
+cmd_cleanup() {
+  local inst; inst=$(inst_dir)
+  local ev; ev=$(evidence_dir)
+  mkdir -p "$ev/logs"
+  for pidf in "$inst"/*.pid; do
+    [[ -f "$pidf" ]] || continue
+    local a; a=$(basename "$pidf" .pid)
+    local pid; pid=$(cat "$pidf")
+    # 이름으로 죽이지 않는다: 이 실행의 jar 를 돌리는 pid 인지 확인하고 그 pid 만 끈다
+    local mine="$inst/$a.jar"
+    [[ $a == fixture ]] && mine="http.server $(env_get FIXTURE_PORT)"
+    if kill -0 "$pid" 2>/dev/null && ps -o command= -p "$pid" | grep -qF "$mine"; then
+      kill "$pid"
+      for _ in $(seq 1 30); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+      kill -0 "$pid" 2>/dev/null && kill -9 "$pid"
+      log "$a (pid $pid) 끔"
+    elif kill -0 "$pid" 2>/dev/null; then
+      log "주의: $a pid $pid 는 살아 있지만 이 실행이 띄운 것으로 확인되지 않아 끄지 않았다. 직접 확인한다"
+    fi
+    [[ -f "$inst/logs/$a.log" ]] && cp "$inst/logs/$a.log" "$ev/logs/"
+  done
+  # 키가 든 verify.env 와 DB · jar 는 지운다. 증거 폴더만 남긴다
+  rm -rf "$inst"
+  log "정리 끝. 증거: $ev"
+  find "$ev" -type f | sort
+}
+
+cmd_evidence() { evidence_dir; }
+
+usage() {
+  sed -n '2,9p' "$0"
+  cat <<'EOF'
+
+사용법 (저장소 루트에서 .claude/skills/verify-toy/scripts/verify-toy ...):
+  build [앱...]                          bootJar 빌드 (기본: 네 앱 모두)
+  launch [앱...]                         새 실행 폴더에 앱 띄우기 (기본: external internal)
+  doctor                                 이 인스턴스를 몰아도 되는지 읽기 전용 점검
+  hook <기능> <단계> [--app 앱] <본문>    결제 알림 웹훅 보내기 (external)
+  web  <기능> <단계> <경로>               external 페이지 GET (로그인 없이)
+  api  <기능> <단계> <METHOD> <경로> [json] internal REST
+  mcp  <기능> <단계> <도구> [json 인자]    internal MCP tools/call
+  sql  <기능> <단계> "<SELECT ...>"        실행 폴더 H2 를 읽기 전용으로 조회
+  serve <html 파일>                       크롤 대상 로컬 정적 페이지 (127.0.0.1) 띄우고 주소 출력
+  note <기능> <글>                        증거에 메모
+  evidence                               증거 폴더 경로
+  cleanup                                이 실행이 띄운 앱만 끄고 인스턴스 폴더 삭제 (증거는 남김)
+환경변수: VERIFY_TOY_HOME (기본 ~/.cache/verify-toy), VERIFY_TOY_RUN (특정 실행 id)
+EOF
+}
+
+sub=${1:-help}; shift || true
+case $sub in
+  build) cmd_build "$@" ;;
+  launch) cmd_launch "$@" ;;
+  doctor) cmd_doctor ;;
+  hook) cmd_hook "$@" ;;
+  web) cmd_web "$@" ;;
+  api) cmd_api "$@" ;;
+  mcp) cmd_mcp "$@" ;;
+  sql) cmd_sql "$@" ;;
+  serve) cmd_serve "$@" ;;
+  note) cmd_note "$@" ;;
+  evidence) cmd_evidence ;;
+  cleanup) cmd_cleanup ;;
+  help | -h | --help) usage ;;
+  *) usage; exit 2 ;;
+esac

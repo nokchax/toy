@@ -355,6 +355,7 @@ cp .env.example .env && chmod 600 .env   # 프로젝트 루트. 필요한 값을
 - 앱이 프로젝트 루트의 `.env` 를 직접 읽는다 (`spring.config.import: optional:file:.env[.properties]`). 같은 이름의 환경변수가 있으면 환경변수가 우선한다.
 - 브라우저로 가져오기를 로컬에서 쓰려면 `docker compose up -d browser` 후 `.env` 에 `TOY_CRAWL_BROWSER_URL=http://localhost:4444`.
 - 토큰 없이 띄우면 bot 은 텔레그램 연결 없이 뜬다 (알림은 큐에 남는다).
+- 운영과 떨어진 인스턴스로 동작을 확인할 때(에이전트 검증)는 `.claude/skills/verify-toy/` 를 쓴다. 루트 `.env` · `./data` 를 읽지 않는 빈 폴더에서 가짜 키로 띄운다.
 - `TOY_TELEGRAM_ALLOWED_CHAT_IDS` 를 비워두고 봇에 `/help` 를 보내면 내 chat id 를 알려준다.
 - 같은 봇 토큰으로 로컬과 NAS 에서 동시에 띄우지 않는다 (텔레그램은 토큰당 연결 하나만 허용). 로컬 개발은 테스트용 봇 토큰으로.
 
