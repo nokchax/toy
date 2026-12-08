@@ -1,5 +1,6 @@
 package com.nokchax.toy.common.ledger.parse
 
+import java.math.BigDecimal
 import java.time.DateTimeException
 import java.time.ZonedDateTime
 
@@ -11,6 +12,7 @@ object NotificationParser {
     private val EDGE = Regex("""^[\s()\[\]<>·:/,.|~\-]+|[\s()\[\]<>·:/,.|~\-]+$""")
     private val SPACES = Regex("""\s+""")
     private val CURRENCY_CODE = Regex("""[A-Z]{3}""")
+    private val NUMBER = Regex("""\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?""")
 
     private const val TEST_MARK = "[테스트]"
 
@@ -38,6 +40,7 @@ object NotificationParser {
             installmentMonths = installments(field("installments") ?: body),
             withdrawal = field("withdrawal").equals("true", ignoreCase = true),
             templateId = rule.id,
+            cumulative = field("cumulative")?.let(::cumulative),
         )
     }
 
@@ -59,6 +62,8 @@ object NotificationParser {
         if (text == "달러") return "USD"
         return text.uppercase().takeIf { CURRENCY_CODE.matches(it) } ?: "KRW"
     }
+
+    private fun cumulative(text: String): BigDecimal? = NUMBER.find(text)?.value?.replace(",", "")?.toBigDecimalOrNull()
 
     private fun installments(text: String): Int {
         if (text.contains("일시불")) return 0

@@ -13,9 +13,15 @@ object NotificationFixture {
 
     private val TEMPLATE_ROW = Regex("""\('([^']*)', '([^']*)', (null|'[^']*'), '(TRUE|FALSE)'""")
 
+    private val PATTERN_UPDATE = Regex("""set pattern\s*=\s*'([^']*)'[^;]*where name = '([^']*)'\s+and pattern = '([^']*)'""")
+
+    private val PATTERN_UPDATES: Map<Pair<String, String>, String> = PATTERN_UPDATE
+        .findAll(NotificationFixture::class.java.getResource("/db/migration/V21__ledger_template_cumulative.sql")!!.readText())
+        .associate { m -> (m.groupValues[2] to m.groupValues[3]) to m.groupValues[1] }
+
     val SEEDED_TEMPLATES: List<TemplateRule> = TEMPLATE_ROW.findAll(MIGRATION.substringAfter("insert into ledger_notification_templates")).mapIndexed { i, m ->
         val (name, pattern, mappings, isPayment) = m.destructured
-        TemplateRule.of(i + 1L, name, pattern, mappings.takeIf { it != "null" }?.trim('\'')?.replace(", ", "\n"), isPayment == "TRUE")
+        TemplateRule.of(i + 1L, name, PATTERN_UPDATES[name to pattern] ?: pattern, mappings.takeIf { it != "null" }?.trim('\'')?.replace(", ", "\n"), isPayment == "TRUE")
     }.toList()
 
     val SEEDED_FILTERS: List<NotificationFilter> = listOf(
@@ -38,5 +44,6 @@ object NotificationFixture {
         kind: PaymentKind = PaymentKind.APPROVAL,
         currency: String = "KRW",
         withdrawal: Boolean = false,
-    ) = ParseResult.Payment(kind, BigDecimal(amount), currency, paidAt, merchant, paymentMethod, installmentMonths, withdrawal)
+        cumulative: String? = null,
+    ) = ParseResult.Payment(kind, BigDecimal(amount), currency, paidAt, merchant, paymentMethod, installmentMonths, withdrawal, cumulative = cumulative?.let(::BigDecimal))
 }

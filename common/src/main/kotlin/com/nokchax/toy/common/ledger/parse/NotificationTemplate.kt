@@ -62,6 +62,7 @@ private enum class VariableType(
     DATETIME("datetime", """(\d{1,2}[/.-]\d{1,2}\s*\d{1,2}:\d{2}(?::\d{2})?|\d{1,2}월\s*\d{1,2}일\s*\d{1,2}:\d{2})"""),
     CURRENCY("currency", """([A-Z]{3}|달러|원)"""),
     MERCHANT("merchant", """([^\n]+)"""),
+    CUMULATIVE("cumulative", """([\s\S]*?)"""),
     ;
 
     companion object {

@@ -310,7 +310,7 @@ class LedgerTools(
 
     @McpTool(
         name = "ledger_add_template",
-        description = "알림 템플릿을 직접 넣는다 (맞춰 보는 순서는 맨 뒤). 문법: 원문을 그대로 쓰고 바뀌는 부분만 {amount} {merchant} {paymentMethod} {installments} {datetime} {currency} {영문이름} 로, " +
+        description = "알림 템플릿을 직접 넣는다 (맞춰 보는 순서는 맨 뒤). 문법: 원문을 그대로 쓰고 바뀌는 부분만 {amount} {merchant} {paymentMethod} {installments} {datetime} {currency} {cumulative} {영문이름} 로, " +
             "버릴 부분은 {*} (줄바꿈 포함 아무 글자). 공백 · 줄바꿈은 공백 하나 이상과 맞고, 원문 전체가 맞아야 한다. 사람이 부탁했을 때만 부른다",
     )
     fun addTemplate(
@@ -318,7 +318,7 @@ class LedgerTools(
         @McpToolParam(description = "템플릿 (예: \"{*}하나{card}체크승인 {*} {amount}원{*}{datetime} {merchant}\")") pattern: String,
         @McpToolParam(description = "결제 알림이면 true, 무시할 알림이면 false") isPayment: Boolean,
         @McpToolParam(
-            description = "고정값 · 조합, 한 줄에 key=value (key: merchant, paymentMethod, currency, kind, installments, withdrawal, amount, datetime). 예: \"paymentMethod=하나카드({card})\\nkind=CANCEL\"",
+            description = "고정값 · 조합, 한 줄에 key=value (key: merchant, paymentMethod, currency, kind, installments, withdrawal, amount, datetime, cumulative). 예: \"paymentMethod=하나카드({card})\\nkind=CANCEL\"",
             required = false,
         ) fieldMappings: String?,
         @McpToolParam(description = "이 템플릿과 맞아야 하는 원문 예시 (안 맞으면 넣지 않는다)", required = false) sample: String?,

@@ -14,6 +14,7 @@ sealed interface ParseResult {
         val installmentMonths: Int,
         val withdrawal: Boolean = false,
         val templateId: Long? = null,
+        val cumulative: BigDecimal? = null,
     ) : ParseResult
 
     data class NotPayment(
