@@ -81,6 +81,16 @@ class ExternalApplicationTest(
     }
 
     @Test
+    fun `verify 프로필이 없으면(운영) 모든 화면이 로그인을 거친다`() {
+        // 운영 보호: verify 프로필의 "로그인 없이 owner" 는 이 설정에서 켜지지 않는다
+        listOf("/ledger", "/calendar", "/habits", "/crawls", "/theme").forEach { path ->
+            val response = get(path)
+            assertThat(response.statusCode()).describedAs(path).isEqualTo(302)
+            assertThat(response.headers().firstValue("Location").orElse("")).describedAs(path).endsWith("/login")
+        }
+    }
+
+    @Test
     fun `네이버 로그인 버튼은 네이버 인증 페이지로 보낸다`() {
         val response = get("/oauth2/authorization/naver")
 
