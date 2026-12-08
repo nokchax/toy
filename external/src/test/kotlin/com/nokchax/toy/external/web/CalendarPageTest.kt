@@ -39,4 +39,31 @@ class CalendarPageTest(
 
         assertThat(body).contains("2개", "월세 입금 필요", "11:30–12:30", "공주 여행", "12/4–12/5 · 공주", "<section class=\"agenda-day\" id=\"d-2026-12-04\">", "href=\"#d-2026-12-04\"")
     }
+
+    @Test
+    fun `지난 날 일정은 지난 일정 목록에 최근 날이 위로 보이고, 달력 칸은 그 날로 이어진다`() {
+        `when`(calendarService.list("2020-03-29", "2020-05-02", null)).thenReturn(
+            listOf(
+                CalendarEventView("a", "치과", "2020-04-02 15:00", "2020-04-02 16:00", false, null, null),
+                CalendarEventView("b", "회식", "2020-04-20 19:00", "2020-04-20 21:00", false, null, null),
+            ),
+        )
+
+        val body = owner("/calendar?month=2020-04").getContentAsString(Charsets.UTF_8)
+
+        assertThat(body).contains("남은 일정이 없어요.", "<h2>지난 일정</h2>", "href=\"#d-2020-04-02\"")
+        assertThat(body.indexOf("<h2>지난 일정</h2>")).isLessThan(body.indexOf("id=\"d-2020-04-20\""))
+        assertThat(body.indexOf("id=\"d-2020-04-20\"")).isLessThan(body.indexOf("id=\"d-2020-04-02\""))
+    }
+
+    @Test
+    fun `지난 일정이 없으면 지난 일정 목록을 그리지 않는다`() {
+        `when`(calendarService.list("2098-12-28", "2099-01-31", null)).thenReturn(
+            listOf(CalendarEventView("a", "새해 계획", "2099-01-02 10:00", "2099-01-02 11:00", false, null, null)),
+        )
+
+        val body = owner("/calendar?month=2099-01").getContentAsString(Charsets.UTF_8)
+
+        assertThat(body).contains("새해 계획", "id=\"d-2099-01-02\"").doesNotContain("지난 일정", "일정이 없어요")
+    }
 }

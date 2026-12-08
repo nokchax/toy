@@ -15,11 +15,12 @@ $V help
 ## 격리 규칙 (먼저 읽는다)
 
 - **`./gradlew :<앱>:bootRun` 을 쓰지 않는다.** bootRun 은 저장소 루트에서 돌아서 루트의 진짜 `.env`(운영 키 · 토큰)와 `./data` H2 를 읽는다. 이 스킬은 bootJar 를 실행 폴더로 복사해 그 폴더에서 띄운다.
-- 앱은 `env -i` 로 띄운다. 셸의 `DB_URL` · `TOY_*` 는 넘어가지 않는다. 넣는 값은 `local,verify` 프로필, `SERVER_ADDRESS=127.0.0.1`, 실행마다 새로 만든 가짜 키(`verify-hook-…`, `verify-internal-…`), 가짜 네이버 client id, 로컬 가짜 환율 서버 주소뿐이다. 텔레그램 토큰 · Anthropic · 구글 캘린더 · OpenSearch 값은 비운다.
+- 앱은 `env -i` 로 띄운다. 셸의 `DB_URL` · `TOY_*` 는 넘어가지 않는다. 넣는 값은 `local,verify` 프로필, `SERVER_ADDRESS=127.0.0.1`, 실행마다 새로 만든 가짜 키(`verify-hook-…`, `verify-internal-…`), 가짜 네이버 client id, 로컬 가짜 환율 서버 주소, 로컬 가짜 구글 캘린더 주소와 실행마다 새로 만든 일회용 서비스 계정 키뿐이다. 텔레그램 토큰 · Anthropic · OpenSearch 값은 비운다.
 - `verify` 프로필은 앱 코드에 있다 (`common/.../config/VerifyProfile.kt`). 켜지면 external 은 루프백 요청을 로그인 없이 owner 로 들이고, bot 은 127.0.0.1 에 가짜 텔레그램 업데이트 입구를 연다. 앱은 `dev` · `prod` 프로필, H2 가 아닌 DB, 루프백이 아닌 `server.address` 와 함께면 **빈을 만들기 전에** 시작을 거부한다 (DB · Flyway 에 손대지 않음). 운영(프로필 `dev`)에서는 로그인 벽이 그대로이고 bot 입구가 없다는 것을 테스트가 고정한다 (`ExternalApplicationTest`, `BotApplicationTest`, `VerifyProfileGuardTest`).
 - DB 는 실행 폴더의 H2 파일(`instance/data/toy.mv.db`) 하나다. MySQL · NAS · 운영 MCP(`mcp__toy__*` 도구)는 쓰지 않는다. **세션에 붙어 있는 `toy` MCP 서버는 운영이다. 검증에 쓰지 않는다.** MCP 검증은 `$V mcp` 로 로컬 internal 에만 한다.
 - 크롤 대상은 `$V serve` 로 띄운 127.0.0.1 정적 페이지만 쓴다. 외부 사이트를 긁지 않는다. 원격 브라우저(컨테이너)에서는 같은 페이지를 `http://host.docker.internal:<포트>/…` 로 연다.
 - 환율: `launch` 가 가짜 환율 서버(`scripts/fake-fx.py`, 1 USD = 1400원)를 127.0.0.1 에 띄우고 `TOY_LEDGER_FX_BASE_URL` 을 그리로 돌린다. 외화 결제도 외부(Frankfurter)로 나가지 않는다. 받은 요청은 `$V fx-log` 로 본다.
+- 구글 캘린더: `launch` 가 가짜 구글 캘린더(`scripts/fake-gcal.py`)를 127.0.0.1 에 띄우고 `TOY_CALENDAR_BASE_URL` 을 그리로 돌린다. 일회용 서비스 계정 키의 `token_uri` 도 이 서버라 토큰 발급도 구글에 닿지 않는다. 캘린더 `verify-calendar` 에는 한국 시간 오늘 기준 고정 일정(6일 전 치과, 3일 전 회식, 어제~오늘 출장, 오늘 점심 약속, 3일 뒤 공연, 10~11일 뒤 휴가)이 있고 공휴일 캘린더는 비어 있다. 읽기만 한다 (일정 추가 · 수정 · 삭제는 405). 받은 요청은 `$V gcal-log` 로 본다.
 - 화면 캡처(`$V shot`)는 127.0.0.1 밖으로 나가는 요청(구글 웹 폰트 등)을 막고 막은 주소를 `*.blocked.txt` 에 남긴다. 그래서 캡처의 글꼴은 대체 글꼴이다.
 - 실행이 여러 개 동시에 돌아도 된다. 포트는 빈 포트를 고르고 실행 폴더가 따로다. 단, `$V` 는 `~/.cache/verify-toy/current` 가 가리키는 마지막 실행을 조작한다. 다른 실행을 다루려면 `VERIFY_TOY_RUN=<id>` 를 준다. 이 스킬이 띄우지 않은 인스턴스(사람이 띄운 bootRun, NAS)는 몰지 않는다.
 
@@ -66,6 +67,7 @@ $V doctor
 | `$V shot <기능> <단계> <경로> [폭] [높이]` | external 화면을 Playwright(설치된 Google Chrome)로 열어 `.png` · `.aria.txt` · `.blocked.txt`. 기본 폭 430 (휴대폰) |
 | `$V tg <기능> <단계> "/명령 …"` · `--reply-to <id>` · `--callback "<데이터>" <메시지 id>` | 텔레그램 사용자가 보낸 글 · 답장 · 버튼을 가짜 업데이트로 bot 에 넣고, 봇이 보냈을 답(`sendMessage` · `editMessageText`)을 JSON 으로 받는다. 발송 없음 |
 | `$V fx-log <기능> <단계>` | 가짜 환율 서버가 받은 요청 (외부 대신 여기로 왔다는 증거) |
+| `$V gcal-log <기능> <단계>` | 가짜 구글 캘린더가 받은 요청 (구글 대신 여기로 왔다는 증거) |
 | `$V serve <html 파일> [이름]` | 크롤 대상 정적 페이지를 127.0.0.1 에 `<이름>`(기본 `index.html`)으로 띄우고 주소를 출력 (같은 이름으로 다시 부르면 내용만 바꾼다) |
 | `$V sql <기능> <단계> "SELECT …"` | 실행 폴더 H2 를 읽기 전용으로 조회 (부수 효과 확인. SELECT · WITH 만 받는다) |
 | `$V note <기능> "<메모>"` | 무엇을 왜 했는지 `notes.txt` 에 |

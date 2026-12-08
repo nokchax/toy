@@ -21,7 +21,7 @@
     </div>
     <div class="cal-week" role="row" th:each="week : ${page.weeks}">
       <a role="gridcell" th:each="c : ${week}" class="cal-day"
-         th:href="${c.linked} ? '#' + ${c.anchor} : null"
+         th:href="${c.href}"
          th:classappend="${c.weekday} + (${c.inMonth} ? '' : ' out') + (${c.today} ? ' today' : '') + (${c.count > 0} ? ' has' : '')">
         <span class="num" th:text="${c.day}">1</span>
         <span class="hol" th:if="${c.holiday != null}" th:classappend="${c.publicHoliday} ? 'public'" th:text="${c.holiday}">기독탄신일</span>
@@ -33,8 +33,16 @@
   </div>
 
   <h2>일정</h2>
-  <p th:if="${#lists.isEmpty(page.agenda) and error == null}" class="empty">이 달 일정이 없어요.</p>
-  <section class="agenda-day" th:each="d : ${page.agenda}" th:id="${d.anchor}">
+  <p th:if="${#lists.isEmpty(page.upcoming) and error == null}" class="empty" th:text="${page.count == 0} ? '이 달 일정이 없어요.' : '남은 일정이 없어요.'">이 달 일정이 없어요.</p>
+  <th:block th:each="d : ${page.upcoming}"><section th:replace="~{:: agenda-day(${d})}"></section></th:block>
+
+  <th:block th:unless="${#lists.isEmpty(page.pastNewestFirst)}">
+    <h2>지난 일정</h2>
+    <th:block th:each="d : ${page.pastNewestFirst}"><section th:replace="~{:: agenda-day(${d})}"></section></th:block>
+  </th:block>
+
+  <th:block th:remove="all">
+  <section class="agenda-day" th:fragment="agenda-day(d)" th:id="${d.anchor}">
     <div class="day" th:classappend="${d.today} ? 'today'"><span th:text="${d.label} + (${d.today} ? ' · 오늘' : '')">12월 25일 금요일</span><span class="hol" th:if="${d.holidays != null}" th:classappend="${d.publicHoliday} ? 'public'" th:text="${d.holidays}">기독탄신일</span></div>
     <div class="item" th:each="r : ${d.rows}">
       <span class="avatar" th:classappend="${r.allDay} ? 'all-day'" aria-hidden="true" th:text="${r.initial}">치</span>
@@ -45,6 +53,7 @@
       </div>
     </div>
   </section>
+  </th:block>
 
   <p class="foot">일정 추가 · 변경은 텔레그램 봇 <code>/cal</code> 이나 "내일 3시 치과" 처럼 말로 한다</p>
 </main>

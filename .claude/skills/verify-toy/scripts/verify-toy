@@ -68,9 +68,14 @@ cmd_launch() {
   # 이름을 .env 로 두지 않는다: 앱이 작업 폴더의 .env 를 스스로 읽기 때문에, 그 경로는 비워 둔다.
   # verify 프로필: 로그인 없이 owner 로 화면 열기(external) · 가짜 텔레그램 업데이트 입구(bot).
   #   앱이 dev · prod 프로필, H2 가 아닌 DB, 루프백이 아닌 server.address 와 함께면 뜨지 않는다 (VerifyProfile).
-  local ext_port int_port bot_port fx_port
-  ext_port=$(free_port); int_port=$(free_port); bot_port=$(free_port); fx_port=$(free_port)
+  local ext_port int_port bot_port fx_port gcal_port
+  ext_port=$(free_port); int_port=$(free_port); bot_port=$(free_port); fx_port=$(free_port); gcal_port=$(free_port)
   umask 077
+  openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$inst/gcal-key.pem" 2>/dev/null
+  local gcal_key
+  gcal_key=$(jq -n --rawfile pk "$inst/gcal-key.pem" --arg uri "http://127.0.0.1:$gcal_port/token" \
+    '{type: "service_account", client_email: "verify@fake.invalid", private_key: $pk, token_uri: $uri}' | base64 | tr -d '\n')
+  rm -f "$inst/gcal-key.pem"
   cat >"$inst/verify.env" <<EOF
 SPRING_PROFILES_ACTIVE=local,verify
 SERVER_ADDRESS=127.0.0.1
@@ -85,14 +90,16 @@ TOY_TELEGRAM_ALLOWED_CHAT_IDS=1001
 TOY_VERIFY_BOT_PORT=$bot_port
 TOY_ANTHROPIC_API_KEY=
 TOY_CLAUDE_CODE_OAUTH_TOKEN=
-TOY_GOOGLE_CALENDAR_ID=
-TOY_GOOGLE_SERVICE_ACCOUNT_KEY=
+TOY_GOOGLE_CALENDAR_ID=verify-calendar
+TOY_GOOGLE_SERVICE_ACCOUNT_KEY=$gcal_key
+TOY_CALENDAR_BASE_URL=http://127.0.0.1:$gcal_port/calendar/v3
 TOY_LOGS_OPENSEARCH_URL=
 TOY_LEDGER_FX_BASE_URL=http://127.0.0.1:$fx_port/v1
 TOY_CRAWL_BROWSER_URL=$([[ $browser == 1 ]] && echo "http://127.0.0.1:4444")
 EXTERNAL_PORT=$ext_port
 INTERNAL_PORT=$int_port
 FX_PORT=$fx_port
+GCAL_PORT=$gcal_port
 EOF
   umask 022
   git -C "$REPO" rev-parse HEAD >"$inst/git-rev"
@@ -105,6 +112,12 @@ EOF
     echo $! >"$inst/fx.pid"
   )
   : >"$inst/logs/fx-requests.log"
+  (
+    cd "$inst"
+    nohup python3 "$SKILL_DIR/scripts/fake-gcal.py" "$gcal_port" "$inst/logs/gcal-requests.log" verify-calendar </dev/null >"$inst/logs/gcal.log" 2>&1 &
+    echo $! >"$inst/gcal.pid"
+  )
+  : >"$inst/logs/gcal-requests.log"
   [[ $browser == 1 ]] && browser_up "$id"
 
   local jh; jh=$(java_home)
@@ -121,7 +134,7 @@ EOF
       cd "$inst"
       # shellcheck disable=SC2046
       env -i HOME="$inst" PATH="/usr/bin:/bin" JAVA_HOME="$jh" TZ=Asia/Seoul \
-        $(grep -vE '^(EXTERNAL_PORT|INTERNAL_PORT|FX_PORT)=' verify.env) \
+        $(grep -vE '^(EXTERNAL_PORT|INTERNAL_PORT|FX_PORT|GCAL_PORT)=' verify.env) \
         ${port:+SERVER_PORT=$port} \
         nohup "$jh/bin/java" -Xmx512m -jar "$inst/$a.jar" >"$inst/logs/$a.log" 2>&1 &
       echo $! >"$inst/$a.pid"
@@ -208,6 +221,7 @@ cmd_doctor() {
     esac
   done
   check "가짜 환율 서버 살아 있음 (TOY_LEDGER_FX_BASE_URL=$(env_get TOY_LEDGER_FX_BASE_URL))" "kill -0 \$(cat '$inst/fx.pid') 2>/dev/null && [[ '$(env_get TOY_LEDGER_FX_BASE_URL)' == http://127.0.0.1:* ]]"
+  check "가짜 구글 캘린더 살아 있음 (TOY_CALENDAR_BASE_URL=$(env_get TOY_CALENDAR_BASE_URL))" "kill -0 \$(cat '$inst/gcal.pid') 2>/dev/null && [[ '$(env_get TOY_CALENDAR_BASE_URL)' == http://127.0.0.1:* ]]"
   if [[ -f "$inst/compose/project" ]]; then
     local proj; proj=$(cat "$inst/compose/project")
     check "browser 컨테이너가 이 실행의 compose 프로젝트($proj)" "[[ \$(docker inspect -f '{{index .Config.Labels \"com.docker.compose.project\"}}' toy-browser 2>/dev/null) == '$proj' ]]"
@@ -333,8 +347,16 @@ cmd_tg() {
 }
 
 # external 화면 캡처 (Playwright + 설치된 Chrome). verify 프로필이라 로그인 없이 owner 로 열린다.
-# 127.0.0.1 밖 요청(웹 폰트 등)은 막고 그 목록을 남긴다. verify-toy shot <기능> <단계> <경로> [폭] [높이]
+# 127.0.0.1 밖 요청(웹 폰트 등)은 막고 그 목록을 남긴다. verify-toy shot <기능> <단계> <경로> [폭] [높이] [--click <CSS 선택자>]
 cmd_shot() {
+  local click="" args=()
+  while [[ $# -gt 0 ]]; do
+    case $1 in
+      --click) click=$2; shift 2 ;;
+      *) args+=("$1"); shift ;;
+    esac
+  done
+  set -- "${args[@]}"
   local feature=$1 step=$2 path=$3 width=${4:-430} height=${5:-932}
   local tools="$HOME_DIR/tools"
   if [[ ! -d "$tools/node_modules/playwright-core" ]]; then
@@ -344,8 +366,8 @@ cmd_shot() {
   cp "$SKILL_DIR/scripts/shot.mjs" "$tools/shot.mjs"
   local f; f=$(step_file "$feature" "$step")
   local url="http://127.0.0.1:$(env_get EXTERNAL_PORT)$path"
-  echo "SHOT $url (${width}x${height})" >"$f.req.txt"
-  node "$tools/shot.mjs" "$url" "$f" "$width" "$height" | tee "$f.res.txt"
+  echo "SHOT $url (${width}x${height})${click:+ click $click}" >"$f.req.txt"
+  node "$tools/shot.mjs" "$url" "$f" "$width" "$height" ${click:+"$click"} | tee "$f.res.txt"
 }
 
 # 가짜 환율 서버가 받은 요청 (외부 대신 여기로 왔다는 증거). verify-toy fx-log <기능> <단계>
@@ -353,6 +375,12 @@ cmd_fx_log() {
   local f; f=$(step_file "$1" "$2")
   echo "fake fx requests ($(env_get TOY_LEDGER_FX_BASE_URL))" >"$f.req.txt"
   tee "$f.res.txt" <"$(inst_dir)/logs/fx-requests.log"
+}
+
+cmd_gcal_log() {
+  local f; f=$(step_file "$1" "$2")
+  echo "fake google calendar requests ($(env_get TOY_CALENDAR_BASE_URL))" >"$f.req.txt"
+  tee "$f.res.txt" <"$(inst_dir)/logs/gcal-requests.log"
 }
 
 # 증거에 메모 한 줄 (무엇을 왜 했는지). verify-toy note <feature> <text>
@@ -374,6 +402,7 @@ cmd_cleanup() {
     local mine="$inst/$a.jar"
     [[ $a == fixture ]] && mine="http.server $(env_get FIXTURE_PORT)"
     [[ $a == fx ]] && mine="fake-fx.py $(env_get FX_PORT)"
+    [[ $a == gcal ]] && mine="fake-gcal.py $(env_get GCAL_PORT)"
     if kill -0 "$pid" 2>/dev/null && ps -o command= -p "$pid" | grep -qF "$mine"; then
       kill "$pid"
       for _ in $(seq 1 30); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
@@ -385,6 +414,7 @@ cmd_cleanup() {
     [[ -f "$inst/logs/$a.log" ]] && cp "$inst/logs/$a.log" "$ev/logs/"
   done
   [[ -f "$inst/logs/fx-requests.log" ]] && cp "$inst/logs/fx-requests.log" "$ev/logs/"
+  [[ -f "$inst/logs/gcal-requests.log" ]] && cp "$inst/logs/gcal-requests.log" "$ev/logs/"
   # 이 실행의 compose 프로젝트만 내린다 (다른 프로젝트의 toy-browser 는 건드리지 않는다)
   if [[ -f "$inst/compose/project" ]]; then
     compose logs browser >"$ev/logs/browser.log" 2>&1 || true
@@ -406,8 +436,9 @@ usage() {
   build [앱...]                          bootJar 빌드 (기본: 네 앱 모두)
   launch [앱...] [--browser]             새 실행 폴더에 앱 띄우기 (기본: external internal). --browser: compose 의 browser 도
   tg   <기능> <단계> "<명령>" [--reply-to id] | --callback "<데이터>" <메시지 id>   가짜 텔레그램 업데이트 → bot 답
-  shot <기능> <단계> <경로> [폭] [높이]    external 화면 Playwright 캡처 (png · aria · 막은 요청)
+  shot <기능> <단계> <경로> [폭] [높이] [--click 선택자]   external 화면 Playwright 캡처 (png · aria · 막은 요청). --click: 누른 뒤 보이는 화면
   fx-log <기능> <단계>                   가짜 환율 서버가 받은 요청
+  gcal-log <기능> <단계>                 가짜 구글 캘린더가 받은 요청
   doctor                                 이 인스턴스를 몰아도 되는지 읽기 전용 점검
   hook <기능> <단계> [--app 앱] <본문>    결제 알림 웹훅 보내기 (external)
   web  <기능> <단계> <경로>               external 페이지 GET (로그인 없이)
@@ -436,6 +467,7 @@ case $sub in
   tg) cmd_tg "$@" ;;
   shot) cmd_shot "$@" ;;
   fx-log) cmd_fx_log "$@" ;;
+  gcal-log) cmd_gcal_log "$@" ;;
   note) cmd_note "$@" ;;
   evidence) cmd_evidence ;;
   cleanup) cmd_cleanup ;;

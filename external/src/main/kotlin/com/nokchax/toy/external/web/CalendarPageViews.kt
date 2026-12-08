@@ -16,7 +16,8 @@ import java.util.Locale
 data class CalendarMonth(
     val weekdays: List<String>,
     val weeks: List<List<DayCell>>,
-    val agenda: List<AgendaDay>,
+    val upcoming: List<AgendaDay>,
+    val pastNewestFirst: List<AgendaDay>,
     val count: Int,
 ) {
     companion object {
@@ -50,11 +51,24 @@ data class CalendarMonth(
             val byDay = days.associateWith { day -> spans.filter { it.covers(day) } }
             val holidaysByDay = days.associateWith { day -> holidaySpans.filter { it.covers(day) }.map { it.event } }
 
+            val agendaByDay = byDay
+                .mapValues { (day, list) -> if (day.isBefore(today)) list.filter { it.endedBefore(today) } else list }
+                .filter { (day, list) -> YearMonth.from(day) == month && (list.isNotEmpty() || holidaysByDay.getValue(day).isNotEmpty()) }
+            val todayHref = if (YearMonth.from(today) == month) "#${anchor(today)}" else "/calendar?month=${YearMonth.from(today)}#${anchor(today)}"
+
+            fun href(day: LocalDate): String? = when {
+                YearMonth.from(day) != month -> null
+                day in agendaByDay -> "#${anchor(day)}"
+                byDay.getValue(day).isNotEmpty() -> todayHref
+                else -> null
+            }
+
             val cells = byDay.map { (day, list) ->
                 val dayHolidays = holidaysByDay.getValue(day)
                 DayCell(
                     day = day.dayOfMonth,
                     anchor = anchor(day),
+                    href = href(day),
                     inMonth = YearMonth.from(day) == month,
                     today = day == today,
                     weekday = weekday(day, dayHolidays.any { it.holiday == HolidayKind.PUBLIC }),
@@ -65,9 +79,10 @@ data class CalendarMonth(
                     publicHoliday = dayHolidays.firstOrNull()?.holiday == HolidayKind.PUBLIC,
                 )
             }
-            val agenda = byDay.filter { (day, list) -> YearMonth.from(day) == month && (list.isNotEmpty() || holidaysByDay.getValue(day).isNotEmpty()) }.map { (day, list) ->
+
+            fun agendaDay(day: LocalDate, list: List<Span>): AgendaDay {
                 val dayHolidays = holidaysByDay.getValue(day)
-                AgendaDay(
+                return AgendaDay(
                     label = "${day.monthValue}월 ${day.dayOfMonth}일 ${day.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.KOREAN)}",
                     anchor = anchor(day),
                     today = day == today,
@@ -76,10 +91,13 @@ data class CalendarMonth(
                     publicHoliday = dayHolidays.any { it.holiday == HolidayKind.PUBLIC },
                 )
             }
+
+            val (past, upcoming) = agendaByDay.toList().partition { (day, _) -> day.isBefore(today) }
             return CalendarMonth(
                 weekdays = WEEKDAYS,
                 weeks = cells.chunked(7),
-                agenda = agenda,
+                upcoming = upcoming.map { (day, list) -> agendaDay(day, list) },
+                pastNewestFirst = past.reversed().map { (day, list) -> agendaDay(day, list) },
                 count = spans.count { it.touches(month) },
             )
         }
@@ -99,6 +117,8 @@ data class CalendarMonth(
             fun covers(day: LocalDate) = !day.isBefore(firstDay) && !day.isAfter(lastDay)
 
             fun touches(month: YearMonth) = !month.atEndOfMonth().isBefore(firstDay) && !month.atDay(1).isAfter(lastDay)
+
+            fun endedBefore(day: LocalDate) = lastDay.isBefore(day)
 
             /** 그 날 목록에 쓸 한 줄. 여러 날에 걸치면 시작 · 끝 날에만 시각을 쓴다 */
             fun row(day: LocalDate): AgendaRow {
@@ -132,6 +152,7 @@ data class CalendarMonth(
 data class DayCell(
     val day: Int,
     val anchor: String,
+    val href: String?,
     val inMonth: Boolean,
     val today: Boolean,
     val weekday: String,
@@ -141,10 +162,7 @@ data class DayCell(
     /** 공휴일 · 기념일 이름 (여럿이면 공휴일 먼저 하나만) */
     val holiday: String? = null,
     val publicHoliday: Boolean = false,
-) {
-    /** 누르면 그 날 목록으로 가는 칸 */
-    val linked: Boolean get() = inMonth && (count > 0 || holiday != null)
-}
+)
 
 /** 날짜 하나에 묶은 일정 ("12월 2일 수요일"). holidays 는 "기독탄신일" · "어버이날(기념일)" */
 data class AgendaDay(
