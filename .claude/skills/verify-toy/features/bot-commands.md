@@ -20,7 +20,7 @@ bot 앱은 텔레그램 long polling 으로 메시지를 받아 `/lg`(가계부)
 
 Preconditions:
 
-- `$V launch external internal bot` (크롤 명령까지 보려면 `crawler` 도), `$V doctor` 가 모두 `ok` (`bot 가짜 업데이트 입구 … 127.0.0.1 에만 연다` 포함).
+- `$V launch web api bot` (크롤 명령까지 보려면 `crawler` 도), `$V doctor` 가 모두 `ok` (`bot 가짜 업데이트 입구 … 127.0.0.1 에만 연다` 포함).
 
 - **가계부 (`bot-ledger`).** 결제가 있게 [결제 알림 수신](./ledger-ingest.md) 을 먼저 하고 `$V tg bot-commands lg-list "/lg list"`. `replies[0].method` 가 `sendMessage`, `text` 에 `🧾 12월 결제 N건 · 합계 …원` 과 결제 줄 (`ANTHROPIC 12.99 USD (≈18,186원)`).
 - **습관 등록 · 목록 (`bot-habit`).** `$V tg bot-commands hb-add "/hb add verify 운동 매일 07:00"` → `✅ 등록했다옹`. `$V tg bot-commands hb-list "/hb list"` → `#1 verify 운동 · 매일 07:00`. `$V tg bot-commands hb-today "/hb"` → 버튼 `{"text":"✅ verify 운동","callback_data":"/hb done 1"}`.

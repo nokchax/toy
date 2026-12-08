@@ -21,7 +21,7 @@
 | 항목 | 결정 | 이유 |
 |---|---|---|
 | 결제 수집 | 안드로이드 MacroDroid 가 결제 알림을 서버로 전송 | 문자 · 장문 문자 · 카드사 앱 푸시 · 알림톡을 모두 잡는다 |
-| 수신 위치 | `external` 에 `POST /hook/notifications`, 전용 키 | `internal` 은 집 밖에서 닿지 않는다. `external` 은 이미 HTTPS 로 공개돼 있다 |
+| 수신 위치 | `web` 에 `POST /hook/notifications`, 전용 키 | `api` 는 집 밖에서 닿지 않는다. `web` 은 이미 HTTPS 로 공개돼 있다 |
 | 품목 채우기 | 봇이 텔레그램으로 질문. 답은 텍스트 · 버튼 · 사진 | 오프라인 결제는 품목을 얻을 다른 방법이 없다 |
 | 답 해석 | 클라우드 LLM API. `bot` 에서만 호출 | "아아랑 샌드위치, 아아는 동료꺼" 같은 답을 규칙으로 풀기 어렵다 |
 | 주문내역 수집 | 지출이 큰 판매처만. NAS 에서 먼저 시도, 막히면 Mac | 판매처마다 수집기를 따로 만들어야 한다 |
@@ -32,12 +32,12 @@
 
 - 카드사 · 은행 사이트 직접 크롤링 (보안 모듈, 인증서, 약관)
 - 주문 확인 메일 파싱
-- 수신 전용 앱 모듈을 새로 만드는 것 (NAS 메모리와 리버스 프록시 규칙이 더 든다. `external` 에는 컨트롤러와 필터만 두므로 나중에 옮기기 쉽다)
+- 수신 전용 앱 모듈을 새로 만드는 것 (NAS 메모리와 리버스 프록시 규칙이 더 든다. `web` 에는 컨트롤러와 필터만 두므로 나중에 옮기기 쉽다)
 
 ## 흐름
 
 ```
-(A) 결제   폰 알림 ─▶ external /hook ─▶ 원문 저장 → 파싱 → 결제 생성 → 가맹점 정책에 따라
+(A) 결제   폰 알림 ─▶ web /hook ─▶ 원문 저장 → 파싱 → 결제 생성 → 가맹점 정책에 따라
                                           ASK        → 질문 생성 (바로 물어봄)
                                           WAIT_ORDER → 주문내역 수집 대기, 질문은 재시도가 끝난 뒤
                                           NEVER      → 기본 분류로 채우고 끝
@@ -77,7 +77,7 @@ common/src/main/resources/db/migration/V6__ledger_raw_messages.sql (이후 단�
 모든 앱이 `com.nokchax.toy` 아래를 전부 스캔하므로 `common` 의 서비스는 네 앱 모두에서 빈으로 뜬다.
 
 - LLM 호출을 넣지 않는다. 답 해석은 `bot` 이 하고 `LedgerAnswerService` 는 구조화된 품목 목록을 받아 저장만 한다. `common` 에 새 의존성을 만들지 않는다.
-  - 예외: 외화 환산용 환율 조회(`FrankfurterFxRateClient`, JDK HttpClient)는 `common` 에 둔다. 결제를 받을 때(external) 바로 환산하기 위해서다. 실패분 재시도만 `bot` 이 한다.
+  - 예외: 외화 환산용 환율 조회(`FrankfurterFxRateClient`, JDK HttpClient)는 `common` 에 둔다. 결제를 받을 때(web) 바로 환산하기 위해서다. 실패분 재시도만 `bot` 이 한다.
 - `@Scheduled` 를 넣지 않는다. 넣으면 네 앱이 모두 돌린다.
 - 특정 앱에만 있는 설정을 요구하지 않는다. DB 와 `Clock` 만 쓴다.
 
@@ -85,10 +85,10 @@ common/src/main/resources/db/migration/V6__ledger_raw_messages.sql (이후 단�
 
 | 앱 | 추가 | 부르는 서비스 |
 |---|---|---|
-| `external` | `POST /hook/notifications`, `/hook/**` 전용 필터 체인 (세션 · CSRF 끔, 키 검사) | `LedgerIngestService` |
+| `web` | `POST /hook/notifications`, `/hook/**` 전용 필터 체인 (세션 · CSRF 끔, 키 검사) | `LedgerIngestService` |
 | `bot` | 일반 메시지 · 사진 핸들러, 질문 발송, `/lg` 명령, LLM 답 해석 | `LedgerAnswerService` |
 | `crawler` | 주문내역 수집 (7단계. NAS 에서 될 때) | `LedgerOrderService` |
-| `internal` | 주문내역 수신 API (7단계. Mac 수집기로 갈 때만) | `LedgerOrderService` |
+| `api` | 주문내역 수신 API (7단계. Mac 수집기로 갈 때만) | `LedgerOrderService` |
 
 ### 지금 코드에서 고칠 곳 (bot)
 
@@ -115,7 +115,7 @@ Content-Type: text/plain
 - 본문 크기 상한과 접속자 IP 기준 분당 요청 수 제한을 둔다 (`forward-headers-strategy: native` 가 이미 켜져 있다).
 - 같은 알림이 두 번 와도 `body_hash` 로 한 번만 저장한다.
 - 파싱에 실패해도 원문은 저장하고 `FAILED` 로 남긴다. 파서를 고친 뒤 다시 돌린다.
-- 리버스 프록시 규칙은 추가하지 않는다. 기존 규칙이 경로와 상관없이 `external` 로 넘긴다. 규칙이나 DSM 방화벽에 IP · 국가 제한이 있으면 폰의 요청이 막히지 않는지 확인한다.
+- 리버스 프록시 규칙은 추가하지 않는다. 기존 규칙이 경로와 상관없이 `web` 으로 넘긴다. 규칙이나 DSM 방화벽에 IP · 국가 제한이 있으면 폰의 요청이 막히지 않는지 확인한다.
 
 ## 폰 설정 (MacroDroid)
 
@@ -275,24 +275,24 @@ create table ledger_order_sources
 
 | 단계 | 만드는 것 | 끝나면 되는 일 |
 |---|---|---|
-| 1. 원문 수신 ✅ | `V6__ledger_raw_messages.sql`, `LedgerIngestService`, `external` 수신 경로 · 키 필터 | 알림을 보내면 원문이 `PENDING` 으로 쌓인다 |
-| 2. 파싱 ✅ | `V7__ledger_transactions.sql` (가맹점 · 결제), `NotificationParser`, 다시 처리 (internal API · MCP) | 원문이 결제가 된다 |
+| 1. 원문 수신 ✅ | `V6__ledger_raw_messages.sql`, `LedgerIngestService`, `web` 수신 경로 · 키 필터 | 알림을 보내면 원문이 `PENDING` 으로 쌓인다 |
+| 2. 파싱 ✅ | `V7__ledger_transactions.sql` (가맹점 · 결제), `NotificationParser`, 다시 처리 (api REST · MCP) | 원문이 결제가 된다 |
 | 3. 폰 설정 | MacroDroid 매크로, 배터리 예외 | 실제 결제가 자동으로 쌓인다 |
 | 4. 봇 질문 ✅ | `V8__ledger_questions.sql` (질문, 가맹점 `ask_policy`), 질문 발송 작업, 버튼, `TelegramSender` 가 메시지 id 반환, 글 답 원문 저장 | 결제 직후 봇이 물어보고 답이 쌓인다 |
 | 5. 봇 답변 ✅ | `V9__ledger_items.sql` (품목, 결제 대표 분류, 질문 해석 상태), LLM 해석 작업, 수동 입력, 사진 답 (받자마자 읽고 사진은 저장하지 않음 — 계획의 `answer_file_id` 는 만들지 않았다) | 답하면 품목이 채워진다 |
-| 6. 조회 ✅ (텔레그램) | `/lg sum` 요약 (오늘 · 이번 주 · 이번 달, 지난달 대비, 분류별), `/lg month` 결산 · 매달 1일 자동 발송. 웹 화면 external `/ledger` | 텔레그램 · 웹에서 소비 현황을 본다 |
+| 6. 조회 ✅ (텔레그램) | `/lg sum` 요약 (오늘 · 이번 주 · 이번 달, 지난달 대비, 분류별), `/lg month` 결산 · 매달 1일 자동 발송. 웹 화면 web `/ledger` | 텔레그램 · 웹에서 소비 현황을 본다 |
 | 7. 주문내역 (네이버페이) | `V12__ledger_orders.sql`, 주문내역 브라우저, `LedgerOrderService` (금액 · 시각 맞추기), crawler `LedgerOrderJob`. 맞춘 주문의 품목 요약을 질문의 답으로 달아 bot 해석을 다시 쓴다 | 온라인 주문 품목이 자동으로 붙는다 |
 
 - 원문 수신(1단계)을 파서보다 먼저 배포한다. 그동안의 결제도 원문으로 남는다.
 - 파서(2단계)는 실제 원문 없이 카드사 공통 요소로 먼저 만들었다. 실제 원문이 쌓이면 `FAILED` · 잘못 읽은 것을 보고 고친 뒤 다시 처리한다 ("아직 정하지 않은 것" 1번).
 - 테이블은 그 테이블을 쓰는 단계에서 추가한다. 배포한 마이그레이션은 고칠 수 없으므로, 파서 · 질문 흐름을 만들면서 바뀔 수 있는 테이블을 미리 만들지 않는다. 아래 "테이블" 절은 설계안이고 번호는 `V4` 가 아니라 그때의 다음 번호를 쓴다.
 - 3단계까지만 해도 결제는 빠짐없이 쌓인다. 품목은 4 ~ 5단계가 붙은 뒤 밀린 것부터 물어볼 수 있다.
-- 알림 형식은 DB 템플릿이다. 맞는 템플릿이 없는 결제 알림은 원문이 `PENDING` 으로 남고, bot 이 Claude 로 초안을 만들어 "이 템플릿을 추가할까?" 묻는다 (예 → 템플릿 저장 후 다시 처리, 아니오 → `IGNORED`). 마이그레이션으로 넣은 형식의 예시는 `common` 의 `NotificationParserTest` 에 둔다 (이름 · 카드번호는 가린다). DB 를 거치는 흐름은 `external` 의 `HookTest`, 초안 · 승인 흐름은 `bot` 의 `LedgerTemplateFlowTest` 에서 본다.
+- 알림 형식은 DB 템플릿이다. 맞는 템플릿이 없는 결제 알림은 원문이 `PENDING` 으로 남고, bot 이 Claude 로 초안을 만들어 "이 템플릿을 추가할까?" 묻는다 (예 → 템플릿 저장 후 다시 처리, 아니오 → `IGNORED`). 마이그레이션으로 넣은 형식의 예시는 `common` 의 `NotificationParserTest` 에 둔다 (이름 · 카드번호는 가린다). DB 를 거치는 흐름은 `web` 의 `HookTest`, 초안 · 승인 흐름은 `bot` 의 `LedgerTemplateFlowTest` 에서 본다.
 - 5단계: LLM 에 결제 정보 · 답 원문 · 분류 목록을 주고 품목 목록을 정해진 형식으로 받는다. 입력이 짧아 가장 작은 모델로 충분하다. 해석에 실패하면 답 원문은 남기고 봇이 다시 묻는다.
 
 추가되는 설정 (`.env` 에만 두고 `.env.example` 에는 빈 항목)
 
-- `TOY_HOOK_API_KEY` — `external` 수신용 키
+- `TOY_HOOK_API_KEY` — `web` 수신용 키
 - LLM API 키 — `bot` 만 쓴다
 
 ## 주문내역 수집 (7단계)
@@ -326,7 +326,7 @@ create table ledger_order_sources
 
 ### NAS 에서 (먼저 시도)
 
-`crawler` 가 매분 주문내역을 기다리는 결제를 보고, 있으면 그 판매처만 수집해 `LedgerOrderService` 로 바로 저장한다. `internal` API 는 필요 없다.
+`crawler` 가 매분 주문내역을 기다리는 결제를 보고, 있으면 그 판매처만 수집해 `LedgerOrderService` 로 바로 저장한다. `api` 앱의 API 는 필요 없다.
 
 브라우저 컨테이너에서 바꿀 것
 
@@ -342,12 +342,12 @@ create table ledger_order_sources
 서버가 Mac 을 부르지 않는다. Mac 이 스스로 실행해서 서버에 묻는다.
 
 1. launchd 로 하루 한 번 실행 (잠들어 있었으면 깨어날 때 실행)
-2. `internal` 에 닿지 않으면 (집 밖이면) 끝
-3. 주문내역을 기다리는 결제가 있는지 `internal` 에 묻는다. 없으면 브라우저를 열지 않고 끝
+2. `api` 에 닿지 않으면 (집 밖이면) 끝
+3. 주문내역을 기다리는 결제가 있는지 `api` 에 묻는다. 없으면 브라우저를 열지 않고 끝
 4. 수집 전용 브라우저 프로필로 그 판매처의 주문내역을 읽는다
-5. `internal` 로 보낸다. 로그인이 풀렸으면 실패를 보고하고 서버가 봇으로 알린다
+5. `api` 로 보낸다. 로그인이 풀렸으면 실패를 보고하고 서버가 봇으로 알린다
 
-`internal` 에 매칭 대기 목록 조회 · 주문내역 수신 API 두 개가 필요하다. Mac 이 집에 없는 동안은 품목이 붙지 않고, 재시도가 끝나면 봇 질문으로 넘어간다.
+`api` 에 매칭 대기 목록 조회 · 주문내역 수신 API 두 개가 필요하다. Mac 이 집에 없는 동안은 품목이 붙지 않고, 재시도가 끝나면 봇 질문으로 넘어간다.
 
 ### 공통
 
@@ -359,4 +359,4 @@ create table ledger_order_sources
 1. 알림 형식 (2단계 전): 카드사와 알림 경로(문자 · 앱 푸시 · 알림톡), 실제 알림 원문. 파서는 이게 있어야 만든다. 원문을 저장소에 넣을 때는 이름 · 카드번호를 가린다.
 2. ~~분류 목록~~ 정함 (2026-11-30 정리, V13): 대분류 15개 — 식비 · 주거/통신 · 보험 · 생활용품 · 패션/미용 · 건강 · 교육 · 육아 · 교통/차량 · 문화생활 · 여행 · 경조사/모임 · 용돈 · 구독 · 기타. 이후는 `/lg cat` 으로 바꾼다
 3. 수집할 판매처 (7단계 전): 한두 달 써 보고 질문이 많은 곳부터 정한다
-4. 놓친 알림 보완: `external` 이 내려가 있거나 폰이 오프라인일 때의 알림은 유실된다. 카드 명세서로 대조하는 기능을 나중에 붙인다
+4. 놓친 알림 보완: `web` 이 내려가 있거나 폰이 오프라인일 때의 알림은 유실된다. 카드 명세서로 대조하는 기능을 나중에 붙인다

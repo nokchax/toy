@@ -37,11 +37,11 @@ services:
       TOY_CRAWL_ORDER_BROWSER_URL: http://order-browser:4444
     depends_on: [browser, order-browser]
 
-  internal:
+  api:
     <<: [*app, *browser-client]
-    build: { context: ., args: { APP: internal } }
-    image: toy-internal:latest
-    container_name: toy-internal
+    build: { context: ., args: { APP: api } }
+    image: toy-api:latest
+    container_name: toy-api
     ports:
       - "${TOY_INTERNAL_BIND_IP:-127.0.0.1}:8090:8090"
     # browser-client 의 environment · depends_on 을 덮으므로 둘 다 적는다
@@ -96,11 +96,11 @@ services:
         max-size: 10m
         max-file: "3"
 
-  external:
+  web:
     <<: *app
-    build: { context: ., args: { APP: external } }
-    image: toy-external:latest
-    container_name: toy-external
+    build: { context: ., args: { APP: web } }
+    image: toy-web:latest
+    container_name: toy-web
     ports:
       - "127.0.0.1:8080:8080"
 
@@ -113,7 +113,7 @@ services:
     environment:
       CLAUDE_CODE_OAUTH_TOKEN: ${TOY_CLAUDE_CODE_OAUTH_TOKEN:-}
       CLAUDE_AGENT_MODEL: ${TOY_CLAUDE_AGENT_MODEL:-haiku}
-      TOY_INTERNAL_URL: http://internal:8090
+      TOY_INTERNAL_URL: http://api:8090
       TOY_INTERNAL_API_KEY: ${TOY_INTERNAL_API_KEY:-}
     volumes:
       - logs:/app/logs

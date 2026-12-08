@@ -1,6 +1,6 @@
-# external 웹 화면
+# web 앱 화면
 
-external 앱은 가계부(`/ledger`: 한 달 합계 · 분류별 비중 "어디에 썼나요" · 달력 · 결제 내역 · 월별 막대 "달마다"), 캘린더(`/calendar`), 습관(`/habits`), 크롤(`/crawls`), 테마(`/theme`) 화면을 연다. 운영에서는 모든 화면이 네이버 로그인(허용한 회원 id 만) 뒤에 있다. 로그인은 허용한 사람인지 보는 문지기일 뿐이고, 화면 데이터는 로그인한 사람이 아니라 owner chat id 로 찾는다. 검증 인스턴스(`verify` 프로필)는 이 문지기만 건너뛰어 루프백 요청을 owner 로 들인다.
+web 앱은 가계부(`/ledger`: 한 달 합계 · 분류별 비중 "어디에 썼나요" · 달력 · 결제 내역 · 월별 막대 "달마다"), 캘린더(`/calendar`), 습관(`/habits`), 크롤(`/crawls`), 테마(`/theme`) 화면을 연다. 운영에서는 모든 화면이 네이버 로그인(허용한 회원 id 만) 뒤에 있다. 로그인은 허용한 사람인지 보는 문지기일 뿐이고, 화면 데이터는 로그인한 사람이 아니라 owner chat id 로 찾는다. 검증 인스턴스(`verify` 프로필)는 이 문지기만 건너뛰어 루프백 요청을 owner 로 들인다.
 
 ## Sub-features
 
@@ -11,14 +11,14 @@ external 앱은 가계부(`/ledger`: 한 달 합계 · 분류별 비중 "어디�
 
 ## How to get to it (user POV)
 
-- 운영: 브라우저로 external 주소를 연다 → 네이버 로그인 → 첫 화면 `/ledger`, 휴대폰에서는 좌우로 밀어 탭 이동.
-- 검증 인스턴스: `http://127.0.0.1:<external 포트>/ledger` 를 바로 연다 (로그인 없음).
+- 운영: 브라우저로 web 주소를 연다 → 네이버 로그인 → 첫 화면 `/ledger`, 휴대폰에서는 좌우로 밀어 탭 이동.
+- 검증 인스턴스: `http://127.0.0.1:<web 포트>/ledger` 를 바로 연다 (로그인 없음).
 
 ## Driving it with verify-toy
 
 Preconditions:
 
-- `$V launch external internal`, `$V doctor` 가 모두 `ok`.
+- `$V launch web api`, `$V doctor` 가 모두 `ok`.
 - 화면에 보일 데이터: [결제 알림 수신](./ledger-ingest.md) 의 **알림 보내기** (원화) 와 **외화 결제** (USD) 를 먼저 한다. 습관 · 크롤 화면은 [텔레그램 봇 명령](./bot-commands.md) · [크롤](./crawl.md) 뒤에 보면 내용이 있다.
 
 - **로그인 없이 열림.** `$V web web-pages ledger /ledger` → `HTTP/1.1 200` (운영이면 302).
@@ -26,7 +26,7 @@ Preconditions:
 - **나머지 화면 (`web-other`).** `$V shot web-pages habits /habits`, `$V shot web-pages crawls /crawls`, `$V shot web-pages calendar /calendar`. 각각 `status 200`, 제목 `습관 · Sandbox` · `크롤 · Sandbox` · 캘린더.
 - **캘린더 일정 · 지난 일정 (`web-other`).** 일정은 가짜 구글 캘린더(SKILL.md)의 오늘 기준 고정 일정이다. `$V shot web-pages calendar /calendar` 의 `<NN>-calendar.aria.txt` 에서 `heading "일정"` 아래 첫 날이 `<오늘> · 오늘` (출장 · 점심 약속), 그 뒤 공연 · 휴가. `heading "지난 일정"` 아래에 3일 전(회식) · 6일 전(치과)이 최근 날부터. 어제~오늘 출장은 오늘 끝나므로 지난 일정에 나뉘지 않고 위 목록의 오늘에만 있다. 이 달 초라 지난 날이 이 달에 없으면 지난 일정 섹션이 없다 (정상). 지난 날 누르기: `$V shot web-pages calendar-click-past /calendar 430 932 --click 'a.cal-day[href="#d-<6일 전 날짜>"]'` → 출력 `final …/calendar#d-<날짜> … clicked …`, `.png` 에 지난 일정의 그 날 묶음이 강조(옅은 파란 바탕)되어 보인다. 진행 중 일정의 지난 날 누르기: `$V shot web-pages calendar-click-ongoing /calendar 430 932 --click 'a.cal-day[href="#d-<오늘>"] >> nth=0'` (어제 칸. 어제 칸 · 오늘 칸 모두 `#d-<오늘>`) → `final …#d-<오늘>`, 오늘 묶음(출장)이 강조된다. `$V gcal-log web-pages calendar-gcal` 에 `POST /token` 과 `GET /calendar/v3/calendars/verify-calendar/events?…` — 구글이 아니라 가짜 서버로 왔다.
 - **막은 요청.** `<NN>-*.blocked.txt` 에 `https://fonts.googleapis.com/...` (웹 폰트). 127.0.0.1 밖으로 나간 요청은 없다.
-- **운영 보호 (`web-login-wall` · `web-verify-guard`).** 테스트로 고정돼 있다: `./gradlew :external:test --tests '*ExternalApplicationTest*'` (verify 없으면 `/ledger` · `/calendar` · `/habits` · `/crawls` · `/theme` 가 302 → `/login`), `./gradlew :common:test --tests '*VerifyProfileGuardTest*'` (dev · prod 프로필, MySQL, 루프백이 아닌 주소면 시작 거부). 실제 jar 로 보려면 `SPRING_PROFILES_ACTIVE=local,verify,prod` 또는 `SERVER_ADDRESS=0.0.0.0` 로 external jar 를 띄워 `verify 프로필은 …(운영 보호)` 로 멈추고 Flyway · Hikari 로그가 없는지 본다.
+- **운영 보호 (`web-login-wall` · `web-verify-guard`).** 테스트로 고정돼 있다: `./gradlew :web:test --tests '*WebApplicationTest*'` (verify 없으면 `/ledger` · `/calendar` · `/habits` · `/crawls` · `/theme` 가 302 → `/login`), `./gradlew :common:test --tests '*VerifyProfileGuardTest*'` (dev · prod 프로필, MySQL, 루프백이 아닌 주소면 시작 거부). 실제 jar 로 보려면 `SPRING_PROFILES_ACTIVE=local,verify,prod` 또는 `SERVER_ADDRESS=0.0.0.0` 로 web jar 를 띄워 `verify 프로필은 …(운영 보호)` 로 멈추고 Flyway · Hikari 로그가 없는지 본다.
 
 ## Gotchas
 

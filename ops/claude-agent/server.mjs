@@ -7,7 +7,7 @@ import readline from 'node:readline'
 const PORT = Number(process.env.AGENT_PORT ?? 8091)
 const TOKEN = process.env.CLAUDE_CODE_OAUTH_TOKEN ?? ''
 const LOCAL_AUTH = process.env.AGENT_LOCAL_AUTH === '1'
-const INTERNAL_URL = process.env.TOY_INTERNAL_URL ?? 'http://internal:8090'
+const INTERNAL_URL = process.env.TOY_INTERNAL_URL ?? 'http://api:8090'
 const INTERNAL_KEY = process.env.TOY_INTERNAL_API_KEY ?? ''
 const MODEL = process.env.CLAUDE_AGENT_MODEL || 'haiku'
 const APP_DIR = process.env.AGENT_APP_DIR ?? '/app'

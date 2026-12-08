@@ -4,6 +4,6 @@ include(
     "common",
     "bot",
     "crawler",
-    "internal",
-    "external",
+    "api",
+    "web",
 )

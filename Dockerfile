@@ -6,8 +6,8 @@ COPY gradle gradle
 COPY common common
 COPY bot bot
 COPY crawler crawler
-COPY internal internal
-COPY external external
+COPY api api
+COPY web web
 RUN --mount=type=cache,target=/root/.gradle \
     ./gradlew bootJar --no-daemon -q
 
