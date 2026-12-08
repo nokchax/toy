@@ -19,7 +19,6 @@ enum class NotifyMode(val description: String, private vararg val aliases: Strin
     }
 }
 
-/** 페이지를 가져오는 방법. 기본은 HTTP, JS 로 내용을 그리는 페이지는 BROWSER */
 enum class FetchMethod(val description: String, private vararg val aliases: String) {
     HTTP("HTTP 요청", "http"),
     BROWSER("브라우저", "browser", "chrome"),
@@ -83,5 +82,4 @@ enum class CrawlStatus {
     FAILURE,
 }
 
-/** 이름(NEW_ITEMS) 이나 별칭(new) 중 하나와 같은가 (대소문자 무시) */
 private fun Enum<*>.named(value: String, aliases: Array<out String>): Boolean = name.equals(value, true) || aliases.any { it.equals(value, true) }

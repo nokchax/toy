@@ -5,7 +5,6 @@ import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.Table
 
-/** 이미 본 항목. createdAt 이 처음 본 시각이다. */
 @Entity
 @Table(name = "crawl_items")
 class CrawlItem(

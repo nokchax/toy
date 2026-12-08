@@ -13,10 +13,6 @@ import java.time.Clock
 import java.time.Instant
 import java.util.Base64
 
-/**
- * 서비스 계정 키로 access token 을 받는다 (OAuth 2.0 JWT bearer). 토큰은 만료 1분 전까지 다시 쓴다.
- * 키는 처음 쓸 때 읽는다 (설정이 없어도 앱은 뜬다). 토큰 발급 요청 · 응답은 비밀이라 기록하지 않는다.
- */
 class GoogleServiceAccountAuth(
     keyText: String,
     private val scope: String,
@@ -44,7 +40,6 @@ class GoogleServiceAccountAuth(
         return accessToken
     }
 
-    /** 서명한 JWT (RS256). iat · exp 는 초 단위, 한 시간짜리 */
     internal fun assertion(now: Instant): String {
         val iat = now.epochSecond
         val header = base64Url("""{"alg":"RS256","typ":"JWT"}""".toByteArray())
@@ -63,7 +58,6 @@ class GoogleServiceAccountAuth(
 
         private fun base64Url(bytes: ByteArray): String = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
 
-        /** base64 로 감싼 키 JSON 또는 JSON 그대로 */
         private fun parseKey(text: String): Key {
             if (text.isBlank()) botError("구글 서비스 계정 키 설정이 없다옹")
             val json = text.trim().let { if (it.startsWith("{")) it else Base64.getMimeDecoder().decode(it).toString(Charsets.UTF_8) }

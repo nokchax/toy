@@ -12,7 +12,6 @@ import org.springframework.data.jpa.repository.Query
 import java.math.BigDecimal
 import java.time.ZonedDateTime
 
-/** 주문내역에서 가져와 카드 결제와 맞춘 주문 (7단계). 배송지 · 연락처 같은 개인정보는 저장하지 않는다 */
 @Entity
 @Table(name = "ledger_orders")
 class LedgerOrder(
@@ -57,7 +56,6 @@ enum class LedgerOrderSource {
 }
 
 interface LedgerOrderRepository : JpaRepository<LedgerOrder, Long> {
-    /** 이미 결제와 맞춘 주문 id (다시 맞추지 않는다) */
     @Query("SELECT o.externalId FROM LedgerOrder o WHERE o.chatId = :chatId AND o.source = :source AND o.externalId IN :externalIds")
     fun findUsedExternalIds(chatId: Long, source: LedgerOrderSource, externalIds: Collection<String>): List<String>
 

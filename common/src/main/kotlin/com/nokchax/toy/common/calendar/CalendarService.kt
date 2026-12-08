@@ -18,13 +18,6 @@ import java.util.concurrent.ConcurrentHashMap
 
 private val log = KotlinLogging.logger {}
 
-/**
- * 구글 캘린더 일정 조회 · 등록 · 수정 · 삭제 (설정한 캘린더 하나). 시각은 모두 한국 시간이다.
- * 시각 글: "2026-12-02T15:00" (또는 "2026-12-02 15:00") 은 그 시각, "2026-12-02" 는 하루 종일.
- * 하루 종일 일정의 끝 날짜는 그 날을 포함한다 (구글은 다음 날로 받으므로 여기서 바꾼다).
- * 목록에는 구글 공개 공휴일 캘린더의 공휴일 · 기념일도 섞는다 (holiday 가 있는 것, 읽기만). 공휴일은 한 해씩 하루 동안 기억한다.
- * 빈은 CalendarConfig 가 만든다 (RestClient 가 있는 앱에서만).
- */
 class CalendarService(
     private val api: GoogleCalendarApi,
     private val properties: CalendarProperties,
@@ -33,7 +26,6 @@ class CalendarService(
     private val calendarId get() = properties.calendarId.ifBlank { botError("구글 캘린더 설정이 없다옹") }
     private val holidayYears = ConcurrentHashMap<Int, Holidays>()
 
-    /** 공휴일 · 기념일을 섞으려면 holidays = true (검색어가 있으면 제목으로 거른다) */
     fun list(from: String?, to: String?, query: String?, holidays: Boolean = true): List<CalendarEventView> {
         check()
         val start = from?.toIsoDate() ?: LocalDate.now(clock.withZone(ZONE))
@@ -45,11 +37,9 @@ class CalendarService(
         val events = call(null) { events(calendarId, start, end.plusDays(1), q) }.map { view(it) }
         if (!holidays) return events
         val found = holidays(start, end).filter { q == null || it.title.contains(q, ignoreCase = true) }
-        // 같은 날이면 공휴일을 앞에 (일정 시작 글은 날짜가 앞이라 글자 순이 시각 순이다)
         return (found + events).sortedWith(compareBy({ it.start.take(10) }, { it.holiday == null }, { it.start }))
     }
 
-    /** start ~ end 에 걸친 공휴일 · 기념일. 불러오지 못하면 빈 목록 (일정 조회는 막지 않는다) */
     fun holidays(start: LocalDate, end: LocalDate): List<CalendarEventView> = (start.year..end.year)
         .flatMap { holidaysOf(it) }
         .filter { !LocalDate.parse(it.start).isAfter(end) && !LocalDate.parse(it.end).isBefore(start) }
@@ -63,12 +53,10 @@ class CalendarService(
             loadHolidays(year).also { holidayYears[year] = Holidays(now.plus(HOLIDAY_TTL), it) }
         } catch (e: RuntimeException) {
             log.warn(e) { "holidays $year: failed to load" }
-            // 실패해도 잠시 뒤에 다시 부른다 (매 조회마다 부르지 않게)
             (cached?.events ?: emptyList()).also { holidayYears[year] = Holidays(now.plus(HOLIDAY_RETRY), it) }
         }
     }
 
-    /** 공휴일 캘린더의 하루 종일 일정들. 법정 공휴일 캘린더에도 있거나 설명이 "공휴일" 이면 PUBLIC, 나머지는 OBSERVANCE */
     private fun loadHolidays(year: Int): List<CalendarEventView> {
         fun load(id: String) = events(id, LocalDate.of(year, 1, 1), LocalDate.of(year + 1, 1, 1), null).filter { it.start?.date != null }
         val official = properties.officialHolidayCalendarId.takeIf { it.isNotBlank() }?.let { id ->
@@ -86,8 +74,7 @@ class CalendarService(
 
     private class Holidays(val until: Instant, val events: List<CalendarEventView>)
 
-    /** 그 캘린더의 from 0시 ~ until 0시 일정 (반복은 회차마다, 시작 순, 취소된 것 빼고) */
-    private fun events(id: String, from: LocalDate, until: LocalDate, q: String?): List<GoogleEvent> = api.list(id, utc(from.atStartOfDay()), utc(until.atStartOfDay()), q, true, "startTime", MAX_RESULTS, ZONE.id).items.filter { !it.cancelled }
+    private fun events(id: String, from: LocalDate, until: LocalDate, q: String?): List<GoogleEvent> = api.list(id, utc(from.atStartOfDay()), utc(until.atStartOfDay()), q, singleEvents = true, orderBy = "startTime", maxResults = MAX_RESULTS, timeZone = ZONE.id).items.filter { !it.cancelled }
 
     private fun fetch(eventId: String): GoogleEvent = call(eventId) { api.get(calendarId, eventId) }
 
@@ -99,7 +86,6 @@ class CalendarService(
         return view(call(null) { api.insert(calendarId, event) })
     }
 
-    /** 넘긴 것만 바꾼다. 시작만 바꾸면 길이를 유지하고, 끝만 바꾸면 시작은 그대로. memo · location 을 "" 로 넘기면 지운다 */
     fun update(eventId: String, title: String?, start: String?, end: String?, location: String?, memo: String?): CalendarEventView {
         check()
         val fields = linkedMapOf<String, Any?>()
@@ -119,7 +105,6 @@ class CalendarService(
         return view(call(eventId) { api.patch(calendarId, eventId, fields) })
     }
 
-    /** 지운 일정을 돌려준다 (무엇을 지웠는지 답할 수 있게) */
     fun delete(eventId: String): CalendarEventView {
         check()
         val existing = fetch(eventId)
@@ -135,18 +120,14 @@ class CalendarService(
         return view(event)
     }
 
-    /**
-     * 명령어로 적은 일정 id 를 찾는다. 목록에는 id 앞 [SHORT_ID] 글자만 보여 주므로,
-     * 짧으면 지난 30일 ~ 앞으로 61일 일정에서 그 글자로 시작하는 것을 찾는다.
-     */
     fun resolve(ref: String): String {
         val text = ref.trim()
         if (text.length > SHORT_ID) return text
         val today = LocalDate.now(clock.withZone(ZONE))
-        val found = list(today.minusDays(30).toString(), today.plusDays(61).toString(), null, holidays = false).filter { it.id.startsWith(text) }.distinctBy { it.id }
+        val found = list(today.minusDays(RESOLVE_PAST_DAYS).toString(), today.plusDays(RESOLVE_FUTURE_DAYS).toString(), null, holidays = false).filter { it.id.startsWith(text) }.distinctBy { it.id }
         return when (found.size) {
             1 -> found.single().id
-            0 -> botError("[$text] 로 시작하는 일정이 없다옹 (지난 30일 ~ 앞으로 61일)")
+            0 -> botError("[$text] 로 시작하는 일정이 없다옹 (지난 ${RESOLVE_PAST_DAYS}일 ~ 앞으로 ${RESOLVE_FUTURE_DAYS}일)")
             else -> botError("[$text] 로 시작하는 일정이 여럿이다옹: ${found.joinToString { it.title }}")
         }
     }
@@ -155,7 +136,6 @@ class CalendarService(
         if (!properties.enabled) botError("구글 캘린더 설정이 없다옹 (TOY_GOOGLE_CALENDAR_ID · TOY_GOOGLE_SERVICE_ACCOUNT_KEY)")
     }
 
-    /** 사람이 고칠 수 있는 실패(없는 일정, 권한, 잘못된 값)는 이유를 돌려준다 */
     private fun <T> call(eventId: String?, block: () -> T): T = try {
         block()
     } catch (e: HttpClientErrorException) {
@@ -167,10 +147,6 @@ class CalendarService(
         }
     }
 
-    /**
-     * 시작 · 끝을 구글 형식으로. 끝이 없으면: 예전 일정 길이(시작만 바꿀 때) → 기본 길이(1시간 · 그날 하루).
-     * 시작과 끝은 둘 다 하루 종일이거나 둘 다 시각이어야 한다.
-     */
     private fun range(start: When, end: When?, old: Pair<When, When>?): Pair<GoogleEventTime, GoogleEventTime> = when (start) {
         is When.Day -> {
             val last = when (end) {
@@ -216,7 +192,6 @@ class CalendarService(
         )
     }
 
-    /** 일정의 시작 · 끝. 하루 종일 일정의 끝은 포함하는 마지막 날로 바꿔 둔다 */
     private sealed interface When {
         fun shown(): String
 
@@ -244,11 +219,12 @@ class CalendarService(
         private val DEFAULT_LENGTH: Duration = Duration.ofHours(1)
         private const val DEFAULT_DAYS = 7L
         private const val MAX_DAYS = 92L
+        private const val RESOLVE_PAST_DAYS = 30L
+        private const val RESOLVE_FUTURE_DAYS = 61L
         private const val MAX_RESULTS = 250
         private val HOLIDAY_TTL: Duration = Duration.ofDays(1)
         private val HOLIDAY_RETRY: Duration = Duration.ofMinutes(10)
 
-        /** 명령어 목록에 보여 주는 id 앞글자 수 */
         const val SHORT_ID = 6
 
         /** 구글은 초까지 있어야 받는다 (OffsetDateTime.toString 은 0초를 뺀다) */
@@ -268,7 +244,6 @@ class CalendarService(
     }
 }
 
-/** 시각은 한국 시간 "yyyy-MM-dd HH:mm", 하루 종일이면 "yyyy-MM-dd" (끝은 포함하는 마지막 날) */
 data class CalendarEventView(
     val id: String,
     val title: String,
@@ -277,17 +252,13 @@ data class CalendarEventView(
     val allDay: Boolean,
     val location: String?,
     val memo: String?,
-    /** 공휴일 캘린더에서 온 것 (고치거나 지울 수 없다). 내 일정이면 null */
     val holiday: HolidayKind? = null,
 ) {
-    /** 시작 시각 (하루 종일이면 그 날 0시). 함수로 두어 MCP 응답(JSON)에는 넣지 않는다 */
     fun startAt(): LocalDateTime = at(start)
 
-    /** 끝 시각 (하루 종일이면 포함하는 마지막 날 0시) */
     fun endAt(): LocalDateTime = at(end)
 
     private fun at(text: String): LocalDateTime = if (allDay) LocalDate.parse(text).atStartOfDay() else LocalDateTime.parse(text, CalendarService.SHOWN)
 }
 
-/** PUBLIC = 쉬는 공휴일(대체공휴일 포함), OBSERVANCE = 쉬지 않는 기념일 */
 enum class HolidayKind { PUBLIC, OBSERVANCE }

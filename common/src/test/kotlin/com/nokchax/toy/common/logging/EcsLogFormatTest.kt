@@ -11,7 +11,6 @@ import org.springframework.boot.logging.logback.StructuredLogEncoder
 import org.springframework.core.env.Environment
 import org.springframework.mock.env.MockEnvironment
 
-/** 운영 파일 로그와 같은 인코더(ECS)로 찍어서, MDC 필드와 앱 이름이 JSON 필드로 들어가는지 본다 (toy-common.yaml 의 logging.structured) */
 class EcsLogFormatTest {
     @Test
     fun `MDC 필드와 앱 이름이 JSON 필드로 들어간다`() {
@@ -34,7 +33,6 @@ class EcsLogFormatTest {
         MDC.clear()
 
         assertThat(json).contains("\"transactionId\":\"6\"", "\"job\":\"ledger-interpret\"", "\"service\":{\"name\":\"toy-bot\"}", "\"level\":\"INFO\"", "답을 품목 2개로 바꿈")
-        // payload 필드는 camelCase 한 단계 이름 그대로, 숫자는 숫자로
         assertThat(json).contains("\"requestBody\":\"{\\\"a\\\":1}\"", "\"elapsedTime\":5")
     }
 }

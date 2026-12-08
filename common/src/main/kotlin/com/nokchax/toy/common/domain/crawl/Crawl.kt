@@ -5,7 +5,6 @@ import com.nokchax.toy.common.exception.botError
 import jakarta.persistence.*
 import java.time.ZonedDateTime
 
-/** 페이지에서 무엇을(selector), 언제(cron), 어떻게 알릴지(notifyMode) 정의한 크롤 단위. */
 @Entity
 @Table(name = "crawls")
 class Crawl(
@@ -49,7 +48,6 @@ class Crawl(
     var active: Boolean = true
         protected set
 
-    /** 켜면 실행할 때마다 필터를 통과한 첫 항목의 숫자를 crawl_values 에 남긴다 */
     @Column(nullable = false, length = 5)
     var trackValue: Boolean = false
         protected set
@@ -64,12 +62,10 @@ class Crawl(
     var failCount: Int = 0
         protected set
 
-    /** CHANGED 모드에서 직전 결과와 비교하기 위한 해시 */
     @Column(length = 64)
     var lastHash: String? = null
         protected set
 
-    /** CHANGED 모드에서 이전 값을 보여주기 위한 직전 결과 (항목 텍스트를 줄 단위로) */
     @Column(length = SNAPSHOT_LENGTH)
     var lastSnapshot: String? = null
         protected set
@@ -78,7 +74,6 @@ class Crawl(
     @OrderBy("seq")
     val filters: MutableList<Filter> = mutableListOf()
 
-    /** 주기로 본 now 다음 실행 시각 */
     fun nextRunAfter(now: ZonedDateTime): ZonedDateTime? = CronSchedule.next(cron, now)
 
     fun schedule(now: ZonedDateTime) {
@@ -112,7 +107,6 @@ class Crawl(
         trackValue = track
     }
 
-    /** 등록 시점의 결과를 기준값으로 기록한다. 이후 실행부터 새 항목을 판별한다. */
     fun markBaseline(now: ZonedDateTime, hash: String, snapshot: String) {
         lastRunAt = now
         lastHash = hash

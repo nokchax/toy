@@ -30,10 +30,6 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.ZonedDateTime
 
-/**
- * 품목 저장. 답 · 수동 입력을 품목으로 바꾸는 해석(LLM)은 bot 이 하고, 여기는 결과를 받아 저장만 한다
- * (common 에 LLM 의존성을 두지 않는다 - docs/ledger-plan.md).
- */
 @Service
 class LedgerItemService(
     private val questionRepository: LedgerQuestionRepository,
@@ -48,7 +44,6 @@ class LedgerItemService(
 ) {
     private val log = KotlinLogging.logger {}
 
-    /** 답을 품목으로 바꿀 차례인 질문 */
     @Transactional(readOnly = true)
     fun pendingInterpretations(): List<InterpretTask> = questionRepository
         .findTop10ByStatusAndInterpretedAtIsNullAndInterpretAttemptsLessThanOrderByAnsweredAt(LedgerQuestionStatus.ANSWERED, LedgerQuestion.MAX_INTERPRET_ATTEMPTS)
@@ -57,7 +52,6 @@ class LedgerItemService(
             InterpretTask(question.id, transaction.id, question.chatId, question.telegramMessageId, paymentInfo(transaction), question.answerText ?: "")
         }
 
-    /** 해석 결과 저장: 그 결제의 품목을 바꾸고 대표 분류를 정한다 */
     @Transactional
     fun saveInterpretation(questionId: Long, items: List<NewItem>, now: ZonedDateTime): List<ItemView> {
         val question = questionRepository.findById(questionId).orElseThrow()
@@ -67,12 +61,6 @@ class LedgerItemService(
         return saved
     }
 
-    /**
-     * 질문을 보내기 직전에 부른다. 같은 가게 · 같은 금액 · 같은 통화의 지난 결제(취소 제외, 품목이 있는 최근 [HISTORY_LOOKBACK] 건)가
-     * 모두 같은 품목(이름 · 수량 · 분류 · 메모)이면 묻지 않고 그 품목으로 채운다. 한 번이라도 다르게 샀거나 지난 품목이 없으면 null (그대로 묻는다).
-     * 처음 나가는 질문만 채운다: 다시 묻기(이미 보냈거나 답·품목이 있는 결제)와 안 묻기로 한 가게는 사람이 묻기를 원한 것이라 건드리지 않는다.
-     * 채우면 질문은 답한 것(해석까지 끝난 것)이 되고, 답은 지난 결제의 답을 그대로 쓴다.
-     */
     @Transactional
     fun fillFromHistory(questionId: Long, now: ZonedDateTime): PaymentItems? {
         val question = questionRepository.findById(questionId).orElse(null)?.takeIf { it.firstAskPending } ?: return null
@@ -111,13 +99,11 @@ class LedgerItemService(
         return candidates.mapNotNull { t -> itemsOf[t.id]?.let { t.id to it } }.take(HISTORY_LOOKBACK)
     }
 
-    /** 해석 실패. giveUp 이면 더 시도하지 않는다 (답 원문은 남는다) */
     @Transactional
     fun interpretFailed(questionId: Long, error: String, giveUp: Boolean) {
         questionRepository.findById(questionId).orElseThrow().interpretFailed(error, giveUp)
     }
 
-    /** 질문 없이 보낸 수동 입력 ("점심 김치찌개 9000원") → 결제 + 품목 */
     @Transactional
     fun createManual(chatId: Long, merchantName: String, amount: BigDecimal, items: List<NewItem>, now: ZonedDateTime): ManualResult {
         val merchant = merchantRepository.findOrCreate(chatId, merchantName.trim().ifEmpty { "수동 입력" })
@@ -140,11 +126,9 @@ class LedgerItemService(
         return ManualResult(transaction.id, merchant.displayName, amount, saved, tags)
     }
 
-    /** 결제와 그 품목 (분류 바꾸기 화면) */
     @Transactional(readOnly = true)
     fun paymentItems(chatId: Long, transactionId: Long): PaymentItems = view(transactionRepository.getInChat(chatId, transactionId))
 
-    /** 자연어로 고친 품목으로 바꾼다 (bot 이 Claude 로 고친 목록을 만든다) */
     @Transactional
     fun revise(chatId: Long, transactionId: Long, items: List<NewItem>): PaymentItems {
         val transaction = transactionRepository.getInChat(chatId, transactionId)
@@ -153,7 +137,6 @@ class LedgerItemService(
         return view(transaction)
     }
 
-    /** 결제의 분류를 사람이 고른 것으로 바꾼다. 품목이 여러 개면 모두 같은 분류로 */
     @Transactional
     fun recategorize(chatId: Long, transactionId: Long, category: Category): PaymentItems {
         val transaction = transactionRepository.getInChat(chatId, transactionId)
@@ -165,11 +148,6 @@ class LedgerItemService(
         return view(transaction)
     }
 
-    /**
-     * 결제의 가게 · 결제수단을 고친다 (알림에서 잘못 읽었거나 사람이 바꾸고 싶을 때). 넘긴 것만 바꾼다.
-     * 가게는 그 이름의 가게로 옮긴다 (없으면 만든다). 분류가 없는 결제면 그 가게가 기억한 분류를 넣는다.
-     * 결제수단을 "" 로 넘기면 지운다 (모름).
-     */
     @Transactional
     fun editPayment(chatId: Long, transactionId: Long, merchant: String?, paymentMethod: String?): PaymentItems {
         if (merchant == null && paymentMethod == null) botError("바꿀 가게나 결제수단을 줘라옹")
@@ -196,7 +174,6 @@ class LedgerItemService(
         return "결제수단을 ${trimmed ?: "(없음)"} 로"
     }
 
-    /** 잘못 들어온 결제를 취소로 표시한다 (지우지 않는다. 합계에서 빠지고, 답하지 않은 질문은 닫는다) */
     @Transactional
     fun cancel(chatId: Long, transactionId: Long, now: ZonedDateTime): PaymentItems {
         val transaction = transactionRepository.getInChat(chatId, transactionId)
@@ -207,7 +184,6 @@ class LedgerItemService(
         return view(transaction)
     }
 
-    /** 취소를 되돌린다. 닫힌 질문은 그대로라 필요하면 다시 묻는다 */
     @Transactional
     fun restore(chatId: Long, transactionId: Long): PaymentItems {
         val transaction = transactionRepository.getInChat(chatId, transactionId)
@@ -217,11 +193,6 @@ class LedgerItemService(
         return view(transaction)
     }
 
-    /**
-     * 결제를 아예 지운다 (결제 · 품목 · 질문 · 주문 연결). 결제가 아닌 알림이 결제로 들어왔을 때.
-     * 알림 원문은 DISMISSED 로 남겨 다시 처리해도 결제로 만들지 않는다. 되돌리려면 원문을 다시 처리한다 (LedgerIngestService.restoreDismissed).
-     * 직접 적은 결제는 원문이 없어 되돌릴 수 없다. 카드 취소는 지우지 않고 취소로 남긴다 (cancel)
-     */
     @Transactional
     fun delete(chatId: Long, transactionId: Long): DeletedPayment {
         val transaction = transactionRepository.getInChat(chatId, transactionId)
@@ -236,7 +207,6 @@ class LedgerItemService(
         return DeletedPayment(before, transaction.rawMessageId)
     }
 
-    /** 정한 분류를 가게에 기억한다 (다음 결제를 처음부터 이 분류로) */
     private fun rememberCategory(transaction: LedgerTransaction) {
         val category = transaction.category ?: return
         merchantOf(transaction)?.remember(category)
@@ -272,7 +242,6 @@ class LedgerItemService(
                 name = it.name.trim().ifEmpty { "(이름 없음)" }.ellipsis(LedgerItem.NAME_LENGTH),
                 quantity = it.quantity.coerceAtLeast(1),
                 amount = it.amount?.takeIf { amount -> amount.signum() > 0 },
-                // LLM 이 목록에 없는 이름을 내면 가장 가까운 분류로 맞춘다 (소분류 → 대분류 → 기타)
                 category = categoryService.resolve(transaction.chatId, it.category.label),
                 memo = it.memo?.trim()?.ifEmpty { null }?.ellipsis(LedgerItem.MEMO_LENGTH),
             )
@@ -280,22 +249,16 @@ class LedgerItemService(
         val saved = itemRepository.saveAll(
             mergeSame(normalized).map { LedgerItem(transaction.id, it.name, it.quantity, it.amount, it.category.major, it.category.minor, it.memo, source) },
         )
-        // 대표 분류: 금액이 가장 큰 품목. 금액을 모르면 첫 품목
         transaction.categorize((saved.maxByOrNull { it.amount ?: BigDecimal.ZERO } ?: saved.firstOrNull())?.category)
         rememberCategory(transaction)
         return saved.map { ItemView.of(it) }
     }
 
     companion object {
-        /** 지난 품목으로 채울 때 비교하는 최근 결제 수 */
         const val HISTORY_LOOKBACK = 5
 
         private data class HistoryKey(val name: String, val quantity: Int, val category: Category, val memo: String?)
 
-        /**
-         * 이름 · 개당 금액 · 분류 · 메모가 같은 품목은 수량과 금액을 더해 한 줄로 합친다 (주문내역은 같은 상품을 한 개씩 따로 적는다).
-         * 개당 금액이 다르면 (할인 등) 따로 둔다. 처음 나온 순서를 지킨다.
-         */
         internal fun mergeSame(items: List<NewItem>): List<NewItem> = items
             .groupBy { MergeKey(it.name, it.amount?.divide(it.quantity.toBigDecimal(), 2, RoundingMode.HALF_UP)?.stripTrailingZeros(), it.category, it.memo) }
             .values
@@ -309,7 +272,6 @@ class LedgerItemService(
     }
 }
 
-/** 해석할 답 하나 */
 data class InterpretTask(
     val questionId: Long,
     val transactionId: Long,
@@ -327,7 +289,6 @@ data class PaymentInfo(
     val paymentMethod: String?,
 )
 
-/** 해석 결과 품목 (저장 전) */
 data class NewItem(
     val name: String,
     val quantity: Int,
@@ -348,19 +309,14 @@ data class ItemView(
     }
 }
 
-/** 결제 하나와 그 품목 */
 data class PaymentItems(
     val transactionId: Long,
     val payment: PaymentInfo,
-    /** 질문에 한 답 원문. 수동 입력이면 빈 문자열 */
     val answer: String,
     val category: Category?,
     val items: List<ItemView>,
-    /** 취소된 결제면 취소 시각 */
     val canceledAt: ZonedDateTime?,
-    /** 알림에서 만든 결제면 원문 id. 직접 적은 결제는 null (지우면 되돌릴 수 없다) */
     val rawMessageId: Long?,
-    /** 붙은 태그 이름 */
     val tags: List<String>,
 )
 
@@ -369,11 +325,9 @@ data class ManualResult(
     val merchant: String,
     val amount: BigDecimal,
     val items: List<ItemView>,
-    /** 기간이 맞아 자동으로 붙은 태그 */
     val tags: List<String>,
 )
 
-/** 지운 결제. 원문이 있으면(알림에서 만든 결제) 그 원문으로 되돌릴 수 있다 */
 data class DeletedPayment(
     val payment: PaymentItems,
     val rawMessageId: Long?,

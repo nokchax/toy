@@ -6,7 +6,6 @@ import jakarta.persistence.Entity
 import jakarta.persistence.Table
 import org.springframework.data.jpa.repository.JpaRepository
 
-/** 분류 한 줄. minor 가 빈 문자열이면 대분류 자체다 */
 @Entity
 @Table(name = "ledger_categories")
 class LedgerCategoryEntry(
@@ -29,18 +28,15 @@ class LedgerCategoryEntry(
     }
 }
 
-/** 품목 · 결제의 분류. 소분류가 없으면 minor = null */
 data class Category(
     val major: String,
     val minor: String? = null,
 ) {
-    /** "식비 > 배달", "교통" */
     val label: String get() = if (minor == null) major else "$major$SEPARATOR$minor"
 
     companion object {
         const val SEPARATOR = " > "
 
-        /** 분류를 고르지 못했을 때 */
         val UNKNOWN = Category("기타")
 
         fun parse(label: String): Category {

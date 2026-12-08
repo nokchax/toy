@@ -21,11 +21,6 @@ import java.time.Clock
 import java.time.LocalDate
 import java.time.ZonedDateTime
 
-/**
- * 가계부 태그: 여행처럼 분류와 상관없이 결제를 묶는다.
- * 기간을 주면 그 기간 결제에 붙이고, 나중에 들어오는 결제(알림 · 직접 기록)에도 autoTag 로 붙인다.
- * 기간 안이어도 상관없는 결제는 detach 로 뗀다. 합계는 요약과 같이 원화 · 취소 제외다.
- */
 @Service
 class LedgerTagService(
     private val tagRepository: LedgerTagRepository,
@@ -37,7 +32,6 @@ class LedgerTagService(
 ) {
     private val log = KotlinLogging.logger {}
 
-    /** 태그를 만든다 (있으면 그대로). 기간을 주면 기간을 바꾸고 그 기간 결제에 붙인다 */
     @Transactional
     fun create(chatId: Long, name: String, startsOn: LocalDate?, endsOn: LocalDate?): TagView {
         val tag = tagOrCreate(chatId, normalize(name))
@@ -52,7 +46,6 @@ class LedgerTagService(
         return view(tag, added)
     }
 
-    /** 결제 하나에 태그를 붙인다. 없는 태그면 기간 없이 만든다 */
     @Transactional
     fun attach(chatId: Long, transactionId: Long, name: String): TagView {
         val transaction = transactionRepository.getInChat(chatId, transactionId)
@@ -60,7 +53,6 @@ class LedgerTagService(
         return view(tag, added = if (link(tag, transaction.id)) 1 else 0)
     }
 
-    /** 결제 하나에서 태그를 뗀다 (기간 안이어도 다시 붙지 않는다) */
     @Transactional
     fun detach(chatId: Long, transactionId: Long, name: String): TagView {
         val transaction = transactionRepository.getInChat(chatId, transactionId)
@@ -69,7 +61,6 @@ class LedgerTagService(
         return view(tag, added = 0)
     }
 
-    /** 태그를 지운다. 결제는 그대로 두고 태그만 떨어진다. 떨어진 결제 수 */
     @Transactional
     fun delete(chatId: Long, name: String): Int {
         val tag = tag(chatId, name)
@@ -79,7 +70,6 @@ class LedgerTagService(
         return detached
     }
 
-    /** 태그 목록 (최근에 만든 것부터) */
     @Transactional(readOnly = true)
     fun list(chatId: Long): List<TagSummary> {
         val tags = tagRepository.findAllByChatIdOrderByIdDesc(chatId)
@@ -91,7 +81,6 @@ class LedgerTagService(
         }
     }
 
-    /** 태그 하나: 합계 · 분류별 · 날짜별 · 결제 목록 (결제는 시간순, 취소도 표시해서 보여 준다) */
     @Transactional(readOnly = true)
     fun report(chatId: Long, name: String): TagReport {
         val tag = tag(chatId, name)
@@ -120,7 +109,6 @@ class LedgerTagService(
         canceled = transaction.canceled,
     )
 
-    /** 새로 만든 결제에 기간이 맞는 태그를 붙인다 (알림 · 직접 기록에서 부른다). 붙인 태그 이름 */
     @Transactional
     fun autoTag(transaction: LedgerTransaction): List<String> {
         val date = localDate(transaction.paidAt)
@@ -130,7 +118,6 @@ class LedgerTagService(
             .map { it.name }
     }
 
-    /** 결제마다 붙은 태그 이름 (목록에 #태그 로 보여 준다) */
     @Transactional(readOnly = true)
     fun namesOf(transactionIds: Collection<Long>): Map<Long, List<String>> {
         if (transactionIds.isEmpty()) return emptyMap()
@@ -139,11 +126,9 @@ class LedgerTagService(
         return links.groupBy({ it.transactionId }, { names[it.tagId] }).mapValues { (_, list) -> list.filterNotNull().sorted() }
     }
 
-    /** 결제를 지우기 전에 붙은 태그를 뗀다 */
     @Transactional
     fun detachAll(transactionId: Long): Int = linkRepository.deleteAllByTransactionId(transactionId)
 
-    /** 새로 붙였으면 true (이미 붙어 있으면 false) */
     private fun link(tag: LedgerTag, transactionId: Long): Boolean {
         if (linkRepository.existsByTagIdAndTransactionId(tag.id, transactionId)) return false
         linkRepository.save(LedgerTransactionTag(transactionId, tag.id))
@@ -160,7 +145,6 @@ class LedgerTagService(
     private fun view(tag: LedgerTag, added: Int) = TagView(tag.name, tag.startsOn, tag.endsOn, linkRepository.findAllByTagId(tag.id).size, added)
 
     companion object {
-        /** "#공주여행" → "공주여행". 띄어쓰기는 명령어 인자를 나누므로 쓰지 못한다 */
         fun normalize(name: String): String {
             val trimmed = name.trim().removePrefix("#").trim()
             if (trimmed.isEmpty()) botError("태그 이름이 비었다옹")
@@ -173,12 +157,9 @@ class LedgerTagService(
 
 data class TagView(
     val name: String,
-    /** 자동으로 붙일 기간. 없으면 직접 붙인 결제만 */
     val startsOn: LocalDate?,
     val endsOn: LocalDate?,
-    /** 붙은 결제 수 (취소 포함) */
     val payments: Int,
-    /** 이번에 새로 붙인 결제 수 */
     val added: Int,
 )
 
@@ -186,7 +167,6 @@ data class TagSummary(
     val name: String,
     val startsOn: LocalDate?,
     val endsOn: LocalDate?,
-    /** 취소 뺀 원화 합계 */
     val total: Total,
 )
 
@@ -194,12 +174,9 @@ data class TagReport(
     val name: String,
     val startsOn: LocalDate?,
     val endsOn: LocalDate?,
-    /** 취소 뺀 원화 합계 */
     val total: Total,
-    /** 결제의 대표 분류 기준 */
     val categories: List<CategoryShare>,
     val days: List<DayTotal>,
-    /** 붙은 결제 전부 (취소 포함, 시간순) */
     val payments: List<TaggedPayment>,
 )
 
@@ -214,7 +191,6 @@ data class TaggedPayment(
     val merchant: String?,
     val amount: BigDecimal,
     val currency: String,
-    /** 원화 금액 (외화 환산 전이면 null) */
     val amountKrw: BigDecimal?,
     val category: Category?,
     val canceled: Boolean,

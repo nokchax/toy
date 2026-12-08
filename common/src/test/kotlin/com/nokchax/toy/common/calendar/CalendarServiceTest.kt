@@ -11,14 +11,12 @@ import java.time.Instant
 import java.time.ZoneId
 
 class CalendarServiceTest {
-    /** 구글 대신 메모리에 일정을 두고, 받은 요청을 남긴다 */
     private class FakeApi : GoogleCalendarApi {
         val events = linkedMapOf<String, GoogleEvent>()
         val calls = mutableListOf<String>()
         var lastList: List<Any?> = emptyList()
         var lastPatch: Map<String, Any?> = emptyMap()
 
-        /** 공휴일 캘린더 id → 일정 (없는 id 면 404) */
         val holidays = mutableMapOf<String, List<GoogleEvent>>()
         val holidayCalls = mutableListOf<String>()
 
@@ -124,10 +122,8 @@ class CalendarServiceTest {
             "2026-12-25 기독탄신일 PUBLIC",
         )
         assertThat(events.first().memo).isNull()
-        // 공휴일은 검색어로 제목을 거른다 (내 일정 검색은 구글이 한다)
         assertThat(service.list("2026-12-01", "2026-12-31", "탄신").filter { it.holiday != null }.map { it.title }).containsExactly("기독탄신일")
         assertThat(service.list("2026-12-01", "2026-12-31", null, holidays = false).map { it.title }).containsExactly("치과")
-        // 공휴일은 한 해에 캘린더마다 한 번만 부른다
         assertThat(api.holidayCalls).hasSize(2)
     }
 
@@ -137,7 +133,6 @@ class CalendarServiceTest {
 
         assertThat(service.list("2026-12-01", "2026-12-31", null).map { it.title }).containsExactly("치과")
         service.list("2026-12-01", "2026-12-31", null)
-        // 두 캘린더를 한 번씩 불러 보고, 실패를 기억해 두 번째 조회에서는 부르지 않는다
         assertThat(api.holidayCalls).hasSize(2)
     }
 
@@ -150,7 +145,6 @@ class CalendarServiceTest {
         assertThat(moved.start).isEqualTo("2026-12-03 10:00")
         assertThat(moved.end).isEqualTo("2026-12-03 11:30")
         assertThat(moved.memo).isEmpty()
-        // 시각 → 시각이어도 date 는 null 로 넘겨 남은 값을 지운다
         assertThat(api.lastPatch["start"]).isEqualTo(mapOf("date" to null, "dateTime" to "2026-12-03T10:00:00+09:00", "timeZone" to "Asia/Seoul"))
     }
 

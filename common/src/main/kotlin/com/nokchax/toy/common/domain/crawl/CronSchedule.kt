@@ -5,12 +5,6 @@ import org.springframework.scheduling.support.CronExpression
 import java.time.Duration
 import java.time.ZonedDateTime
 
-/**
- * 크롤 주기.
- * - Spring cron 6자리 (초 분 시 일 월 요일)
- * - 일반 cron 5자리 (분 시 일 월 요일). 앞에 초 0 을 붙인다
- * - 줄임말: "10m", "1h", "3h"
- */
 object CronSchedule {
     val MIN_INTERVAL: Duration = Duration.ofMinutes(1)
     private val SHORTHAND = Regex("""^(\d+)([mh])$""")

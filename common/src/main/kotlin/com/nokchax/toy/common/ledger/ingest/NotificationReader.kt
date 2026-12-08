@@ -19,14 +19,12 @@ class NotificationReader(
 ) {
     private val log = KotlinLogging.logger {}
 
-    /** 원문을 지금 템플릿으로 읽는다 */
     fun read(raw: LedgerRawMessage): ParseResult = NotificationParser.parse(raw.body, raw.receivedAt, raw.sender, filters(), rules())
 
     fun payment(raw: LedgerRawMessage): ParseResult.Payment? = read(raw) as? ParseResult.Payment
 
     private fun filters(): List<NotificationFilter> = filterRepository.findAllByOrderById().map { NotificationFilter(it.type, it.values) }
 
-    /** 맞춰 볼 템플릿 (id 순). 잘못 저장된 템플릿은 건너뛴다 */
     private fun rules(): List<TemplateRule> = templateRepository.findAllByOrderById().mapNotNull(::ruleOrNull)
 
     private fun ruleOrNull(template: LedgerNotificationTemplate): TemplateRule? = try {
