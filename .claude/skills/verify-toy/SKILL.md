@@ -1,11 +1,11 @@
 ---
 name: verify-toy
-description: toy (텔레그램 크롤 봇 · 가계부) 를 운영과 떨어진 로컬 인스턴스(verify 프로필)로 띄워 사용자 경로로 몰고 증거를 남긴다. 결제 알림 웹훅(external /hook/notifications) → 원문 · 결제 · 질문 · 외화 환산(가짜 환율 서버), internal REST · MCP, 크롤러 실행(http · 원격 브라우저) → 알림 큐, external 화면 캡처(Playwright), 텔레그램 봇 명령(가짜 업데이트)을 확인할 때 쓴다. "실제 앱에서 되는지 보여 줘", 변경 후 동작 증명, PR 전 수동 확인에 쓴다. 운영 서버 · 운영 DB · 실제 텔레그램 봇에는 절대 붙지 않는다.
+description: toy (텔레그램 크롤 봇 · 가계부) 를 운영과 떨어진 로컬 인스턴스(verify 프로필)로 띄워 사용자 경로로 몰고 증거를 남긴다. 결제 알림 웹훅(web /hook/notifications) → 원문 · 결제 · 질문 · 외화 환산(가짜 환율 서버), api REST · MCP, 크롤러 실행(http · 원격 브라우저) → 알림 큐, web 화면 캡처(Playwright), 텔레그램 봇 명령(가짜 업데이트)을 확인할 때 쓴다. "실제 앱에서 되는지 보여 줘", 변경 후 동작 증명, PR 전 수동 확인에 쓴다. 운영 서버 · 운영 DB · 실제 텔레그램 봇에는 절대 붙지 않는다.
 ---
 
 # verify-toy
 
-toy 의 네 앱(`external` · `internal` · `bot` · `crawler`)을 **빈 실행 폴더**에서 `java -jar` 로 띄우고, 사용자가 쓰는 경로(웹훅 · REST · MCP)로 몰아 결과와 DB 부수 효과를 증거로 남긴다. 모든 단계는 `scripts/verify-toy` 하나로 한다. 저장소 루트에서 실행한다.
+toy 의 네 앱(`web` · `api` · `bot` · `crawler`)을 **빈 실행 폴더**에서 `java -jar` 로 띄우고, 사용자가 쓰는 경로(웹훅 · REST · MCP)로 몰아 결과와 DB 부수 효과를 증거로 남긴다. 모든 단계는 `scripts/verify-toy` 하나로 한다. 저장소 루트에서 실행한다.
 
 ```sh
 V=.claude/skills/verify-toy/scripts/verify-toy
@@ -15,9 +15,9 @@ $V help
 ## 격리 규칙 (먼저 읽는다)
 
 - **`./gradlew :<앱>:bootRun` 을 쓰지 않는다.** bootRun 은 저장소 루트에서 돌아서 루트의 진짜 `.env`(운영 키 · 토큰)와 `./data` H2 를 읽는다. 이 스킬은 bootJar 를 실행 폴더로 복사해 그 폴더에서 띄운다.
-- 앱은 `env -i` 로 띄운다. 셸의 `DB_URL` · `TOY_*` 는 넘어가지 않는다. 넣는 값은 `local,verify` 프로필, `SERVER_ADDRESS=127.0.0.1`, 실행마다 새로 만든 가짜 키(`verify-hook-…`, `verify-internal-…`), 가짜 네이버 client id, 로컬 가짜 환율 서버 주소, 로컬 가짜 구글 캘린더 주소와 실행마다 새로 만든 일회용 서비스 계정 키뿐이다. 텔레그램 토큰 · Anthropic · OpenSearch 값은 비운다.
-- `verify` 프로필은 앱 코드에 있다 (`common/.../config/VerifyProfile.kt`). 켜지면 external 은 루프백 요청을 로그인 없이 owner 로 들이고, bot 은 127.0.0.1 에 가짜 텔레그램 업데이트 입구를 연다. 앱은 `dev` · `prod` 프로필, H2 가 아닌 DB, 루프백이 아닌 `server.address` 와 함께면 **빈을 만들기 전에** 시작을 거부한다 (DB · Flyway 에 손대지 않음). 운영(프로필 `dev`)에서는 로그인 벽이 그대로이고 bot 입구가 없다는 것을 테스트가 고정한다 (`ExternalApplicationTest`, `BotApplicationTest`, `VerifyProfileGuardTest`).
-- DB 는 실행 폴더의 H2 파일(`instance/data/toy.mv.db`) 하나다. MySQL · NAS · 운영 MCP(`mcp__toy__*` 도구)는 쓰지 않는다. **세션에 붙어 있는 `toy` MCP 서버는 운영이다. 검증에 쓰지 않는다.** MCP 검증은 `$V mcp` 로 로컬 internal 에만 한다.
+- 앱은 `env -i` 로 띄운다. 셸의 `DB_URL` · `TOY_*` 는 넘어가지 않는다. 넣는 값은 `local,verify` 프로필, `SERVER_ADDRESS=127.0.0.1`, 실행마다 새로 만든 가짜 키(`verify-hook-…`, `verify-api-…`), 가짜 네이버 client id, 로컬 가짜 환율 서버 주소, 로컬 가짜 구글 캘린더 주소와 실행마다 새로 만든 일회용 서비스 계정 키뿐이다. 텔레그램 토큰 · Anthropic · OpenSearch 값은 비운다.
+- `verify` 프로필은 앱 코드에 있다 (`common/.../config/VerifyProfile.kt`). 켜지면 web 은 루프백 요청을 로그인 없이 owner 로 들이고, bot 은 127.0.0.1 에 가짜 텔레그램 업데이트 입구를 연다. 앱은 `dev` · `prod` 프로필, H2 가 아닌 DB, 루프백이 아닌 `server.address` 와 함께면 **빈을 만들기 전에** 시작을 거부한다 (DB · Flyway 에 손대지 않음). 운영(프로필 `dev`)에서는 로그인 벽이 그대로이고 bot 입구가 없다는 것을 테스트가 고정한다 (`WebApplicationTest`, `BotApplicationTest`, `VerifyProfileGuardTest`).
+- DB 는 실행 폴더의 H2 파일(`instance/data/toy.mv.db`) 하나다. MySQL · NAS · 운영 MCP(`mcp__toy__*` 도구)는 쓰지 않는다. **세션에 붙어 있는 `toy` MCP 서버는 운영이다. 검증에 쓰지 않는다.** MCP 검증은 `$V mcp` 로 로컬 api 에만 한다.
 - 크롤 대상은 `$V serve` 로 띄운 127.0.0.1 정적 페이지만 쓴다. 외부 사이트를 긁지 않는다. 원격 브라우저(컨테이너)에서는 같은 페이지를 `http://host.docker.internal:<포트>/…` 로 연다.
 - 환율: `launch` 가 가짜 환율 서버(`scripts/fake-fx.py`, 1 USD = 1400원)를 127.0.0.1 에 띄우고 `TOY_LEDGER_FX_BASE_URL` 을 그리로 돌린다. 외화 결제도 외부(Frankfurter)로 나가지 않는다. 받은 요청은 `$V fx-log` 로 본다.
 - 구글 캘린더: `launch` 가 가짜 구글 캘린더(`scripts/fake-gcal.py`)를 127.0.0.1 에 띄우고 `TOY_CALENDAR_BASE_URL` 을 그리로 돌린다. 일회용 서비스 계정 키의 `token_uri` 도 이 서버라 토큰 발급도 구글에 닿지 않는다. 캘린더 `verify-calendar` 에는 한국 시간 오늘 기준 고정 일정(6일 전 치과, 3일 전 회식, 어제~오늘 출장, 오늘 점심 약속, 3일 뒤 공연, 10~11일 뒤 휴가)이 있고 공휴일 캘린더는 비어 있다. 읽기만 한다 (일정 추가 · 수정 · 삭제는 405). 받은 요청은 `$V gcal-log` 로 본다.
@@ -27,16 +27,16 @@ $V help
 ## Launch
 
 ```sh
-$V build                       # 네 앱 bootJar. 일부만: $V build external internal
-$V launch                      # 기본: external internal. 네 앱 모두: $V launch external internal bot crawler
-$V launch external internal crawler --browser   # 원격 브라우저(compose 의 browser)도 띄운다 (-fetch browser 크롤)
+$V build                       # 네 앱 bootJar. 일부만: $V build web api
+$V launch                      # 기본: web api. 네 앱 모두: $V launch web api bot crawler
+$V launch web api crawler --browser   # 원격 브라우저(compose 의 browser)도 띄운다 (-fetch browser 크롤)
 ```
 
 - `--browser`: 저장소 `compose.yaml` 의 `browser` 서비스만 이 실행 전용 compose 프로젝트(`verify-toy-<run-id>`)로 띄운다 (`docker compose up -d browser`). 저장소 `.env` 대신 가짜 값 파일(`instance/compose/fake.env`)을 `--env-file` 로 준다. 앱 · DB 등 다른 서비스는 띄우지 않는다. docker 가 필요하다 (이 맥: `colima start`). compose 가 컨테이너 이름(`toy-browser`)과 포트(127.0.0.1:4444)를 고정하므로 이미 떠 있으면 충돌로 멈춘다. 그때는 그 컨테이너가 누구 것인지 확인하고, 이 실행 것이 아니면 건드리지 않는다.
 
 - JDK 25 가 필요하다. 셸의 `JAVA_HOME` 이 25 가 아니면 `/opt/homebrew/opt/openjdk@25` 를 쓴다 (`VERIFY_TOY_JAVA_HOME` 으로 지정 가능).
 - 실행 폴더: `~/.cache/verify-toy/<run-id>/` (`VERIFY_TOY_HOME` 으로 바꿈). 그 안에 `instance/`(jar · H2 · 로그 · 가짜 키 `verify.env`)와 `evidence/`.
-- 준비 = 각 앱 로그에 `Started <App>ApplicationKt` 가 찍히고(Flyway 마이그레이션 · 기본 템플릿 시드가 끝난 뒤) external · internal 은 `/health` 가 200. 빈 DB 에서 시작하고 시드 데이터(알림 템플릿 11개, 메신저 제외 필터)는 마이그레이션이 넣는다. 첫 시작은 앱마다 10초 안팎.
+- 준비 = 각 앱 로그에 `Started <App>ApplicationKt` 가 찍히고(Flyway 마이그레이션 · 기본 템플릿 시드가 끝난 뒤) web · api 는 `/health` 가 200. 빈 DB 에서 시작하고 시드 데이터(알림 템플릿 11개, 메신저 제외 필터)는 마이그레이션이 넣는다. 첫 시작은 앱마다 10초 안팎.
 - `launch` 는 준비되지 않으면 그 앱 로그 끝 40줄을 보여 주고 멈춘다. 그 뒤에도 `$V cleanup` 을 한다.
 
 ## Doctor
@@ -48,7 +48,7 @@ $V doctor
 읽기 전용. 하나라도 `FAIL` 이면 몰지 않고 원인부터 본다. 보는 것:
 - 실행 폴더에 `.env` 가 없다 (저장소 `.env` 를 읽지 않음)
 - 앱마다 pid 가 살아 있고 **이 실행 폴더의 jar** 를 돌린다, `local` · `verify` 프로필, Flyway 가 연 DB 가 `jdbc:h2:file:./data/toy` (MySQL 이면 FAIL)
-- external · internal 은 그 포트를 그 pid 가 **127.0.0.1 에만** 열고 `/health` 200
+- web · api 는 그 포트를 그 pid 가 **127.0.0.1 에만** 열고 `/health` 200
 - bot 은 `텔레그램에 연결하지 않음` 로그 (토큰이 비어 있음), 가짜 업데이트 입구를 그 pid 가 127.0.0.1 에만 연다
 - 가짜 환율 서버가 살아 있고 환율 주소가 127.0.0.1
 - `--browser` 면 `toy-browser` 컨테이너의 compose 프로젝트 라벨이 이 실행 것이고 `/status` 가 ready
@@ -61,10 +61,10 @@ $V doctor
 | 명령 | 사용자 경로 |
 |---|---|
 | `$V hook <기능> <단계> [--app 패키지] "<알림 본문>"` | 폰(MacroDroid)이 보내는 `POST /hook/notifications` (가짜 훅 키) |
-| `$V api <기능> <단계> <METHOD> <경로> ['<json>']` | internal REST (`/api/ledger/*`, `/api/crawls/*`) |
-| `$V mcp <기능> <단계> <도구> ['<json 인자>']` | internal MCP `POST /mcp` (initialize → tools/call). 응답은 SSE `data:` 줄 |
-| `$V web <기능> <단계> <경로>` | external 웹 페이지 GET (verify 프로필이라 owner 로 열림) |
-| `$V shot <기능> <단계> <경로> [폭] [높이]` | external 화면을 Playwright(설치된 Google Chrome)로 열어 `.png` · `.aria.txt` · `.blocked.txt`. 기본 폭 430 (휴대폰) |
+| `$V api <기능> <단계> <METHOD> <경로> ['<json>']` | api REST (`/api/ledger/*`, `/api/crawls/*`) |
+| `$V mcp <기능> <단계> <도구> ['<json 인자>']` | api MCP `POST /mcp` (initialize → tools/call). 응답은 SSE `data:` 줄 |
+| `$V web <기능> <단계> <경로>` | web 앱 페이지 GET (verify 프로필이라 owner 로 열림) |
+| `$V shot <기능> <단계> <경로> [폭] [높이]` | web 화면을 Playwright(설치된 Google Chrome)로 열어 `.png` · `.aria.txt` · `.blocked.txt`. 기본 폭 430 (휴대폰) |
 | `$V tg <기능> <단계> "/명령 …"` · `--reply-to <id>` · `--callback "<데이터>" <메시지 id>` | 텔레그램 사용자가 보낸 글 · 답장 · 버튼을 가짜 업데이트로 bot 에 넣고, 봇이 보냈을 답(`sendMessage` · `editMessageText`)을 JSON 으로 받는다. 발송 없음 |
 | `$V fx-log <기능> <단계>` | 가짜 환율 서버가 받은 요청 (외부 대신 여기로 왔다는 증거) |
 | `$V gcal-log <기능> <단계>` | 가짜 구글 캘린더가 받은 요청 (구글 대신 여기로 왔다는 증거) |

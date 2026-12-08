@@ -53,7 +53,7 @@ subprojects {
     }
 }
 
-val apps = setOf("bot", "crawler", "internal", "external")
+val apps = setOf("bot", "crawler", "api", "web")
 
 configure(subprojects.filter { it.name in apps }) {
     apply(plugin = "org.springframework.boot")

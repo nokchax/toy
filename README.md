@@ -1,7 +1,7 @@
 # toy
 
 등록한 페이지를 주기적으로 크롤해서, 조건에 맞는 새 항목이 생기면 텔레그램으로 알려주는 봇.
-텔레그램 봇 외에 REST API · MCP(인터널)와 웹 페이지(익스터널)로도 크롤을 다룬다.
+텔레그램 봇 외에 REST API · MCP(api)와 웹 페이지(web)로도 크롤을 다룬다.
 
 Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambots 10 (long polling) · Spring AI MCP 서버 2.0 · Anthropic Java SDK 3 (가계부 답 해석, bot 만)
 
@@ -13,17 +13,17 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 |---|---|---|
 | `bot` | 텔레그램 메시지 수신 · 명령 처리 · 발송. **텔레그램으로 보내는 유일한 앱** | 없음 |
 | `crawler` | 주기 크롤 실행. 결과와 알림을 DB 에 저장 | 없음 |
-| `internal` | 크롤 REST API (`/api/crawls`) · MCP 서버 (`/mcp`). API 키 필요, 외부 비공개 | 8090 |
-| `external` | 가계부(`/ledger`, 첫 화면: 한 달 합계 · 월별 막대 · 분류별(누르면 소분류 비율, 스위치로 그 소분류를 통계에서 뺌. 이 브라우저에만 저장) · 결제 목록) · 캘린더(`/calendar`: 한 달 달력 · 날짜별 일정) · 습관(`/habits`: 습관별 잔디(화면 폭만큼 최근 주) · 최근 1년 달성률 · 연속, 등록 · 수정 · 삭제 폼) · 크롤(`/crawls` 목록 · 상세) 웹 페이지 (로그인 필요, 휴대폰에서 좌우로 밀어 탭 이동), 결제 알림 수신 `/hook/notifications` (키 필요). 리버스 프록시로 외부 공개 | 8080 |
+| `api` | 크롤 REST API (`/api/crawls`) · MCP 서버 (`/mcp`). API 키 필요, 외부 비공개 | 8090 |
+| `web` | 가계부(`/ledger`, 첫 화면: 한 달 합계 · 월별 막대 · 분류별(누르면 소분류 비율, 스위치로 그 소분류를 통계에서 뺌. 이 브라우저에만 저장) · 결제 목록) · 캘린더(`/calendar`: 한 달 달력 · 날짜별 일정) · 습관(`/habits`: 습관별 잔디(화면 폭만큼 최근 주) · 최근 1년 달성률 · 연속, 등록 · 수정 · 삭제 폼) · 크롤(`/crawls` 목록 · 상세) 웹 페이지 (로그인 필요, 휴대폰에서 좌우로 밀어 탭 이동), 결제 알림 수신 `/hook/notifications` (키 필요). 리버스 프록시로 외부 공개 | 8080 |
 | `browser` | 계속 떠 있는 원격 브라우저 (`selenium/standalone-chromium`). 앱이 아니라 compose 서비스 | 4444 (127.0.0.1) |
 
 ## 흐름
 
 ```
-(A) 명령 · API   bot /cr add … · internal API · MCP ─▶ CrawlService ─▶ DB 에 설정 저장 (+ 지금 보이는 항목을 기준값으로)
+(A) 명령 · API   bot /cr add … · api REST · MCP ─▶ CrawlService ─▶ DB 에 설정 저장 (+ 지금 보이는 항목을 기준값으로)
 (B) 주기 실행     crawler 매분 ─▶ 실행할 크롤 선점 ─▶ 가져오기 → 뽑기 → 거르기 → 새 항목 판별 ─▶ 알림 큐 저장 (+ 값 추이)
 (C) 알림 발송     bot ─▶ 알림 큐 (5초마다, bot 안에서 생긴 알림은 바로) ─▶ TelegramSender ─▶ 텔레그램
-(D) 가계부 수신   폰 결제 알림 ─(MacroDroid)─▶ external /hook/notifications ─▶ LedgerIngestService ─▶ 원문 저장 → 파싱 → 가맹점 · 결제 · 질문
+(D) 가계부 수신   폰 결제 알림 ─(MacroDroid)─▶ web /hook/notifications ─▶ LedgerIngestService ─▶ 원문 저장 → 파싱 → 가맹점 · 결제 · 질문
 (E) 가계부 질문   bot 5초마다 ─▶ 질문 발송 (버튼: 최근 답 · 건너뛰기 · 안 묻기) ─▶ 답장 · 글 ─▶ 답 원문 저장
 (F) 답 해석       bot 10초마다 ─▶ 답 ─(Claude)─▶ 품목 · 분류 ─▶ 질문 메시지를 품목으로 바꿈. 질문 없이 보낸 지출은 수동 결제로
 ```
@@ -32,7 +32,7 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 - 이미 본 항목 · 보낼 알림 · 실행 기록은 한 트랜잭션으로 저장해서 알림이 유실되거나 중복되지 않는다.
 - 발송이 실패하면 알림 큐에 남아 1, 2, 4 … 분 간격으로 다시 보낸다.
 - 크롤이 연속 5번 실패하면 끄고 알린다.
-- 값 추이를 켠 크롤은 실행할 때마다 필터를 통과한 첫 항목의 숫자(가격 등)를 `crawl_values` 에 남긴다. 값이 그대로여도 남기고, 숫자가 없으면(품절 등) 원문만 남긴다. 실패한 실행은 남기지 않는다. 그래프는 익스터널 크롤 상세에서 본다.
+- 값 추이를 켠 크롤은 실행할 때마다 필터를 통과한 첫 항목의 숫자(가격 등)를 `crawl_values` 에 남긴다. 값이 그대로여도 남기고, 숫자가 없으면(품절 등) 원문만 남긴다. 실패한 실행은 남기지 않는다. 그래프는 web 크롤 상세에서 본다.
 - DB 의 불린 컬럼은 `'TRUE'` / `'FALSE'` 문자열로 저장한다 (`BooleanTextConverter`, `varchar(5)` + check 제약).
 - 가져오기는 크롤마다 고른다. 기본은 `HTTP`(Jsoup, HTML 만), `BROWSER` 는 `browser` 컨테이너에 붙어 JS 가 그린 뒤의 HTML 을 받는다.
   - 브라우저는 계속 떠 있고 요청마다 세션(탭)만 열고 닫는다. 앱을 배포해도 브라우저는 그대로다.
@@ -47,10 +47,10 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 | `common` | 라이브러리 | Entity · Repository · Flyway 마이그레이션 (`db/migration`) · 공통 설정 `toy-common.yaml`, 가계부 로직 (`common/ledger`), 크롤 엔진 (`FetcherRouter` → `HttpFetcher` · `BrowserFetcher` → `Extractor` → 필터 → `CrawlResultRecorder`), `CrawlClaimer`, `CrawlService` |
 | `bot` | 앱 | 텔레그램 수신 (`TelegramBot`), 명령어 (`@BotCommand` / `@SubCommand`), 발송 (`TelegramSender`, `NotificationDispatcher`), 가계부 질문 (`LedgerQuestionDispatcher`, `LedgerHandler`, `LedgerAnswerHandler`), 답 해석 (`LedgerInterpretJob`, `ClaudeAnswerInterpreter`) |
 | `crawler` | 앱 | `CrawlScheduler` |
-| `internal` | 앱 | `CrawlApiController` · `LedgerApiController` (REST), `CrawlTools` · `LedgerTools` (MCP 도구), `ApiKeyFilter` |
-| `external` | 앱 | `PageController` · `LedgerPageController` · `CalendarPageController` · `HabitPageController` + Thymeleaf 템플릿, `ThemePageController` (`/theme`: 테마 6개 미리보기 · 고르기, 브라우저 localStorage 에 저장), `swipe.js` (좌우로 밀어 탭 이동, 휴대폰에서는 양옆 탭을 미리 그려 둠), `CalendarEvents` (캘린더 일정 미리 받기: 1분 지나면 보여 주면서 뒤에서 새로, 30분 지나면 기다림), `ValueChart` (값 추이 SVG) · `MonthlyChart` (월별 합계 SVG), `SecurityConfig` (네이버 로그인, 허용한 회원 id 만) · `LoginController`, `HookController` · `HookKeyFilter` (결제 알림 수신) |
+| `api` | 앱 | `CrawlApiController` · `LedgerApiController` (REST), `CrawlTools` · `LedgerTools` (MCP 도구), `ApiKeyFilter` |
+| `web` | 앱 | `PageController` · `LedgerPageController` · `CalendarPageController` · `HabitPageController` + Thymeleaf 템플릿, `ThemePageController` (`/theme`: 테마 6개 미리보기 · 고르기, 브라우저 localStorage 에 저장), `swipe.js` (좌우로 밀어 탭 이동, 휴대폰에서는 양옆 탭을 미리 그려 둠), `CalendarEvents` (캘린더 일정 미리 받기: 1분 지나면 보여 주면서 뒤에서 새로, 30분 지나면 기다림), `ValueChart` (값 추이 SVG) · `MonthlyChart` (월별 합계 SVG), `SecurityConfig` (네이버 로그인, 허용한 회원 id 만) · `LoginController`, `HookController` · `HookKeyFilter` (결제 알림 수신) |
 
-크롤 엔진 · 서비스(`com.nokchax.toy.crawl`)는 `common` 에 있고 bot · crawler · internal 이 함께 쓴다 (봇의 `/cr test` · `/cr run` 은 봇이 직접 가져온다).
+크롤 엔진 · 서비스(`com.nokchax.toy.crawl`)는 `common` 에 있고 bot · crawler · api 가 함께 쓴다 (봇의 `/cr test` · `/cr run` 은 봇이 직접 가져온다).
 
 ## 명령어
 
@@ -112,7 +112,7 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 - 값 추이는 항목 글자에서 처음 나오는 숫자를 읽는다 (`2,249,000원` → 2249000). `10% 할인 2,249,000원` 처럼 다른 숫자가 앞에 있으면 selector 를 숫자 부분만 고르게 한다.
 - 가져오기: `http` (기본) · `browser` JS 로 내용을 그리는 페이지용. 느리고 무거우니 http 로 안 보일 때만 쓴다.
 
-## 인터널 API · MCP
+## api 앱 (REST API · MCP)
 
 모든 요청에 `Authorization: Bearer <TOY_INTERNAL_API_KEY>` (또는 `X-Api-Key`) 가 필요하다. `/health` 만 예외.
 
@@ -151,16 +151,16 @@ claude mcp add --transport http toy http://localhost:8090/mcp --header "Authoriz
 claude mcp add --transport http toy http://<NAS 내부망 IP>:8090/mcp --header "Authorization: Bearer <TOY_INTERNAL_API_KEY>"
 ```
 
-- NAS 의 인터널은 기본으로 `127.0.0.1` 에만 열린다. `TOY_INTERNAL_BIND_IP` 를 넣으면 그 주소로 열린다. 공유기 포트포워딩은 하지 않으므로 밖에서는 닿지 않는다.
+- NAS 의 api 는 기본으로 `127.0.0.1` 에만 열린다. `TOY_INTERNAL_BIND_IP` 를 넣으면 그 주소로 열린다. 공유기 포트포워딩은 하지 않으므로 밖에서는 닿지 않는다.
 - 내부망 안에서도 평문 HTTP 라 API 키가 그대로 오간다. 집 밖에서 쓰려면 VPN(Tailscale 등)을 따로 둔다.
 
-인터널 · 익스터널은 `TOY_OWNER_CHAT_ID` 의 크롤을 다룬다. 봇에서 쓰는 내 chat id 와 같게 두면 봇 · API · 웹이 같은 크롤을 본다.
+api · web 은 `TOY_OWNER_CHAT_ID` 의 크롤을 다룬다. 봇에서 쓰는 내 chat id 와 같게 두면 봇 · API · 웹이 같은 크롤을 본다.
 
 ## 구글 캘린더
 
 봇에 "내일 3시 치과 잡아줘", "이번 주 일정 뭐 있어?", "치과 4시로 옮겨줘", "치과 지워줘" 처럼 쓰면 claude-agent 가 MCP `calendar_*` 도구로 처리한다. 같은 일을 `/cal` 명령으로도 할 수 있다 (claude-agent 가 없어도 된다).
 
-- 코드는 `common/calendar` (bot · internal 이 함께 쓴다. RestClient 가 없는 crawler 에서는 뜨지 않는다).
+- 코드는 `common/calendar` (bot · api 가 함께 쓴다. RestClient 가 없는 crawler 에서는 뜨지 않는다).
 
 - 캘린더 하나(기본 캘린더)만 다룬다. DB 에는 저장하지 않고 구글 캘린더가 원본이다.
 - 조회(웹 · `/cal` · `calendar_list`)에는 구글 공개 공휴일 캘린더의 대한민국 공휴일 · 기념일을 섞는다 (`holiday`: PUBLIC 쉬는 날 · OBSERVANCE 기념일, 고칠 수 없음). 법정 공휴일 캘린더(`ko.south_korea.official#holiday…`)에 있는 날이 빨간 날. 한 해씩 하루 동안 기억하고, 못 불러오면 공휴일 없이 일정만 보여 준다. 캘린더 id 는 `toy.calendar.holiday-calendar-id` · `official-holiday-calendar-id`.
@@ -175,14 +175,14 @@ claude mcp add --transport http toy http://<NAS 내부망 IP>:8090/mcp --header 
 1. Google Cloud 콘솔에서 프로젝트를 고르고 **Google Calendar API** 를 사용 설정한다.
 2. IAM → 서비스 계정 만들기 (역할 없음) → 키 → JSON 키 추가 → 내려받기.
 3. 구글 캘린더 웹 → 내 캘린더 설정 → 특정 사용자와 공유 → 서비스 계정 이메일(`...@...iam.gserviceaccount.com`)을 **일정 변경** 권한으로 추가.
-4. NAS `.env` 에 넣고 internal 을 배포(재시작)한다.
+4. NAS `.env` 에 넣고 api 를 배포(재시작)한다.
 
 ```sh
 TOY_GOOGLE_CALENDAR_ID=<기본 캘린더면 구글 계정 이메일>
 TOY_GOOGLE_SERVICE_ACCOUNT_KEY=<base64 < key.json | tr -d '\n' 의 결과>
 ```
 
-둘 중 하나라도 비어 있으면 internal 은 그대로 뜨고 캘린더 도구만 "설정이 없다" 고 거절한다. 내려받은 키 파일은 넣은 뒤 지운다.
+둘 중 하나라도 비어 있으면 api 는 그대로 뜨고 캘린더 도구만 "설정이 없다" 고 거절한다. 내려받은 키 파일은 넣은 뒤 지운다.
 
 ## 습관
 
@@ -202,7 +202,7 @@ TOY_GOOGLE_SERVICE_ACCOUNT_KEY=<base64 < key.json | tr -d '\n' 의 결과>
 계획 전체는 [docs/ledger-plan.md](docs/ledger-plan.md). 지금은 알림 원문을 받아 결제로 만드는 단계까지 있다.
 
 ```
-POST /hook/notifications                 (external, 리버스 프록시로 공개된 주소)
+POST /hook/notifications                 (web, 리버스 프록시로 공개된 주소)
 Authorization: Bearer <TOY_HOOK_API_KEY>
 X-Source-App: <알림을 보낸 앱>            (선택)
 Content-Type: text/plain
@@ -237,8 +237,8 @@ Content-Type: text/plain
 
 **① 상주 Claude Code 세션** (`claude-agent` 컨테이너, `ops/claude-agent`)
 - 채팅마다 `claude -p --input-format stream-json` 프로세스 하나를 띄워 두고 글을 넘긴다. 대화를 기억해서 "방금 것" 을 안다. 20턴 · 12시간 · 컨텍스트 60k 토큰을 넘으면 다음 글에서, 턴이 실패하면 새 세션.
-- 도구 목록은 세션을 띄울 때 받는다. internal 을 배포하면 워크플로가 `claude-agent` 를 재시작해 새 도구가 바로 보인다 (대화 기억은 초기화). 새 도구는 `AUTO_TOOLS` 에 넣기 전까지 🔐 확인을 거친다.
-- 도구는 toy MCP(internal)만 (`--tools ToolSearch`, `--strict-mcp-config`). 가계부 · 크롤 · 로그를 쓴다. 주문내역 브라우저 · `reprocess_ledger` 같은 운영 도구는 뺀다 (`HIDDEN_TOOLS`).
+- 도구 목록은 세션을 띄울 때 받는다. api 를 배포하면 워크플로가 `claude-agent` 를 재시작해 새 도구가 바로 보인다 (대화 기억은 초기화). 새 도구는 `AUTO_TOOLS` 에 넣기 전까지 🔐 확인을 거친다.
+- 도구는 toy MCP(api)만 (`--tools ToolSearch`, `--strict-mcp-config`). 가계부 · 크롤 · 로그를 쓴다. 주문내역 브라우저 · `reprocess_ledger` 같은 운영 도구는 뺀다 (`HIDDEN_TOOLS`).
 - 도구 설명은 처음에 넘기지 않고 쓸 때 ToolSearch 로 불러온다 (`ENABLE_TOOL_SEARCH`). 새 세션의 기본 입력이 약 11.7k → 3.7k 토큰으로 준다. 처음 쓰는 도구는 모델 호출이 한 번 늘어난다.
 - 조회와 되돌릴 수 있는 가계부 기록(답 달기 · 직접 기록 · 품목 고치기 등)은 바로 한다. 그 밖의 도구(지우기 · 취소 · 크롤 등록 · 끄기 등)는 권한 게이트(`gate.mjs`, `--permission-prompt-tool`)를 거쳐 bot 이 "🔐 이렇게 할까옹?" ▶ 실행 / ✋ 그만 버튼으로 묻는다 (`/lg agentok · agentno`, 10분 지나면 하지 않음).
 - 봇 기능(가계부 · 크롤 · 봇 동작)과 상관없는 글(인사 · 잡담 · 일반 질문 · 글쓰기 등)은 도구 없이 대화하듯 답한다. 웹 검색은 못 하니 최신 정보는 모른다고 답한다.
@@ -292,7 +292,7 @@ Content-Type: text/plain
   - 환율: Frankfurter (`api.frankfurter.dev`, 유럽중앙은행 기준 환율, 키 없음). 통화와 날짜만 보낸다. 주말 · 휴일 결제는 직전 영업일 환율.
   - 같은 날짜 환율은 `ledger_fx_rates` 에 저장해 다시 묻지 않는다.
   - API 가 실패해도 결제는 저장되고 원화 금액만 비어 있다. bot 이 1시간마다 비어 있는 것만 다시 환산한다 (`LedgerFxJob`).
-  - 그래서 external 도 외부(환율 API)로 요청을 보낸다 (LLM 은 여전히 bot 에서만).
+  - 그래서 web 도 외부(환율 API)로 요청을 보낸다 (LLM 은 여전히 bot 에서만).
   - 카드 해외 수수료는 `TOY_LEDGER_FX_FEE_RATE` (0.015 = 1.5%, 기본 0) 만큼 환율에 더한다. 실제 청구액과는 수수료 · 매입일 환율만큼 차이가 난다.
 - `/lg list` 합계 · 분류별 소계는 원화 금액으로 낸다 (`합계 28,342원 (외화 환산 포함)`, `ANTHROPIC 5.5 USD (≈7,342원)`). 환산 전이면 `+ 5.5 USD (환산 전)` 으로 따로 적는다.
 - `TOY_HOOK_API_KEY` 는 `TOY_INTERNAL_API_KEY` 와 다른 값으로 둔다 (폰에 두는 키라서). 비어 있으면 모든 요청을 거부한다.
@@ -323,9 +323,9 @@ Content-Type: text/plain
 - 레벨: `com.nokchax.toy` 는 INFO, 라이브러리는 WARN.
 - 진입점에서 MDC 필드를 붙여 앱이 달라도 한 결제의 로그를 이어 본다 (`common/logging/LogContext.kt` 의 `LogFields`).
   - 스케줄 작업: `job`, `runId` · 결제 · 질문 · 원문 · 크롤 · 알림: `transactionId`, `questionId`, `rawMessageId`, `crawlId`, `notificationId`
-  - 텔레그램: `chatId`, `updateId`, `command` · 웹 요청(internal · external): `requestId` · MCP 도구: `tool` · Claude 호출: `apiCallLogId`
+  - 텔레그램: `chatId`, `updateId`, `command` · 웹 요청(api · web): `requestId` · MCP 도구: `tool` · Claude 호출: `apiCallLogId`
 - 로그 필드: 메시지는 사람이 읽을 짧은 글, 값은 모두 JSON 필드로 넣는다 (메시지에 보이는 값도 필드에 따로 있다). 필드 이름은 MDC 와 같이 camelCase 한 단계 (`requestUri`, `telegramText` …). 콘솔에는 메시지만 보인다.
-- 웹 요청(internal · external, `RequestLogFilter`): 끝날 때 한 줄, 메시지는 콘솔에서 읽을 요약 (`POST /mcp → 200 (12ms)`). 같은 값은 아래 필드에도 있다.
+- 웹 요청(api · web, `RequestLogFilter`): 끝날 때 한 줄, 메시지는 콘솔에서 읽을 요약 (`POST /mcp → 200 (12ms)`). 같은 값은 아래 필드에도 있다.
   - 필드: `requestMethod` · `requestUri` · `requestParam`(쿼리) · `requestIp` · `requestHeader` · `requestBody` · `responseStatus` · `responseHeader` · `responseBody` · `elapsedTime`(ms)
   - 헤더는 JSON 글 하나로 (`{"content-type":"application/json", …}`), 헤더마다 OpenSearch 필드가 생기지 않게. 키 · 쿠키 헤더와 로그인 쿼리 값은 `***`.
   - `/mcp` 는 응답이 SSE 라 요청 본문(JSON-RPC)만, 도구가 돌려준 값은 `McpToolLogAspect` 가 `mcpResult` 로 남긴다 (메시지 "MCP 도구 성공 · 거절 · 실패", 도구 이름은 MDC `tool`, `elapsedTime`, 거절 이유 `mcpError`).
@@ -347,20 +347,20 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home
 cp .env.example .env && chmod 600 .env   # 프로젝트 루트. 필요한 값을 채운다
 ./gradlew :bot:bootRun                   # local 프로필: ./data 에 H2 파일 DB
 ./gradlew :crawler:bootRun               # 다른 터미널에서. 네 앱이 같은 H2 파일을 함께 연다
-./gradlew :internal:bootRun              # http://localhost:8090
-./gradlew :external:bootRun              # http://localhost:8080
+./gradlew :api:bootRun              # http://localhost:8090
+./gradlew :web:bootRun              # http://localhost:8080
 ```
 
 - 앱이 프로젝트 루트의 `.env` 를 직접 읽는다 (`spring.config.import: optional:file:.env[.properties]`). 같은 이름의 환경변수가 있으면 환경변수가 우선한다.
 - 브라우저로 가져오기를 로컬에서 쓰려면 `docker compose up -d browser` 후 `.env` 에 `TOY_CRAWL_BROWSER_URL=http://localhost:4444`.
 - 토큰 없이 띄우면 bot 은 텔레그램 연결 없이 뜬다 (알림은 큐에 남는다).
 - 운영과 떨어진 인스턴스로 동작을 확인할 때(에이전트 검증)는 `.claude/skills/verify-toy/` 를 쓴다. 루트 `.env` · `./data` 를 읽지 않는 빈 폴더에서 가짜 키로 띄운다.
-  - 이때 켜는 `verify` 프로필은 external 화면을 로그인 없이 owner 로 열고(루프백 요청만), bot 에 가짜 텔레그램 업데이트 입구(127.0.0.1)를 연다. `dev` · `prod` 프로필, H2 가 아닌 DB, `server.address` 가 127.0.0.1 이 아니면 앱이 시작하지 않는다 (`VerifyProfile`). 운영 `.env` 에 넣지 않는다.
+  - 이때 켜는 `verify` 프로필은 web 화면을 로그인 없이 owner 로 열고(루프백 요청만), bot 에 가짜 텔레그램 업데이트 입구(127.0.0.1)를 연다. `dev` · `prod` 프로필, H2 가 아닌 DB, `server.address` 가 127.0.0.1 이 아니면 앱이 시작하지 않는다 (`VerifyProfile`). 운영 `.env` 에 넣지 않는다.
 - `TOY_TELEGRAM_ALLOWED_CHAT_IDS` 를 비워두고 봇에 `/help` 를 보내면 내 chat id 를 알려준다.
 - 같은 봇 토큰으로 로컬과 NAS 에서 동시에 띄우지 않는다 (텔레그램은 토큰당 연결 하나만 허용). 로컬 개발은 테스트용 봇 토큰으로.
 
 ## 다음 단계
 
 - 브라우저 Fetcher 로 로그인이 필요한 페이지 (지금은 JS 렌더링만)
-- 익스터널 페이지에서 크롤 수정 (지금은 읽기 전용)
+- web 페이지에서 크롤 수정 (지금은 읽기 전용)
 - 사이트별 요청 간격 제한, 오래된 `crawl_items` · `crawl_histories` 정리

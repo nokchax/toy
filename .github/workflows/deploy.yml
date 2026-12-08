@@ -22,7 +22,7 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          if ! [[ "$TAG" =~ ^v[0-9]{2}\.[0-9]{2}\.[0-9]{2}\.[0-9]{2}(-(b|cr|i|e))*$ ]]; then
+          if ! [[ "$TAG" =~ ^v[0-9]{2}\.[0-9]{2}\.[0-9]{2}\.[0-9]{2}(-(b|cr|a|w))*$ ]]; then
             echo "배포 태그 형식이 아님: $TAG (예: v26.11.24.01, v26.11.24.02-b-cr)"; exit 1
           fi
 
@@ -37,12 +37,12 @@ jobs:
             case "$code" in
               b) app=bot ;;
               cr) app=crawler ;;
-              i) app=internal ;;
-              e) app=external ;;
+              a) app=api ;;
+              w) app=web ;;
             esac
             [[ " $services " == *" $app "* ]] || services="$services $app"
           done
-          services="${services:- bot crawler internal external}"
+          services="${services:- bot crawler api web}"
           echo "배포 대상:$services"
           echo "services=${services# }" >> "$GITHUB_OUTPUT"
 
@@ -100,9 +100,9 @@ jobs:
       - name: Start claude agent
         run: |
           docker compose -p "$APP" --env-file "$APP_HOME/.env" up -d --build claude-agent
-          if [[ " $SERVICES " == *" internal "* ]]; then
+          if [[ " $SERVICES " == *" api "* ]]; then
             docker compose -p "$APP" --env-file "$APP_HOME/.env" restart claude-agent
-            echo "internal 을 배포해서 claude-agent 세션을 새로 시작함"
+            echo "api 를 배포해서 claude-agent 세션을 새로 시작함"
           fi
       - name: Start log stack
         run: |
@@ -112,6 +112,6 @@ jobs:
             docker logs "$setup" 2>&1 | tail -20
             [ "$code" = 0 ] || { echo "$setup 실패 (exit $code)"; exit 1; }
           done
-      # 포트 열은 찍지 않는다. internal 은 NAS .env 의 내부망 주소(TOY_INTERNAL_BIND_IP)로 열 수 있다
+      # 포트 열은 찍지 않는다. api 는 NAS .env 의 내부망 주소(TOY_INTERNAL_BIND_IP)로 열 수 있다
       - name: Show status
         run: docker compose -p "$APP" --env-file "$APP_HOME/.env" ps --format 'table {{.Name}}\t{{.Image}}\t{{.Status}}'
