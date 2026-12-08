@@ -1,5 +1,5 @@
 dependencies {
-    implementation(project(":crawl-core"))
+    implementation(project(":common"))
     testImplementation(testFixtures(project(":common")))
     implementation("org.telegram:telegrambots-longpolling:10.3.0")
     implementation("org.telegram:telegrambots-client:10.3.0")

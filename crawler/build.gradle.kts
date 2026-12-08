@@ -1,3 +1,3 @@
 dependencies {
-    implementation(project(":crawl-core"))
+    implementation(project(":common"))
 }
