@@ -17,11 +17,6 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.Semaphore
 
-/**
- * 매분 0초에 실행할 크롤을 골라 가상 스레드로 돌린다.
- * "next_run_at <= 지금" 으로 고르기 때문에 재시작 중 놓친 크롤도 다음 tick 에 실행된다.
- * 알림은 알림 큐에 쌓기만 하고, 텔레그램 발송은 bot 앱이 한다.
- */
 @Component
 class CrawlScheduler(
     private val claimer: CrawlClaimer,

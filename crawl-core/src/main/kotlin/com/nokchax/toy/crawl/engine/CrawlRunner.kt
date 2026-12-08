@@ -19,10 +19,6 @@ import org.springframework.stereotype.Component
 import java.time.Clock
 import java.time.ZonedDateTime
 
-/**
- * 크롤 하나를 실행한다: 가져오기 → 뽑기 → (Recorder) 거르기 → 새 항목 판별 → 알림 저장.
- * 네트워크 작업은 트랜잭션 밖에서 하고, 결과 저장만 트랜잭션으로 묶는다.
- */
 @Component
 class CrawlRunner(
     private val crawlRepository: CrawlRepository,
@@ -60,9 +56,8 @@ class CrawlRunner(
         recorder.recordFailure(crawl, startedAt, error)
     }
 
-    /** 페이지를 가져와 selector 로 항목을 뽑는다 (저장하지 않는다). 가져오지 못하면 FetchException */
     fun items(url: String, selector: String, selectorType: SelectorType, fetchMethod: FetchMethod): List<ExtractedItem> {
         val page = fetcher.fetch(FetchRequest(url, fetchMethod, WaitFor(selector, selectorType)))
-        return extractor.extract(page.html, page.url, selector, selectorType)
+        return extractor.extract(page.html, page.finalUrl, selector, selectorType)
     }
 }

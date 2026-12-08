@@ -17,7 +17,6 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
 import java.time.ZonedDateTime
 
-/** 등록 → 실행 → 새 항목 판별 → 알림 큐 저장 까지 실제 DB(H2)로 확인한다. */
 @SpringBootTest
 @Import(FakeFetcherConfig::class)
 class CrawlFlowTest(
@@ -79,7 +78,6 @@ class CrawlFlowTest(
         assertThat(message.chatId).isEqualTo(chatId)
         assertThat(message.body).contains("모니터 특가", "https://shop.example.com/p/4").doesNotContain("충전기", "마우스")
 
-        // 다음 실행에서는 이미 본 글이라 알리지 않는다
         val second = runner.run(crawl.id)
         assertThat(second.notifiedCount).isZero()
         assertThat(notificationRepository.count()).isEqualTo(1)
@@ -128,7 +126,6 @@ class CrawlFlowTest(
         assertThat(notificationRepository.findAll().single().body)
             .contains("이전: 2,249,000원", "현재: 2,204,000원", "변동: -45,000 (-2.0%)")
 
-        // 같은 값이면 다시 알리지 않고, 다음 변동은 직전 값 기준으로 비교한다
         runner.run(crawl.id)
         fetcher.page(url, price("2,300,000"))
         runner.run(crawl.id)
@@ -251,7 +248,6 @@ class CrawlFlowTest(
         fetcher.page(url, board("a"))
         val crawl = register()
 
-        // 브라우저로 보면 JS 로 그린 항목 b 가 더 보인다고 가정
         fetcher.page(url, board("b", "a"))
         val changed = crawlService.changeFetchMethod(chatId, crawl.id, FetchMethod.BROWSER)
 

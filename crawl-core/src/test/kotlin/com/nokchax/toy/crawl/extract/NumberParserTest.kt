@@ -20,12 +20,12 @@ class NumberParserTest {
         ],
     )
     fun `처음 나오는 숫자를 읽는다`(text: String, expected: String) {
-        assertThat(NumberParser.parse(text)).isEqualByComparingTo(BigDecimal(expected))
+        assertThat(NumberParser.parseFirstNumber(text)).isEqualByComparingTo(BigDecimal(expected))
     }
 
     @ParameterizedTest
     @CsvSource("품절", "가격 문의", "''", "12345678901234567")
     fun `숫자가 없거나 너무 크면 null`(text: String) {
-        assertThat(NumberParser.parse(text)).isNull()
+        assertThat(NumberParser.parseFirstNumber(text)).isNull()
     }
 }

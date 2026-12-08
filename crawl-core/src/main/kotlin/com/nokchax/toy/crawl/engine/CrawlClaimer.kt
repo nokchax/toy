@@ -9,7 +9,6 @@ import java.time.ZonedDateTime
 class CrawlClaimer(
     private val crawlRepository: CrawlRepository,
 ) {
-    /** 실행할 때가 된 크롤을 찾아 다음 실행 시각을 먼저 옮기고(선점) id 를 돌려준다. */
     @Transactional
     fun claimDue(now: ZonedDateTime): List<Long> = crawlRepository.findDue(now).filter { crawl ->
         crawlRepository.claim(crawl.id, now, crawl.nextRunAfter(now)) == 1

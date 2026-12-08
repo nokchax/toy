@@ -9,18 +9,12 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZonedDateTime
 
-/**
- * 네이버페이 결제내역 읽기 (docs/ledger-plan.md "네이버페이에서 읽는 곳").
- * 화면 글자가 아니라 페이지가 쓰는 JSON 을 브라우저 안에서 불러, 필요한 필드만 골라 받는다 (배송지 · 연락처는 받지 않는다).
- */
 @Component
 class NaverPayCollector(
     private val clock: Clock,
 ) {
-    /** 결제내역 첫 페이지 (최근 결제부터). 로그인이 풀렸으면 OrderLoginRequiredException */
     fun recentPayments(session: BrowserSession): List<NaverPayment> = items(session, HISTORY_URL, "결제내역 응답이 없음", "결제내역을 읽지 못함", LIST_SCRIPT).mapNotNull { it.toPayment() }
 
-    /** 네이버 주문(ORDER)의 품목. 주문 상세 페이지를 연다 */
     fun orderItems(session: BrowserSession, orderNo: String): List<NaverOrderItem> = items(session, "$ORDER_DETAIL_URL$orderNo", "주문 상세 응답이 없음", "주문 상세를 읽지 못함", DETAIL_SCRIPT, orderNo).map {
         NaverOrderItem(
             name = it["name"]?.toString().orEmpty(),
@@ -29,7 +23,6 @@ class NaverPayCollector(
         )
     }
 
-    /** 페이지를 열고 그 안에서 script 를 돌려 { items } 를 받는다. 로그인이 풀렸거나 { error } 면 예외 */
     private fun items(session: BrowserSession, url: String, noResponse: String, unreadable: String, script: String, vararg args: Any): List<Map<*, *>> {
         session.open(url)
         if (session.url.contains(LOGIN_HOST)) throw OrderLoginRequiredException("네이버 로그인이 풀렸다")
@@ -38,7 +31,6 @@ class NaverPayCollector(
         return (result["items"] as? List<*>).orEmpty().filterIsInstance<Map<*, *>>()
     }
 
-    /** 질문의 답으로 다는 품목 요약. 품목이 있으면 품목마다 이름 · 수량 · 금액 */
     fun toOrder(payment: NaverPayment, items: List<NaverOrderItem>): CollectedOrder {
         val lines = items.ifEmpty { listOf(NaverOrderItem(payment.name, 1, payment.amount)) }
             .joinToString(", ") { item ->
@@ -110,7 +102,6 @@ class NaverPayCollector(
             })().catch(e => done({ error: String(e) }));
         """
 
-        /** 주문 상세 JSON 에서 품목 이름 · 수량 · 금액만 */
         private const val DETAIL_SCRIPT = """
             const done = arguments[arguments.length - 1];
             fetch('/orderApi/orderSheet/detail/?orderNo=' + encodeURIComponent(arguments[0]), { credentials: 'include' })
@@ -123,7 +114,6 @@ class NaverPayCollector(
     }
 }
 
-/** 결제내역 한 줄. serviceType: ORDER(네이버 주문, 상세에 품목) · SIMPLE_PAYMENT(외부 쇼핑몰) · CONTENTS */
 data class NaverPayment(
     val id: String,
     val serviceType: String,
@@ -142,8 +132,6 @@ data class NaverOrderItem(
     val amount: BigDecimal?,
 )
 
-/** 로그인이 풀려 로그인 페이지로 돌아갔다. 사람이 다시 로그인해야 한다 */
 class OrderLoginRequiredException(message: String) : RuntimeException(message)
 
-/** 응답 형식이 바뀌었거나 읽지 못했다 */
 class OrderReadException(message: String) : RuntimeException(message)

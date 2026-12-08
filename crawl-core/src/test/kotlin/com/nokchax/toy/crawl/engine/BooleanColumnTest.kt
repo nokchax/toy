@@ -17,7 +17,6 @@ import org.springframework.context.annotation.Import
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.jdbc.core.JdbcTemplate
 
-/** 불린 컬럼이 DB 에 'TRUE' / 'FALSE' 로 저장되는지 확인한다 (BooleanTextConverter) */
 @SpringBootTest
 @Import(FakeFetcherConfig::class)
 class BooleanColumnTest(
