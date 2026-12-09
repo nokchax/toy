@@ -1,6 +1,6 @@
 # 결제 알림 수신 (핵심 흐름)
 
-폰(MacroDroid)이 카드 · 은행 앱 알림 본문을 web `/hook/notifications` 로 보내면, toy 는 원문을 `ledger_raw_messages` 에 저장하고 알림 템플릿으로 읽어 가맹점(`ledger_merchants`)과 결제(`ledger_transactions`)를 만들고, 결제마다 질문(`ledger_questions`, `WAITING`)을 만든다. 같은 앱의 같은 알림은 한 번만 저장하고, 키가 틀리면 거부하며, 맞는 템플릿이 없는 새 형식은 원문을 `PENDING` 으로 두고 템플릿 승인을 기다린다.
+폰(MacroDroid)이 카드 · 은행 앱 알림 본문을 web `/hook/notifications` 로 보내면, toy 는 원문을 `ledger_raw_messages` 에 저장하고 알림 템플릿으로 읽어 가맹점(`ledger_merchants`)과 결제(`ledger_transactions`)를 만들고, 결제마다 질문(`ledger_questions`, `WAITING`)을 만든다. 같은 앱의 같은 알림은 10분 안에 다시 오면 한 번만 저장하고, 키가 틀리면 거부하며, 맞는 템플릿이 없는 새 형식은 원문을 `PENDING` 으로 두고 템플릿 승인을 기다린다.
 
 ## Sub-features
 
@@ -39,7 +39,7 @@ Preconditions:
 - 빈 DB 에도 기본 템플릿 11개가 있다. 아무 형식이나 보내면 `PENDING` 으로 멈춘다. 핵심 흐름 증명에는 위의 신한 승인 문자처럼 기본 템플릿과 맞는 본문을 쓴다. 현대카드 등 템플릿 없는 형식은 `ingest-new-format` 레시피로만 쓴다.
 - 새 형식 초안 승인은 원래 bot 의 예/아니오 버튼(`ledger_answer_template`)이다. 이 레시피는 MCP `ledger_add_template` 로 템플릿을 넣으므로 bot 승인 버튼 경로는 검증하지 않은 것이다.
 - `X-Source-App` 이 메신저(`com.Slack`, `org.telegram.messenger`, `com.discord` …)면 기본 필터에 걸린다. 카드 알림에는 쓰지 않는다.
-- 중복 판정은 앱 + 본문 해시다. 같은 본문이라도 `--app` 이 다르면 새 건으로 저장된다 (README 의 "두 경로로 받으면 두 건").
+- 중복 판정은 앱 + 본문 해시에 받은 시각 10분 창이다 (10분 이상 떨어진 같은 글자는 새 원문). 같은 본문이라도 `--app` 이 다르면 새 건으로 저장된다 (README 의 "두 경로로 받으면 두 건").
 - 외화 환율은 `launch` 가 띄운 가짜 환율 서버(1 USD = 1400원, 모든 통화 같은 값)에서 온다. 실제 환율 값 · Frankfurter 응답 형식 변화 · 주말 직전 영업일 처리는 검증하지 않는다 (가짜 서버는 요청한 날짜를 그대로 돌려준다). 같은 날짜 환율은 `ledger_fx_rates` 에 저장돼 두 번째 결제부터는 요청이 없다.
 - 운영 환율 주소는 `TOY_LEDGER_FX_BASE_URL` 기본값(`https://api.frankfurter.dev/v1`) 그대로다. verify 인스턴스만 127.0.0.1 로 바꾼다.
 - 질문은 `WAITING` 에서 멈춘다. 질문 발송 · 답 · 답 해석(Claude)은 텔레그램 · Anthropic 키가 없어 로컬에서 검증하지 않는다.

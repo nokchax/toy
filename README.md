@@ -211,7 +211,7 @@ Content-Type: text/plain
 ```
 
 - 응답은 `{"status": "saved" | "duplicate" | "empty"}` 뿐이고 저장한 데이터는 돌려주지 않는다. 키가 틀리면 401, 4000자를 넘으면 413, IP 하나가 1분에 30번을 넘기면 429.
-- charset 이 없어도 UTF-8 로 읽는다. 같은 앱의 같은 알림은 한 번만 저장한다 (`ledger_raw_messages.body_hash`).
+- charset 이 없어도 UTF-8 로 읽는다. 같은 앱의 같은 알림이 10분 안에 다시 오면 한 번만 저장한다 (`ledger_raw_messages.body_hash`, `received_slot`). 그보다 늦게 온 같은 글자는 새 원문이다.
 - 받으면 원문을 저장한 뒤 바로 `NotificationParser` 로 읽어 가맹점(`ledger_merchants`)과 결제(`ledger_transactions`)를 만든다.
   - 카드사별 형식에 맞추지 않고 승인/취소 · 금액(원 · 쉼표 · 외화) · 날짜와 시각 · 카드 · 할부를 찾아 지운 뒤, 남은 마지막 덩어리를 가맹점으로 본다.
   - 결과는 원문의 `parse_status` 로 남는다: `PARSED` 결제로 만듦 · `IGNORED` 결제 아님(광고 · 청구 안내 · 거절) · `FAILED` 못 읽음 (사유는 `parse_error`).
