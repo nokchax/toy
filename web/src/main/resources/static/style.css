@@ -206,6 +206,7 @@ h2 { font-size: 18px; margin: 56px 0 12px; }
 
 .day { font-size: 13px; color: var(--faint); margin: 20px 0 4px; }
 .item { display: flex; align-items: center; gap: 14px; padding: 12px 0; color: var(--fg); }
+.item[hidden] { display: none; }
 a.item:hover { text-decoration: none; background: var(--soft); }
 .avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--accent-bg); color: var(--accent); display: grid; place-items: center; font-weight: 700; flex: none; }
 .item.dim, .item.dim .avatar { color: var(--faint); }
