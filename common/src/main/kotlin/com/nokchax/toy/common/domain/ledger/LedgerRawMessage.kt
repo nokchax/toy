@@ -10,6 +10,7 @@ import jakarta.persistence.Table
 import org.springframework.data.domain.Limit
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Query
+import java.time.Duration
 import java.time.ZonedDateTime
 
 @Entity
@@ -34,6 +35,9 @@ class LedgerRawMessage(
     @Column(nullable = false)
     val receivedAt: ZonedDateTime,
 ) : BaseEntity() {
+
+    @Column
+    val receivedSlot: Long? = receivedAt.toEpochSecond() / REPEAT_WINDOW.seconds
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
@@ -65,6 +69,8 @@ class LedgerRawMessage(
         const val SENDER_LENGTH = 64
         const val BODY_LENGTH = 4000
         private const val ERROR_LENGTH = 1000
+
+        val REPEAT_WINDOW: Duration = Duration.ofMinutes(10)
     }
 }
 
@@ -81,7 +87,7 @@ enum class LedgerParseStatus {
 }
 
 interface LedgerRawMessageRepository : JpaRepository<LedgerRawMessage, Long> {
-    fun existsByChatIdAndBodyHash(chatId: Long, bodyHash: String): Boolean
+    fun existsByChatIdAndBodyHashAndReceivedAtGreaterThanAndReceivedAtLessThan(chatId: Long, bodyHash: String, from: ZonedDateTime, to: ZonedDateTime): Boolean
 
     fun findAllByChatIdOrderByIdDesc(chatId: Long): List<LedgerRawMessage>
 

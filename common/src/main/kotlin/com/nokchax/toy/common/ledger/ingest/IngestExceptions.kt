@@ -1,6 +1,7 @@
 package com.nokchax.toy.common.ledger.ingest
 
 import com.nokchax.toy.common.domain.ledger.LedgerParseStatus
+import com.nokchax.toy.common.domain.ledger.LedgerRawMessage
 import com.nokchax.toy.common.exception.BotException
 
 class InvalidNotificationException(message: String) : BotException(message) {
@@ -11,7 +12,7 @@ class InvalidNotificationException(message: String) : BotException(message) {
 
         fun empty() = InvalidNotificationException("알림 내용이 비었다옹")
 
-        fun duplicate() = InvalidNotificationException("같은 앱의 같은 알림이 이미 있다옹")
+        fun duplicate() = InvalidNotificationException("같은 앱의 같은 알림을 ${LedgerRawMessage.REPEAT_WINDOW.toMinutes()}분 안에 이미 받았다옹")
 
         fun notDismissed(rawMessageId: Long, status: LedgerParseStatus) = InvalidNotificationException("지운 결제가 아니다옹 (원문 #$rawMessageId: $status)")
     }

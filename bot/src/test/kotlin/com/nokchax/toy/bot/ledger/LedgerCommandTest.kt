@@ -118,7 +118,7 @@ class LedgerCommandTest(
         assertThat(receivedAt.monthValue to receivedAt.hour).isEqualTo(12 to 6)
         assertThat(transactionRepository.count()).isZero()
 
-        assertThat(send("/lg rawadd -app SOL 출금 50,000원 110123456789 입출금(1234) 12.03 06:00").text).contains("같은 앱의 같은 알림이 이미 있다옹")
+        assertThat(send("/lg rawadd -at \"12-03 06:05\" -app SOL 출금 50,000원 110123456789 입출금(1234) 12.03 06:00").text).contains("같은 앱의 같은 알림을 10분 안에 이미 받았다옹")
         assertThat(send("/lg rawadd -at 어제 출금 1,000원").text).contains("받은 시각은")
         assertThat(send("/lg rawadd").text).startsWith("/ledger rawadd")
     }

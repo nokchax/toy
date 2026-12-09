@@ -79,8 +79,8 @@ class LedgerIngestService(
     }
 
     private fun saveNew(raw: LedgerRawMessage): LedgerRawMessage? {
-        if (rawMessageRepository.existsByChatIdAndBodyHash(raw.chatId, raw.bodyHash)) {
-            log.info { "같은 알림을 이미 받음 (앱=${raw.sender})" }
+        if (repeated(raw)) {
+            log.info { "같은 알림을 ${LedgerRawMessage.REPEAT_WINDOW.toMinutes()}분 안에 이미 받음 (앱=${raw.sender})" }
             return null
         }
         return try {
@@ -90,6 +90,13 @@ class LedgerIngestService(
             null
         }
     }
+
+    private fun repeated(raw: LedgerRawMessage): Boolean = rawMessageRepository.existsByChatIdAndBodyHashAndReceivedAtGreaterThanAndReceivedAtLessThan(
+        raw.chatId,
+        raw.bodyHash,
+        raw.receivedAt.minus(LedgerRawMessage.REPEAT_WINDOW),
+        raw.receivedAt.plus(LedgerRawMessage.REPEAT_WINDOW),
+    )
 
     private fun process(rawId: Long): LedgerParseStatus = withLogFields(LogFields.RAW_MESSAGE_ID to rawId) {
         val status = applySafely(rawId)
