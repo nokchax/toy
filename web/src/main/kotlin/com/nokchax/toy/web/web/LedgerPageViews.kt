@@ -153,6 +153,7 @@ data class LedgerRow(
     val krw: String?,
     val paymentMethod: String,
     val canceled: Boolean,
+    val categoryKey: String,
     val statsKey: String?,
     val krwValue: Long?,
 ) {
@@ -166,6 +167,7 @@ data class LedgerRow(
             val what = itemText ?: if (waiting) "답 기다리는 중" else t.answer
             val bought = itemText ?: t.answer?.takeIf { !waiting && it.isNotBlank() }
             val shownWhat = what?.takeIf { it.isNotBlank() } ?: t.paymentMethod ?: ""
+            val key = StatsData.key(t.major, t.category?.minor)
             return LedgerRow(
                 paidAt = t.paidAt,
                 time = t.paidAt.format(TIME),
@@ -180,7 +182,8 @@ data class LedgerRow(
                 krw = t.amountKrw?.takeIf { t.currency != "KRW" }?.let { "≈${it.won()}" },
                 paymentMethod = t.paymentMethod ?: "",
                 canceled = t.canceledAt != null,
-                statsKey = if (t.canceledAt != null) null else StatsData.key(t.major, t.category?.minor),
+                categoryKey = key,
+                statsKey = key.takeIf { t.canceledAt == null },
                 krwValue = t.amountKrw?.takeIf { t.canceledAt == null }?.wholeWon(),
             )
         }

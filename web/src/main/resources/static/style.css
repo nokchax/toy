@@ -174,6 +174,10 @@ h2 { font-size: 18px; margin: 56px 0 12px; }
 .minor .mpct { text-align: right; color: var(--faint); }
 .minor.off { color: var(--faint); }
 .minor.off .mamount { text-decoration: line-through; font-weight: 400; }
+.minor[data-cat] { cursor: pointer; }
+.minor[data-cat]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.minor.picked { background: var(--accent-bg); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.minor.picked .mname { color: var(--accent); font-weight: 600; }
 .stats-off-list .minor { grid-template-columns: minmax(0, 1fr) 96px 40px; background: none; border: 1px dashed var(--line); }
 .stats-off-list { display: flex; flex-direction: column; gap: 6px; margin-top: 20px; font-size: 13px; }
 .switch { position: relative; width: 36px; height: 22px; flex: none; border: none; border-radius: 11px; background: var(--line); cursor: pointer; padding: 0; justify-self: end; }
