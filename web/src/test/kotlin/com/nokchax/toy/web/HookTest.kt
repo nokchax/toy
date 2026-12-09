@@ -239,7 +239,7 @@ class HookTest(
     fun `날짜 없는 같은 글자의 알림이 다른 날 다시 오면 새 원문으로 저장하고 결제도 따로 만든다`() {
         val spay = "com.samsung.android.spay"
         val body = "₩4,000 결제 완료\n순김밥"
-        val weekAgo = ZonedDateTime.now(ZoneId.systemDefault()).minusDays(7).withSecond(0).withNano(0)
+        val weekAgo = ZonedDateTime.now(ZoneId.of("Asia/Seoul")).minusDays(7).withSecond(0).withNano(0)
         ingestService.addRawMessage(100L, spay, body, weekAgo.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")))
 
         val response = post(body, sourceApp = spay)
@@ -256,7 +256,7 @@ class HookTest(
     fun `손으로 넣는 원문도 받은 시각이 가까운 같은 알림만 중복으로 보고, 다른 날이면 저장한다`() {
         val spay = "com.samsung.android.spay"
         val body = "₩4,000 결제 완료\n순김밥"
-        val at = ZonedDateTime.now(ZoneId.systemDefault()).minusDays(3)
+        val at = ZonedDateTime.now(ZoneId.of("Asia/Seoul")).minusDays(3)
         fun add(time: ZonedDateTime) = ingestService.addRawMessage(100L, spay, body, time.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")))
 
         add(at)
