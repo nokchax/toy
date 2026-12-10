@@ -126,14 +126,15 @@
 
       if (open.has(m.major)) {
         const minors = el('div', 'minors');
-        const picked = pickedCategory();
+        const { filter } = viewState();
         m.groups.forEach((g) => {
           const on = !off.has(g.key);
-          const line = el('div', `minor${on ? '' : ' off'}${g.key === picked ? ' picked' : ''}`);
+          const picked = isFilter(filter, 'cat', g.key);
+          const line = el('div', `minor${on ? '' : ' off'}${picked ? ' picked' : ''}`);
           line.dataset.cat = g.key;
           line.tabIndex = 0;
           line.setAttribute('role', 'button');
-          line.setAttribute('aria-pressed', String(g.key === picked));
+          line.setAttribute('aria-pressed', String(picked));
           const track = el('span', 'track');
           const fill = el('span', 'fill');
           fill.style.width = `${on ? pct(untagged(g), m.amount) : 0}%`;
@@ -167,12 +168,11 @@
         byTag.set(tag, t);
       });
     });
-    let hash = location.hash;
-    try { hash = decodeURIComponent(hash); } catch (e) {}
+    const { filter } = viewState();
     const rows = [...byTag.entries()]
       .sort((a, b) => b[1].amount - a[1].amount || a[0].localeCompare(b[0]))
       .map(([tag, t]) => {
-        const row = el('a', hash === `#t-${tag}` ? 'row picked' : 'row');
+        const row = el('a', isFilter(filter, 'tag', tag) ? 'row picked' : 'row');
         row.href = `#t-${encodeURIComponent(tag)}`;
         row.dataset.tag = tag;
         const ratio = total > 0 ? Math.min(1, Math.max(0, t.amount / total)) : 0;
@@ -237,20 +237,6 @@
     });
   }
 
-  function renderCalendar() {
-    const totals = new Map();
-    document.querySelectorAll('.ledger-day .item[data-krw]').forEach((item) => {
-      if (off.has(item.dataset.statsKey)) return;
-      const date = item.closest('.ledger-day').dataset.date;
-      totals.set(date, (totals.get(date) || 0) + Number(item.dataset.krw));
-    });
-    document.querySelectorAll('#ledger-cal .cal-day[data-date]').forEach((cell) => {
-      const v = totals.get(cell.dataset.date) || 0;
-      cell.querySelector('.spent').textContent = v > 0 ? cellAmount(v) : '';
-      cell.classList.toggle('has', v > 0);
-    });
-  }
-
   function render() {
     renderHero();
     renderLegend();
@@ -261,16 +247,42 @@
     renderCalendar();
   }
 
-  const start = pickedCategory();
-  if (start) open.add(start.split('>')[0]);
+  const start = viewState().filter;
+  if (start && start.kind === 'cat') open.add(start.value.split('>')[0]);
   render();
 })();
 
-function pickedCategory() {
-  let hash = location.hash;
-  try { hash = decodeURIComponent(hash); } catch (e) {}
-  const m = /^#c-(.+)$/.exec(hash);
-  return m && [...document.querySelectorAll('.ledger-day .item[data-cat]')].some((i) => i.dataset.cat === m[1]) ? m[1] : null;
+function viewState() {
+  const state = { date: null, filter: null };
+  location.hash.slice(1).split('&').forEach((part) => {
+    const m = /^([dtc])-(.+)$/.exec(part);
+    if (!m) return;
+    let value;
+    try { value = decodeURIComponent(m[2]); } catch (e) { return; }
+    const exists = (selector, attr) => [...document.querySelectorAll(selector)].some((e) => e.dataset[attr] === value);
+    if (m[1] === 'd' && /^\d{4}-\d{2}-\d{2}$/.test(value) && exists('#ledger-cal .cal-day[data-date]', 'date')) state.date = value;
+    if (m[1] === 't' && exists('#tag-legend .row[data-tag]', 'tag')) state.filter = { kind: 'tag', value };
+    if (m[1] === 'c' && exists('.ledger-day .item[data-cat]', 'cat')) state.filter = { kind: 'cat', value };
+  });
+  return state;
+}
+
+function isFilter(filter, kind, value) {
+  return !!filter && filter.kind === kind && filter.value === value;
+}
+
+function renderCalendar() {
+  const totals = new Map();
+  document.querySelectorAll('.ledger-day .item[data-krw]').forEach((item) => {
+    if (item.hidden || item.classList.contains('stats-off')) return;
+    const date = item.closest('.ledger-day').dataset.date;
+    totals.set(date, (totals.get(date) || 0) + Number(item.dataset.krw));
+  });
+  document.querySelectorAll('#ledger-cal .cal-day[data-date]').forEach((cell) => {
+    const v = totals.get(cell.dataset.date) || 0;
+    cell.querySelector('.spent').textContent = v > 0 ? cellAmount(v) : '';
+    cell.classList.toggle('has', v > 0);
+  });
 }
 
 function cellAmount(won) {
@@ -288,48 +300,31 @@ function cellAmount(won) {
   const more = payments.querySelector('details.more');
   let moreOpen = more ? more.open : false;
 
-  function hash() {
-    try {
-      return decodeURIComponent(location.hash);
-    } catch (e) {
-      return location.hash;
-    }
-  }
-
-  function pickedDate() {
-    const m = /^#d-(\d{4}-\d{2}-\d{2})$/.exec(hash());
-    return m && cal.querySelector(`.cal-day[data-date="${m[1]}"]`) ? m[1] : null;
-  }
-
-  function pickedTag() {
-    const m = /^#t-(\S+)$/.exec(hash());
-    return m && tags && [...tags.querySelectorAll('.row[data-tag]')].some((r) => r.dataset.tag === m[1]) ? m[1] : null;
-  }
-
-  const hasTag = (item, tag) => (item.dataset.tags || '').split(' ').includes(tag);
-  const categoryName = (key) => {
-    const [major, minor] = key.split('>');
+  const matches = (item, filter) => !filter
+    || (filter.kind === 'tag' ? (item.dataset.tags || '').split(' ').includes(filter.value) : item.dataset.cat === filter.value);
+  const filterName = (filter) => {
+    if (filter.kind === 'tag') return `🔖 ${filter.value}`;
+    const [major, minor] = filter.value.split('>');
     return `${major} > ${minor || '소분류 없음'}`;
   };
 
   function show(scroll) {
-    const date = pickedDate();
-    const tag = date ? null : pickedTag();
-    const cat = date || tag ? null : pickedCategory();
-    const filtered = !!(date || tag || cat);
+    const { date, filter } = viewState();
+    const filtered = !!(date || filter);
+    cal.classList.toggle('filtered', !!filter);
     cal.querySelectorAll('.cal-day').forEach((c) => c.classList.toggle('picked', !!date && c.dataset.date === date));
-    if (tags) tags.querySelectorAll('.row[data-tag]').forEach((r) => r.classList.toggle('picked', r.dataset.tag === tag));
+    if (tags) tags.querySelectorAll('.row[data-tag]').forEach((r) => r.classList.toggle('picked', isFilter(filter, 'tag', r.dataset.tag)));
     if (legend) {
       legend.querySelectorAll('.minor[data-cat]').forEach((line) => {
-        line.classList.toggle('picked', line.dataset.cat === cat);
-        line.setAttribute('aria-pressed', String(line.dataset.cat === cat));
+        line.classList.toggle('picked', isFilter(filter, 'cat', line.dataset.cat));
+        line.setAttribute('aria-pressed', String(isFilter(filter, 'cat', line.dataset.cat)));
       });
     }
     payments.classList.toggle('filtered', filtered);
     payments.querySelectorAll('.ledger-day').forEach((d) => {
       let visible = 0;
       d.querySelectorAll('.item').forEach((item) => {
-        item.hidden = (!!tag && !hasTag(item, tag)) || (!!cat && item.dataset.cat !== cat);
+        item.hidden = !matches(item, filter);
         if (!item.hidden) visible++;
       });
       d.hidden = (!!date && d.dataset.date !== date) || visible === 0;
@@ -337,47 +332,61 @@ function cellAmount(won) {
     if (more) more.open = filtered ? true : moreOpen;
     all.hidden = !filtered;
     const day = date && payments.querySelector(`.ledger-day[data-date="${date}"] .day`);
-    title.textContent = day ? `${day.textContent} 결제` : tag ? `🔖 ${tag} 결제` : cat ? `${categoryName(cat)} 결제` : '결제 내역';
+    const name = [day && day.textContent, filter && filterName(filter)].filter(Boolean).join(' · ');
+    title.textContent = name ? `${name} 결제` : '결제 내역';
+    renderCalendar();
     if (filtered && scroll && payments.getBoundingClientRect().top > window.innerHeight * 0.6) {
       payments.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
     }
   }
 
-  function go(next) {
-    history.pushState(null, '', next || location.pathname + location.search);
+  function go({ date, filter }) {
+    const parts = [];
+    if (filter) parts.push(`${filter.kind === 'tag' ? 't' : 'c'}-${encodeURIComponent(filter.value)}`);
+    if (date) parts.push(`d-${date}`);
+    history.pushState(null, '', parts.length ? `#${parts.join('&')}` : location.pathname + location.search);
     show(true);
+  }
+
+  function pick(next) {
+    const { date, filter } = viewState();
+    const picked = isFilter(filter, next.kind, next.value) ? null : next;
+    const keep = !!date && [...payments.querySelectorAll(`.ledger-day[data-date="${date}"] .item`)].some((item) => matches(item, picked));
+    go({ date: keep ? date : null, filter: picked });
   }
 
   cal.addEventListener('click', (e) => {
     const cell = e.target.closest('.cal-day[data-date]');
     if (!cell) return;
     e.preventDefault();
-    go(pickedDate() === cell.dataset.date ? null : `#d-${cell.dataset.date}`);
+    const { date, filter } = viewState();
+    if (filter && !cell.classList.contains('has') && date !== cell.dataset.date) return;
+    go({ date: date === cell.dataset.date ? null : cell.dataset.date, filter });
   });
   if (tags) {
     tags.addEventListener('click', (e) => {
       const row = e.target.closest('.row[data-tag]');
       if (!row) return;
       e.preventDefault();
-      go(pickedTag() === row.dataset.tag ? null : `#t-${encodeURIComponent(row.dataset.tag)}`);
+      pick({ kind: 'tag', value: row.dataset.tag });
     });
   }
   if (legend) {
-    const pick = (line) => go(pickedCategory() === line.dataset.cat ? null : `#c-${encodeURIComponent(line.dataset.cat)}`);
+    const pickLine = (line) => pick({ kind: 'cat', value: line.dataset.cat });
     legend.addEventListener('click', (e) => {
       const line = e.target.closest('.minor[data-cat]');
       if (!line || e.target.closest('.switch')) return;
-      pick(line);
+      pickLine(line);
     });
     legend.addEventListener('keydown', (e) => {
       const line = e.target.closest('.minor[data-cat]');
       if (!line || e.target !== line || (e.key !== 'Enter' && e.key !== ' ')) return;
       e.preventDefault();
-      pick(line);
+      pickLine(line);
     });
   }
-  all.addEventListener('click', () => go(null));
-  if (more) more.addEventListener('toggle', () => { if (!pickedDate() && !pickedTag() && !pickedCategory()) moreOpen = more.open; });
+  all.addEventListener('click', () => go({ date: null, filter: null }));
+  if (more) more.addEventListener('toggle', () => { const s = viewState(); if (!s.date && !s.filter) moreOpen = more.open; });
   window.addEventListener('popstate', () => show(false));
   show(false);
 })();
