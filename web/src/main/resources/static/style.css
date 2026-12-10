@@ -322,6 +322,7 @@ a.cal-day[href]:hover { background: var(--soft); }
 .ledger-cal { margin-top: 0; }
 .ledger-cal .cal-day { min-height: 60px; }
 .ledger-cal a.cal-day[href] { cursor: pointer; }
+.ledger-cal.filtered a.cal-day:not(.has):not(.picked) { cursor: default; background: none; }
 .ledger-cal .spent { font-size: 12px; line-height: 16px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ledger-cal .cal-day.has .spent { color: var(--fg); font-weight: 500; }
 .ledger-cal .cal-day.picked .spent { color: var(--accent); font-weight: 700; }
