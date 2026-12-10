@@ -126,9 +126,14 @@
 
       if (open.has(m.major)) {
         const minors = el('div', 'minors');
+        const picked = pickedCategory();
         m.groups.forEach((g) => {
           const on = !off.has(g.key);
-          const line = el('div', on ? 'minor' : 'minor off');
+          const line = el('div', `minor${on ? '' : ' off'}${g.key === picked ? ' picked' : ''}`);
+          line.dataset.cat = g.key;
+          line.tabIndex = 0;
+          line.setAttribute('role', 'button');
+          line.setAttribute('aria-pressed', String(g.key === picked));
           const track = el('span', 'track');
           const fill = el('span', 'fill');
           fill.style.width = `${on ? pct(untagged(g), m.amount) : 0}%`;
@@ -256,8 +261,17 @@
     renderCalendar();
   }
 
+  const start = pickedCategory();
+  if (start) open.add(start.split('>')[0]);
   render();
 })();
+
+function pickedCategory() {
+  let hash = location.hash;
+  try { hash = decodeURIComponent(hash); } catch (e) {}
+  const m = /^#c-(.+)$/.exec(hash);
+  return m && [...document.querySelectorAll('.ledger-day .item[data-cat]')].some((i) => i.dataset.cat === m[1]) ? m[1] : null;
+}
 
 function cellAmount(won) {
   return won >= 1000000 ? `${Math.floor(won / 10000).toLocaleString('ko-KR')}만` : Math.round(won).toLocaleString('ko-KR');
@@ -268,6 +282,7 @@ function cellAmount(won) {
   const payments = document.getElementById('payments');
   if (!cal || !payments) return;
   const tags = document.getElementById('tag-legend');
+  const legend = document.getElementById('stat-legend');
   const title = document.getElementById('payments-title');
   const all = document.getElementById('payments-all');
   const more = payments.querySelector('details.more');
@@ -292,18 +307,29 @@ function cellAmount(won) {
   }
 
   const hasTag = (item, tag) => (item.dataset.tags || '').split(' ').includes(tag);
+  const categoryName = (key) => {
+    const [major, minor] = key.split('>');
+    return `${major} > ${minor || '소분류 없음'}`;
+  };
 
   function show(scroll) {
     const date = pickedDate();
     const tag = date ? null : pickedTag();
-    const filtered = !!(date || tag);
+    const cat = date || tag ? null : pickedCategory();
+    const filtered = !!(date || tag || cat);
     cal.querySelectorAll('.cal-day').forEach((c) => c.classList.toggle('picked', !!date && c.dataset.date === date));
     if (tags) tags.querySelectorAll('.row[data-tag]').forEach((r) => r.classList.toggle('picked', r.dataset.tag === tag));
+    if (legend) {
+      legend.querySelectorAll('.minor[data-cat]').forEach((line) => {
+        line.classList.toggle('picked', line.dataset.cat === cat);
+        line.setAttribute('aria-pressed', String(line.dataset.cat === cat));
+      });
+    }
     payments.classList.toggle('filtered', filtered);
     payments.querySelectorAll('.ledger-day').forEach((d) => {
       let visible = 0;
       d.querySelectorAll('.item').forEach((item) => {
-        item.hidden = !!tag && !hasTag(item, tag);
+        item.hidden = (!!tag && !hasTag(item, tag)) || (!!cat && item.dataset.cat !== cat);
         if (!item.hidden) visible++;
       });
       d.hidden = (!!date && d.dataset.date !== date) || visible === 0;
@@ -311,7 +337,7 @@ function cellAmount(won) {
     if (more) more.open = filtered ? true : moreOpen;
     all.hidden = !filtered;
     const day = date && payments.querySelector(`.ledger-day[data-date="${date}"] .day`);
-    title.textContent = day ? `${day.textContent} 결제` : tag ? `🔖 ${tag} 결제` : '결제 내역';
+    title.textContent = day ? `${day.textContent} 결제` : tag ? `🔖 ${tag} 결제` : cat ? `${categoryName(cat)} 결제` : '결제 내역';
     if (filtered && scroll && payments.getBoundingClientRect().top > window.innerHeight * 0.6) {
       payments.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
     }
@@ -336,8 +362,22 @@ function cellAmount(won) {
       go(pickedTag() === row.dataset.tag ? null : `#t-${encodeURIComponent(row.dataset.tag)}`);
     });
   }
+  if (legend) {
+    const pick = (line) => go(pickedCategory() === line.dataset.cat ? null : `#c-${encodeURIComponent(line.dataset.cat)}`);
+    legend.addEventListener('click', (e) => {
+      const line = e.target.closest('.minor[data-cat]');
+      if (!line || e.target.closest('.switch')) return;
+      pick(line);
+    });
+    legend.addEventListener('keydown', (e) => {
+      const line = e.target.closest('.minor[data-cat]');
+      if (!line || e.target !== line || (e.key !== 'Enter' && e.key !== ' ')) return;
+      e.preventDefault();
+      pick(line);
+    });
+  }
   all.addEventListener('click', () => go(null));
-  if (more) more.addEventListener('toggle', () => { if (!pickedDate() && !pickedTag()) moreOpen = more.open; });
+  if (more) more.addEventListener('toggle', () => { if (!pickedDate() && !pickedTag() && !pickedCategory()) moreOpen = more.open; });
   window.addEventListener('popstate', () => show(false));
   show(false);
 })();

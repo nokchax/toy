@@ -25,7 +25,7 @@
   </div>
 </header>
 
-<div th:fragment="ledgerRow(r)" class="item" th:classappend="${r.canceled} ? 'canceled'" th:data-stats-key="${r.statsKey}" th:data-krw="${r.krwValue}" th:data-tags="${#lists.isEmpty(r.tags)} ? null : ${#strings.listJoin(r.tags, ' ')}">
+<div th:fragment="ledgerRow(r)" class="item" th:classappend="${r.canceled} ? 'canceled'" th:data-cat="${r.categoryKey}" th:data-stats-key="${r.statsKey}" th:data-krw="${r.krwValue}" th:data-tags="${#lists.isEmpty(r.tags)} ? null : ${#strings.listJoin(r.tags, ' ')}">
   <span class="avatar" aria-hidden="true" th:text="${r.initial}">남</span>
   <div class="body">
     <div class="head">
