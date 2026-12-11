@@ -116,7 +116,7 @@ class LedgerTemplateFlowTest(
         assertThat(raw(kakaoPay).parseStatus).isEqualTo(LedgerParseStatus.PENDING)
         assertThat(transactionRepository.count()).isZero()
 
-        `when`(interpreter.draftTemplate(eq(kakaoPay) ?: "", eq("com.kakao.talk"))).thenReturn(kakaoDraft)
+        `when`(interpreter.draftTemplate(eq(kakaoPay) ?: "", eq("com.kakao.talk"), anyList())).thenReturn(kakaoDraft)
         assertThat(draftJob.draftPending()).isEqualTo(1)
         assertThat(draftJob.askDrafted()).isEqualTo(1)
 
@@ -142,7 +142,7 @@ class LedgerTemplateFlowTest(
         ingest("카카오페이\n결제 완료\n3,000원 · GS25")
         assertThat(transactionRepository.count()).isEqualTo(3)
         assertThat(draftJob.draftPending()).isZero()
-        verify(interpreter, times(1)).draftTemplate(anyString(), anyString())
+        verify(interpreter, times(1)).draftTemplate(anyString(), anyString(), anyList())
 
         assertThat(send("/lg tplok ${proposal.id}").text).contains("이미 답한 템플릿 초안이다옹")
     }
@@ -151,7 +151,7 @@ class LedgerTemplateFlowTest(
     fun `아니오를 누르면 원문은 IGNORED 이고, 다시 처리해도 다시 묻지 않는다`() {
         val notice = "카카오톡 결제 안내\n이번 주 결제 혜택을 확인하세요"
         ingest(notice)
-        `when`(interpreter.draftTemplate(anyString(), anyString())).thenReturn(TemplateDraft("결제 혜택 안내", "{*}결제 혜택{*}", emptyMap(), isPayment = false))
+        `when`(interpreter.draftTemplate(anyString(), anyString(), anyList())).thenReturn(TemplateDraft("결제 혜택 안내", "{*}결제 혜택{*}", emptyMap(), isPayment = false))
         draftJob.draftPending()
         draftJob.askDrafted()
         val proposal = proposalRepository.findAll().single()
@@ -170,7 +170,7 @@ class LedgerTemplateFlowTest(
     @Test
     fun `초안이 원문과 맞지 않으면 묻지 않고 원문을 FAILED 로 두고 알린다`() {
         ingest(kakaoPay)
-        `when`(interpreter.draftTemplate(anyString(), anyString())).thenReturn(TemplateDraft("틀린 초안", "카카오페이 승인 {amount}원 {merchant}", emptyMap(), isPayment = true))
+        `when`(interpreter.draftTemplate(anyString(), anyString(), anyList())).thenReturn(TemplateDraft("틀린 초안", "카카오페이 승인 {amount}원 {merchant}", emptyMap(), isPayment = true))
 
         assertThat(draftJob.draftPending()).isEqualTo(1)
         assertThat(draftJob.askDrafted()).isZero()
@@ -181,7 +181,7 @@ class LedgerTemplateFlowTest(
 
         ingestService.reprocess(chatId)
         assertThat(raw(kakaoPay).parseStatus).isEqualTo(LedgerParseStatus.PENDING)
-        `when`(interpreter.draftTemplate(anyString(), anyString())).thenReturn(kakaoDraft)
+        `when`(interpreter.draftTemplate(anyString(), anyString(), anyList())).thenReturn(kakaoDraft)
         assertThat(draftJob.draftPending()).isEqualTo(1)
         assertThat(proposalRepository.findAll().single().status).isEqualTo(LedgerTemplateProposalStatus.DRAFTED)
     }
@@ -189,7 +189,7 @@ class LedgerTemplateFlowTest(
     @Test
     fun `요청 한도 · 설정 오류면 원문을 그대로 두고 다음에 다시, API 키가 없으면 부르지 않는다`() {
         ingest(kakaoPay)
-        `when`(interpreter.draftTemplate(anyString(), anyString())).thenThrow(InterpretException("요청 한도 초과", retryable = true))
+        `when`(interpreter.draftTemplate(anyString(), anyString(), anyList())).thenThrow(InterpretException("요청 한도 초과", retryable = true))
 
         assertThat(draftJob.draftPending()).isZero()
         assertThat(raw(kakaoPay).parseStatus).isEqualTo(LedgerParseStatus.PENDING)
@@ -198,7 +198,7 @@ class LedgerTemplateFlowTest(
         reset(interpreter)
         `when`(interpreter.enabled).thenReturn(false)
         assertThat(draftJob.draftPending()).isZero()
-        verify(interpreter, never()).draftTemplate(anyString(), anyString())
+        verify(interpreter, never()).draftTemplate(anyString(), anyString(), anyList())
     }
 
     @Test

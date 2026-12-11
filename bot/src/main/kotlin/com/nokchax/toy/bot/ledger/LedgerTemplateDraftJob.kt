@@ -3,6 +3,7 @@ package com.nokchax.toy.bot.ledger
 import com.nokchax.toy.bot.telegram.SendException
 import com.nokchax.toy.bot.telegram.TelegramSender
 import com.nokchax.toy.common.domain.ledger.LedgerTemplateProposalStatus
+import com.nokchax.toy.common.ledger.category.LedgerCategoryService
 import com.nokchax.toy.common.ledger.template.DraftTarget
 import com.nokchax.toy.common.ledger.template.LedgerTemplateService
 import com.nokchax.toy.common.logging.LogFields
@@ -17,6 +18,7 @@ import kotlin.concurrent.withLock
 @Component
 class LedgerTemplateDraftJob(
     private val templateService: LedgerTemplateService,
+    private val categoryService: LedgerCategoryService,
     private val interpreter: AnswerInterpreter,
     private val sender: TelegramSender,
 ) {
@@ -40,7 +42,7 @@ class LedgerTemplateDraftJob(
 
     private fun draft(target: DraftTarget): SweepResult {
         val proposal = try {
-            templateService.saveDraft(target.rawMessageId, interpreter.draftTemplate(target.body, target.sender))
+            templateService.saveDraft(target.rawMessageId, interpreter.draftTemplate(target.body, target.sender, categoryService.choices(target.chatId)))
         } catch (e: InterpretException) {
             if (e.retryLater) {
                 log.warn { "템플릿 초안 만들기 실패, 다음에 다시: ${e.message}" }

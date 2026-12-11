@@ -22,7 +22,7 @@ interface AnswerInterpreter {
 
     fun guessCategory(merchant: String, categories: List<Category>): String?
 
-    fun draftTemplate(body: String, sender: String?): TemplateDraft
+    fun draftTemplate(body: String, sender: String?, categories: List<Category>): TemplateDraft
 }
 
 data class ManualExpense(

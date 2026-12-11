@@ -7,6 +7,7 @@ import com.nokchax.toy.common.ledger.item.ItemView
 import com.nokchax.toy.common.ledger.item.NewItem
 import com.nokchax.toy.common.ledger.item.PaymentInfo
 import com.nokchax.toy.common.ledger.parse.NotificationTemplate
+import com.nokchax.toy.common.ledger.parse.PaymentKind
 import com.nokchax.toy.common.ledger.template.TemplateDraft
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.stereotype.Component
@@ -65,11 +66,11 @@ class ClaudeAnswerInterpreter(
         .takeIf { it.confident && it.category.isNotBlank() }
         ?.category
 
-    override fun draftTemplate(body: String, sender: String?): TemplateDraft = claude.call("ledger.template-draft", templateParams(body, sender)).toDraft()
+    override fun draftTemplate(body: String, sender: String?, categories: List<Category>): TemplateDraft = claude.call("ledger.template-draft", templateParams(body, sender, categories)).toDraft()
 
-    internal fun templateParams(body: String, sender: String?) = claude.params(
+    internal fun templateParams(body: String, sender: String?, categories: List<Category>) = claude.params(
         TEMPLATE_SYSTEM,
-        "<sender>${sender ?: ""}</sender>\n<notification>\n${NotificationTemplate.normalize(body)}\n</notification>",
+        "${categoryBlock(categories)}<sender>${sender ?: ""}</sender>\n<notification>\n${NotificationTemplate.normalize(body)}\n</notification>",
         TemplateDraftOutput::class.java,
     )
 
@@ -195,9 +196,13 @@ class ClaudeAnswerInterpreter(
             - 공백 · 줄바꿈은 "공백 하나 이상" 으로 맞춘다. 원문에서 붙어 있는 글자는 붙여 쓴다 (예: "21,000원11/29" → "{amount}원{datetime}").
             - 같은 변수는 한 번만 쓴다. 중괄호 { } 는 변수에만 쓴다.
             - 같은 형식의 다른 알림(다른 가게 · 금액 · 날짜 · 카드)에도 맞도록, 바뀔 수 있는 값은 고정 글자로 남기지 않는다.
+            - 필요한 값을 다 읽은 뒤에 이어지는 긴 안내문은 옮기지 말고 {*} 하나로 버린다 (끝에서 잘린 글자가 알림마다 다르다).
 
-            결제 알림이면 payment=true. pattern 에 {amount} 와 {merchant} 가 꼭 있어야 한다.
-            - kind: 승인 · 결제면 "APPROVAL", 승인 취소 · 환불이면 "CANCEL"
+            결제 · 환급 알림이면 payment=true. pattern 에 {amount} 가 꼭 있어야 하고, 가게는 {merchant} 로 읽거나 merchant 에 고정 이름을 넣는다.
+            - kind: 승인 · 결제면 "APPROVAL", 승인 취소 · 환불처럼 앞선 결제 하나를 되돌리면 "CANCEL",
+              결제를 되돌리는 것이 아니라 돈을 따로 돌려받으면 (교통비 환급금, 캐시백 입금 등) "REFUND". 환급은 받은 시각으로 기록하므로 {datetime} 을 쓰지 않는다.
+            - merchant: 원문에 가게 이름이 없을 때만 쓸 짧은 고정 이름 (예: 교통비 환급이면 "K-패스"). {merchant} 로 읽으면 빈 문자열
+            - category: 환급이면 그 돈을 뺄 분류. <categories> 목록의 한 줄을 그대로 쓴다 (예: 교통비 환급이면 "교통/차량 > 대중교통"). 환급이 아니거나 정하기 어려우면 빈 문자열
             - currency: 금액 통화가 늘 같은 외화면 그 코드 (예: "USD"), 원화이거나 {currency} 로 읽으면 빈 문자열
             - paymentMethod: {paymentMethod} 대신 조합 · 고정값으로 쓸 결제수단 (예: "하나카드({card})", "카카오페이"). {paymentMethod} 로 읽거나 없으면 빈 문자열
             - withdrawal: 은행 계좌 출금 알림이면 true (가맹점 자리에 받는 쪽)
@@ -235,12 +240,17 @@ data class TemplateDraftOutput(
     val currency: String,
     val paymentMethod: String,
     val withdrawal: Boolean,
+    val merchant: String,
+    val category: String,
 ) {
     fun toDraft() = TemplateDraft(
         name = name,
         pattern = pattern,
         fieldMappings = buildMap {
-            if (payment && kind.equals("CANCEL", ignoreCase = true)) put("kind", "CANCEL")
+            val paymentKind = PaymentKind.of(kind)
+            if (payment && paymentKind != PaymentKind.APPROVAL) put("kind", paymentKind.name)
+            if (payment && merchant.isNotBlank()) put("merchant", merchant.trim())
+            if (payment && category.isNotBlank()) put("category", category.trim())
             if (payment && currency.isNotBlank()) put("currency", currency.trim())
             if (payment && paymentMethod.isNotBlank()) put("paymentMethod", paymentMethod.trim())
             if (payment && withdrawal) put("withdrawal", "true")

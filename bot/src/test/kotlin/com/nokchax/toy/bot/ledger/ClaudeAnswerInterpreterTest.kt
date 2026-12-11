@@ -63,12 +63,19 @@ class ClaudeAnswerInterpreterTest {
 
     @Test
     fun `템플릿 초안 요청에 보낸 앱 · 원문(보이지 않는 글자 제거)이 들어가고, 출력은 field_mappings 로 바뀐다`() {
-        val params = interpreter.templateParams("⁨하나카드⁩\r\n하나1*2*체크승인 홍*동 4,000원12/02 18:02 순김밥", "com.samsung.android.messaging").toString()
-        assertThat(params).contains("<sender>com.samsung.android.messaging</sender>", "<notification>\n하나카드\n하나1*2*체크승인", "withdrawal", "{*}")
+        val params = interpreter.templateParams("⁨하나카드⁩\r\n하나1*2*체크승인 홍*동 4,000원12/02 18:02 순김밥", "com.samsung.android.messaging", categories).toString()
+        assertThat(params).contains("- 식비 > 배달", "REFUND", "<sender>com.samsung.android.messaging</sender>", "<notification>\n하나카드\n하나1*2*체크승인", "withdrawal", "{*}")
 
-        val draft = TemplateDraftOutput("하나 체크", "{*}하나{card}체크승인 {*} {amount}원{datetime} {merchant}", true, "CANCEL", "", "하나카드({card})", false).toDraft()
+        val draft = TemplateDraftOutput("하나 체크", "{*}하나{card}체크승인 {*} {amount}원{datetime} {merchant}", true, "CANCEL", "", "하나카드({card})", false, "", "").toDraft()
         assertThat(draft.fieldMappings).isEqualTo(mapOf("kind" to "CANCEL", "paymentMethod" to "하나카드({card})"))
-        assertThat(TemplateDraftOutput("광고", "{*}광고{*}", false, "APPROVAL", "USD", "x", true).toDraft().fieldMappings).isEmpty()
+        assertThat(TemplateDraftOutput("광고", "{*}광고{*}", false, "APPROVAL", "USD", "x", true, "가게", "식비").toDraft().fieldMappings).isEmpty()
+    }
+
+    @Test
+    fun `환급 초안은 가게 이름이 없어도 고정 이름 · 뺄 분류를 field_mappings 로 낸다`() {
+        val draft = TemplateDraftOutput("K-패스 환급금", "{*}환급금 {amount}원{*}", true, "REFUND", "", "", false, "K-패스", "교통/차량 > 대중교통").toDraft()
+
+        assertThat(draft.fieldMappings).isEqualTo(mapOf("kind" to "REFUND", "merchant" to "K-패스", "category" to "교통/차량 > 대중교통"))
     }
 
     @Test
