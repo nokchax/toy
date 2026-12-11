@@ -39,7 +39,7 @@
     <div class="legend" id="stat-legend">
       <div class="row" th:each="s : ${shares}">
         <span class="dot" th:classappend="${s.colorClass}"></span>
-        <span class="name"><span th:text="${s.major}">식비</span> <span class="sub" th:text="${s.minors}">배달 · 외식</span></span>
+        <span class="name"><span th:text="${s.major}">식비</span> <span class="sub" th:text="${s.minors}">배달 · 외식</span><span class="refund-note" th:if="${s.refunded != null}" th:text="'환급 ' + ${s.refunded} + ' 뺌'">환급 0원 뺌</span></span>
         <span class="amount" th:text="${s.amount}">0원</span>
         <span class="pct" th:text="${s.percent} + '%'">0%</span>
       </div>
@@ -58,7 +58,7 @@
       <a role="gridcell" th:each="c : ${week}" class="cal-day"
          th:href="${c.linked} ? '#' + ${c.anchor} : null" th:data-date="${c.linked} ? ${c.date} : null"
          th:title="${c.linked} ? ${c.count} + '건' : null"
-         th:classappend="${c.weekday} + (${c.inMonth} ? '' : ' out') + (${c.today} ? ' today' : '') + (${c.amount != null} ? ' has' : '')">
+         th:classappend="${c.weekday} + (${c.inMonth} ? '' : ' out') + (${c.today} ? ' today' : '') + (${c.amount != null} ? ' has' : '') + (${c.refund} ? ' refund' : '')">
         <span class="num" th:text="${c.day}">1</span>
         <span class="spent" th:if="${c.linked}" th:text="${c.amount}">21,000</span>
       </a>

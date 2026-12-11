@@ -45,6 +45,7 @@ object LedgerTemplateFormats {
                 when {
                     preview.withdrawal -> "출금"
                     preview.kind == PaymentKind.CANCEL -> "결제 취소"
+                    preview.kind == PaymentKind.REFUND -> "환급"
                     else -> "결제"
                 },
             )

@@ -220,6 +220,7 @@ class LedgerItemService(
         currency = transaction.currency,
         paidAt = transaction.paidAt,
         paymentMethod = transaction.paymentMethod,
+        refund = transaction.refund,
     )
 
     private fun changed(transaction: LedgerTransaction, message: () -> String) = withLogFields(LogFields.TRANSACTION_ID to transaction.id) { log.info(message) }
@@ -287,6 +288,7 @@ data class PaymentInfo(
     val currency: String,
     val paidAt: ZonedDateTime,
     val paymentMethod: String?,
+    val refund: Boolean = false,
 )
 
 data class NewItem(

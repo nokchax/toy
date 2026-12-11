@@ -58,6 +58,17 @@ class LedgerRowTest {
     }
 
     @Test
+    fun `환급은 받은 돈으로 + 를 붙여 보이고, 원거래 없는 취소는 음수 그대로 보인다`() {
+        val minus = view(emptyList()).copy(amount = BigDecimal("-39840"), amountKrw = BigDecimal("-39840"))
+        val refund = LedgerRow.of(minus.copy(refund = true))
+
+        assertThat(refund.amount).isEqualTo("+39,840원")
+        assertThat(refund.refund).isTrue()
+        assertThat(refund.krwValue).isEqualTo(-39840L)
+        assertThat(LedgerRow.of(minus)).extracting("amount", "refund").containsExactly("-39,840원", false)
+    }
+
+    @Test
     fun `품목도 분류도 없으면 결제수단을 보이고 꼬리표는 없다`() {
         val row = LedgerRow.of(view(emptyList(), category = null))
 

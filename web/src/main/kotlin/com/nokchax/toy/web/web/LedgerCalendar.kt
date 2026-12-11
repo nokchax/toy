@@ -14,7 +14,9 @@ data class LedgerCalendar(val weekdays: List<String>, val weeks: List<List<Ledge
             val cells = CalendarMonth.gridDays(month).map { day ->
                 val inMonth = YearMonth.from(day) == month
                 val list = if (inMonth) byDay[day].orEmpty() else emptyList()
-                val spent = list.filter { it.canceledAt == null }.mapNotNull { it.amountKrw }.fold(BigDecimal.ZERO, BigDecimal::add)
+                val counted = list.filter { it.canceledAt == null && it.amountKrw != null }
+                val spent = counted.fold(BigDecimal.ZERO) { sum, t -> sum + t.amountKrw!! }.setScale(0, RoundingMode.HALF_UP).toLong()
+                val refunded = counted.any { it.refund }
                 LedgerDayCell(
                     day = day.dayOfMonth,
                     date = day.toString(),
@@ -22,7 +24,13 @@ data class LedgerCalendar(val weekdays: List<String>, val weeks: List<List<Ledge
                     today = day == today,
                     weekday = CalendarMonth.weekday(day),
                     count = list.size,
-                    amount = spent.setScale(0, RoundingMode.HALF_UP).toLong().takeIf { it > 0 }?.let { cellAmount(it) },
+                    amount = when {
+                        spent > 0 -> cellAmount(spent)
+                        !refunded -> null
+                        spent < 0 -> "+${cellAmount(-spent)}"
+                        else -> cellAmount(0)
+                    },
+                    refund = refunded && spent < 0,
                 )
             }
             return LedgerCalendar(CalendarMonth.WEEKDAYS, cells.chunked(7))
@@ -42,6 +50,7 @@ data class LedgerDayCell(
     val weekday: String,
     val count: Int,
     val amount: String?,
+    val refund: Boolean,
 ) {
     val anchor: String get() = "d-$date"
 

@@ -62,7 +62,8 @@ object LedgerSummaryFormats {
         shares.forEach { share ->
             val percent = (share.ratio * 100).roundToInt()
             val bar = "█".repeat((share.ratio * BAR_WIDTH).roundToInt().coerceIn(0, BAR_WIDTH))
-            append("\n${share.major} ${share.amount.won()} $percent% $bar".trimEnd())
+            val refunded = if (share.refunded.signum() > 0) " (환급 ${share.refunded.won()} 뺌)" else ""
+            append("\n${share.major} ${share.amount.won()}$refunded $percent% $bar".trimEnd())
             if (share.minors.isNotEmpty()) append("\n  ${share.minors.joinToString(" · ") { "${it.minor} ${it.amount.won()}" }}")
         }
     }

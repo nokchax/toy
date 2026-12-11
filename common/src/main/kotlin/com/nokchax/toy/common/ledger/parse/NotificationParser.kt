@@ -1,5 +1,6 @@
 package com.nokchax.toy.common.ledger.parse
 
+import com.nokchax.toy.common.domain.ledger.Category
 import java.math.BigDecimal
 import java.time.DateTimeException
 import java.time.ZonedDateTime
@@ -30,17 +31,19 @@ object NotificationParser {
         val amountText = field("amount") ?: return ParseResult.Failure.noAmount(rule.id)
         val amount = amountText.replace(",", "").toBigDecimalOrNull() ?: return ParseResult.Failure.unreadableAmount(amountText, rule.id)
         val merchant = field("merchant")?.let(::cleanMerchant) ?: return ParseResult.Failure.noMerchant(rule.id)
+        val kind = PaymentKind.of(field("kind"))
         return ParseResult.Payment(
-            kind = PaymentKind.of(field("kind")),
+            kind = kind,
             amount = amount,
             currency = currency(field("currency") ?: rule.template.variable("amount")?.hint),
-            paidAt = field("datetime")?.let { paidAt(it, receivedAt) } ?: receivedAt,
+            paidAt = field("datetime")?.takeIf { kind != PaymentKind.REFUND }?.let { paidAt(it, receivedAt) } ?: receivedAt,
             merchant = merchant,
             paymentMethod = field("paymentMethod")?.removePrefix(TEST_MARK),
             installmentMonths = installments(field("installments") ?: body),
             withdrawal = field("withdrawal").equals("true", ignoreCase = true),
             templateId = rule.id,
             cumulative = field("cumulative")?.let(::cumulative),
+            category = field("category")?.let(Category::parse),
         )
     }
 

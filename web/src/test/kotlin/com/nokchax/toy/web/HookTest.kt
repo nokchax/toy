@@ -11,6 +11,7 @@ import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.ledger.category.LedgerCategoryService
 import com.nokchax.toy.common.ledger.ingest.InvalidNotificationException
 import com.nokchax.toy.common.ledger.ingest.LedgerIngestService
+import com.nokchax.toy.common.ledger.template.LedgerTemplateService
 import com.nokchax.toy.common.ledger.withdrawal.LedgerWithdrawalService
 import com.nokchax.toy.web.hook.HookRateLimiter
 import org.assertj.core.api.Assertions.assertThat
@@ -44,6 +45,7 @@ class HookTest(
     @Autowired private val questionRepository: LedgerQuestionRepository,
     @Autowired private val categoryRepository: LedgerCategoryRepository,
     @Autowired private val categoryService: LedgerCategoryService,
+    @Autowired private val templateService: LedgerTemplateService,
 ) {
     @LocalServerPort
     private var port: Int = 0
@@ -51,6 +53,20 @@ class HookTest(
     private val client = HttpClient.newHttpClient()
 
     private val sample = "[Web발신]\n신한카드(1234)승인 홍*동 12,500원(일시불)11/29 12:34 스타벅스강남점 누적1,234,567원"
+
+    private val refundNotice = """
+        신한카드
+        [신한카드]모두의카드 (K-패스) 환급금 안내
+
+        ◆ 2026.11월 K-패스 환급금 39,840원
+        - 신용카드 : 결제계좌 입금
+        - 체크카드 : 대표계좌 입금
+
+        ▶카드 재발급 · 변경 시 반드시 K-패스 앱(MY카드)에서 카드정보를 변경해주세요.
+        ▶등록되지 않은 카드로 이용하신 교통요금은 환급 대상에서 제외됩니다.
+
+        * K-패스 이용안내 : 신한카드 홈페
+    """.trimIndent()
 
     private fun post(body: String, key: String? = "hook-key", sourceApp: String? = "com.shcard.smartpay"): HttpResponse<String> {
         val request = HttpRequest.newBuilder(URI("http://localhost:$port/hook/notifications"))
@@ -117,6 +133,50 @@ class HookTest(
 
         post("[Web발신]\n신한카드(1234)승인취소 홍*동 3,000원 11/29 13:10 편의점")
         assertThat(transactions().last().amount).isEqualByComparingTo("-3000")
+        assertThat(transactions().last().refund).isFalse()
+    }
+
+    private fun refundTemplate(category: String) = templateService.addTemplate(
+        "K-패스 환급금",
+        "{*}환급금 안내{*}K-패스 환급금 {amount}원{*}",
+        "kind=REFUND\nmerchant=K-패스\ncategory=$category",
+        true,
+        refundNotice,
+    )
+
+    @Test
+    fun `환급 알림은 원거래를 취소하지 않고, 받은 시각에 템플릿이 정한 분류의 음수로 넣는다`() {
+        categoryService.add(100L, "교통/차량", "대중교통")
+        val template = refundTemplate("교통/차량 > 대중교통")
+        try {
+            post(sample.replace("12,500원", "39,840원").replace("스타벅스강남점", "K-패스"))
+            post(refundNotice, sourceApp = "com.kakao.talk")
+            post(refundNotice, sourceApp = "com.samsung.android.messaging")
+
+            val (payment, refund) = transactions()
+            assertThat(payment.canceledAt).isNull()
+            assertThat(refund.amount).isEqualByComparingTo("-39840")
+            assertThat(refund.refund).isTrue()
+            assertThat(refund.category?.label).isEqualTo("교통/차량 > 대중교통")
+            val raw = repository.findAll().single { it.sender == "com.kakao.talk" }
+            assertThat(refund.paidAt.toInstant()).isEqualTo(raw.receivedAt.toInstant())
+            assertThat(questionRepository.findByTransactionId(refund.id)).isNull()
+            assertThat(transactions()).hasSize(2)
+        } finally {
+            templateService.deleteTemplate(template.id)
+        }
+    }
+
+    @Test
+    fun `환급 템플릿의 분류가 목록에 없으면 미분류로 넣어 사람이 고르게 한다`() {
+        val template = refundTemplate("없는 분류")
+        try {
+            post(refundNotice, sourceApp = "com.kakao.talk")
+
+            assertThat(transactions().single()).extracting("refund", "category").containsExactly(true, null)
+        } finally {
+            templateService.deleteTemplate(template.id)
+        }
     }
 
     @Test

@@ -88,18 +88,19 @@ class LedgerSummaryService(
     private fun startOf(month: YearMonth): ZonedDateTime = month.atDay(1).atStartOfDay(clock.zone)
 
     fun shares(list: List<LedgerTransaction>): List<CategoryShare> {
-        val converted = list.filter { it.amountKrw != null }
-        val total = converted.sumOf { it.amountKrw!! }
         fun List<LedgerTransaction>.sum() = sumOf { it.amountKrw!! }
-        return converted.groupBy { it.categoryMajor ?: UNCATEGORIZED }
+        val byMajor = list.filter { it.amountKrw != null }.groupBy { it.categoryMajor ?: UNCATEGORIZED }
+        val whole = byMajor.values.map { it.sum() }.positiveSum()
+        return byMajor
             .map { (major, rows) ->
                 CategoryShare(
                     major = major,
                     amount = rows.sum(),
-                    ratio = ratio(rows.sum(), total),
+                    ratio = ratio(rows.sum(), whole),
                     minors = rows.filter { it.categoryMinor != null }.groupBy { it.categoryMinor!! }
                         .map { (minor, minorRows) -> MinorShare(minor, minorRows.sum()) }
                         .sortedByDescending { it.amount },
+                    refunded = rows.filter { it.refund }.sum().negate(),
                 )
             }
             .sortedByDescending { it.amount }
@@ -109,15 +110,19 @@ class LedgerSummaryService(
         val converted = list.filter { it.amountKrw != null }
         val names = merchantRepository.findAllById(converted.mapNotNull { it.merchantId }.toSet()).associate { it.id to it.displayName }
         return converted.groupBy { it.merchantId?.let { id -> names[id] } ?: UNKNOWN_MERCHANT }
+            .filterNot { (_, rows) -> rows.any { it.refund } && rows.sumOf { it.amountKrw!! }.signum() <= 0 }
             .map { (name, rows) -> MerchantTotal(name, rows.sumOf { it.amountKrw!! }, rows.size) }
             .sortedByDescending { it.amount }
             .take(TOP_MERCHANTS)
     }
 
-    private fun ratio(part: BigDecimal, total: BigDecimal): Double = if (total.signum() == 0) 0.0 else part.toDouble() / total.toDouble()
-
     companion object {
         const val UNCATEGORIZED = "미분류"
+
+        fun Iterable<BigDecimal>.positiveSum(): BigDecimal = fold(BigDecimal.ZERO) { sum, amount -> sum + amount.max(BigDecimal.ZERO) }
+
+        fun ratio(part: BigDecimal, whole: BigDecimal): Double = if (whole.signum() > 0) (part.toDouble() / whole.toDouble()).coerceIn(0.0, 1.0) else 0.0
+
         private const val UNKNOWN_MERCHANT = "(가맹점 모름)"
         private const val TOP_MERCHANTS = 5
     }
@@ -142,6 +147,7 @@ data class CategoryShare(
     val amount: BigDecimal,
     val ratio: Double,
     val minors: List<MinorShare>,
+    val refunded: BigDecimal,
 )
 
 data class MinorShare(

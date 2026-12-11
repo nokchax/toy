@@ -60,9 +60,9 @@ class LedgerSummaryFlowTest(
         }.`when`(sender).send(anyLong(), anyString(), anyList(), anyBoolean())
     }
 
-    private fun pay(at: String, amount: String, merchant: String = "가게", category: Category? = null, currency: String = "KRW", canceled: Boolean = false) {
+    private fun pay(at: String, amount: String, merchant: String = "가게", category: Category? = null, currency: String = "KRW", canceled: Boolean = false, refund: Boolean = false) {
         val m = merchantRepository.findByChatIdAndRawName(chatId, merchant) ?: merchantRepository.save(LedgerMerchant(chatId, merchant, merchant))
-        val tx = LedgerTransaction(chatId, null, m.id, LedgerTransactionSource.MANUAL, ZonedDateTime.parse(at), BigDecimal(amount), currency, null, 0)
+        val tx = LedgerTransaction(chatId, null, m.id, LedgerTransactionSource.MANUAL, ZonedDateTime.parse(at), BigDecimal(amount), currency, null, 0, refund = refund)
         tx.categorize(category)
         if (canceled) tx.cancel(tx.paidAt.plusHours(1))
         transactionRepository.save(tx)
@@ -92,6 +92,19 @@ class LedgerSummaryFlowTest(
             "환산 전 외화 결제 1건",
         )
         assertThat(LedgerSummaryFormats.headline(overview)).isEqualTo("📊 오늘 21,000원 · 이번 주 30,000원 · 이번 달 43,500원")
+    }
+
+    @Test
+    fun `환급은 합계와 분류에서 빼고, 환급이 지출보다 큰 분류는 음수로 남는다`() {
+        pay("2026-11-05T10:00:00+09:00", "30000", "김밥천국", Category("식비", "외식"))
+        pay("2026-11-06T10:00:00+09:00", "10000", "지하철", Category("교통/차량", "대중교통"))
+        pay("2026-11-11T11:08:00+09:00", "-39840", "K-패스", Category("교통/차량", "대중교통"), refund = true)
+
+        val text = LedgerSummaryFormats.overview(summaryService.overview(chatId, ZonedDateTime.parse("2026-11-29T18:00:00+09:00")))
+
+        assertThat(text).contains("이번 달 160원", "식비 30,000원 100%", "교통/차량 -29,840원 (환급 39,840원 뺌) 0%")
+        val report = summaryService.monthReport(chatId, YearMonth.of(2026, 11), ZonedDateTime.parse("2026-11-29T18:00:00+09:00").toLocalDate())
+        assertThat(report.total.amount).isEqualByComparingTo("160")
     }
 
     @Test

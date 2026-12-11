@@ -27,6 +27,8 @@
 
   const won = (n) => `${Math.round(n).toLocaleString('ko-KR')}원`;
   const pct = (part, whole) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
+  const share = (part, whole) => (whole > 0 ? Math.min(1, Math.max(0, part / whole)) : 0);
+  const positiveSum = (amounts) => amounts.reduce((a, v) => a + Math.max(0, v), 0);
   const label = (g) => (g.minor ? `${g.major} > ${g.minor}` : g.major);
   const included = (m) => m.groups.filter((g) => !off.has(g.key));
   const sum = (groups) => groups.reduce((a, g) => a + g.amount, 0);
@@ -74,13 +76,7 @@
     }
   }
 
-  function renderLegend() {
-    const legend = document.getElementById('stat-legend');
-    const stack = document.getElementById('stat-stack');
-    if (!legend || !stack) return;
-    document.getElementById('stat-hint').hidden = false;
-
-    const total = sum(included(current));
+  function spending() {
     const byMajor = new Map();
     current.groups.forEach((g) => {
       if (!byMajor.has(g.major)) byMajor.set(g.major, []);
@@ -91,44 +87,61 @@
         major,
         groups: groups.sort((a, b) => untagged(b) - untagged(a)),
         amount: groups.filter((g) => !off.has(g.key)).reduce((a, g) => a + untagged(g), 0),
+        refunded: groups.filter((g) => !off.has(g.key)).reduce((a, g) => a + g.refunded, 0),
       }))
-      .filter((m) => m.amount > 0)
       .sort((a, b) => b.amount - a.amount);
-
     const tagged = included(current).reduce((a, g) => a + (g.tagged || 0), 0);
+    return {
+      majors: majors.filter((m) => m.amount > 0 || m.refunded > 0),
+      tagged,
+      whole: positiveSum([tagged, ...majors.map((m) => m.amount)]),
+    };
+  }
+
+  const refundNote = (refunded, suffix = '') => (refunded > 0 ? [el('span', 'refund-note', `환급 ${won(refunded)}${suffix}`)] : []);
+
+  function renderLegend() {
+    const legend = document.getElementById('stat-legend');
+    const stack = document.getElementById('stat-stack');
+    if (!legend || !stack) return;
+    document.getElementById('stat-hint').hidden = false;
+
+    const { majors, tagged, whole } = spending();
     const tagSeg = [];
     if (tagged > 0) {
       const s = el('span', 'tag-seg');
-      s.style.width = `${total > 0 ? (tagged / total) * 100 : 0}%`;
-      s.title = `태그 ${pct(tagged, total)}%`;
+      s.style.width = `${share(tagged, whole) * 100}%`;
+      s.title = `태그 ${pct(tagged, whole)}%`;
       tagSeg.push(s);
     }
-    stack.replaceChildren(...tagSeg, ...majors.map((m, i) => {
+    stack.replaceChildren(...tagSeg, ...majors.filter((m) => m.amount > 0).map((m, i) => {
       const s = el('span', `c${Math.min(i + 1, 5)}`);
-      s.style.width = `${total > 0 ? (m.amount / total) * 100 : 0}%`;
-      s.title = `${m.major} ${pct(m.amount, total)}%`;
+      s.style.width = `${share(m.amount, whole) * 100}%`;
+      s.title = `${m.major} ${pct(m.amount, whole)}%`;
       return s;
     }));
 
     legend.replaceChildren(...majors.map((m, i) => {
-      const share = el('div', 'share');
+      const box = el('div', 'share');
       const row = el('button', 'row');
       row.type = 'button';
       row.setAttribute('aria-expanded', String(open.has(m.major)));
       const name = el('span', 'name');
-      name.append(el('span', null, m.major), ' ', el('span', 'sub', m.groups.filter((g) => g.minor && !off.has(g.key) && untagged(g) > 0).map((g) => g.minor).join(' · ')));
-      row.append(el('span', `dot c${Math.min(i + 1, 5)}`), name, el('span', 'amount', won(m.amount)), el('span', 'pct', `${pct(m.amount, total)}%`));
+      name.append(el('span', null, m.major), ' ', el('span', 'sub', m.groups.filter((g) => g.minor && !off.has(g.key) && (untagged(g) > 0 || g.refunded > 0)).map((g) => g.minor).join(' · ')), ...refundNote(m.refunded, ' 뺌'));
+      row.append(el('span', `dot c${Math.min(i + 1, 5)}`), name, el('span', 'amount', won(m.amount)), el('span', 'pct', `${Math.round(share(m.amount, whole) * 100)}%`));
       row.addEventListener('click', () => {
         if (open.has(m.major)) open.delete(m.major); else open.add(m.major);
         renderLegend();
       });
-      share.append(row);
+      box.append(row);
 
       if (open.has(m.major)) {
         const minors = el('div', 'minors');
         const { filter } = viewState();
+        const minorWhole = positiveSum(m.groups.filter((g) => !off.has(g.key)).map(untagged));
         m.groups.forEach((g) => {
           const on = !off.has(g.key);
+          const minorPct = Math.round(share(untagged(g), minorWhole) * 100);
           const picked = isFilter(filter, 'cat', g.key);
           const line = el('div', `minor${on ? '' : ' off'}${picked ? ' picked' : ''}`);
           line.dataset.cat = g.key;
@@ -137,27 +150,29 @@
           line.setAttribute('aria-pressed', String(picked));
           const track = el('span', 'track');
           const fill = el('span', 'fill');
-          fill.style.width = `${on ? pct(untagged(g), m.amount) : 0}%`;
+          fill.style.width = `${on ? minorPct : 0}%`;
           track.append(fill);
+          const minorName = el('span', 'mname', g.minor || '소분류 없음');
+          minorName.append(...refundNote(g.refunded));
           line.append(
-            el('span', 'mname', g.minor || '소분류 없음'),
+            minorName,
             track,
             el('span', 'mamount', won(untagged(g))),
-            el('span', 'mpct', on ? `${pct(untagged(g), m.amount)}%` : '뺌'),
+            el('span', 'mpct', on ? `${minorPct}%` : '뺌'),
             switchButton(g.key, on, label(g)),
           );
           minors.append(line);
         });
-        share.append(minors);
+        box.append(minors);
       }
-      return share;
+      return box;
     }));
   }
 
   function renderTags() {
     const box = document.getElementById('tag-legend');
     if (!box) return;
-    const total = sum(included(current));
+    const { whole } = spending();
     const byTag = new Map();
     document.querySelectorAll('.ledger-day .item[data-tags][data-krw]').forEach((item) => {
       if (off.has(item.dataset.statsKey)) return;
@@ -175,7 +190,7 @@
         const row = el('a', isFilter(filter, 'tag', tag) ? 'row picked' : 'row');
         row.href = `#t-${encodeURIComponent(tag)}`;
         row.dataset.tag = tag;
-        const ratio = total > 0 ? Math.min(1, Math.max(0, t.amount / total)) : 0;
+        const ratio = share(t.amount, whole);
         const track = el('span', 'tag-track');
         const fill = el('span', 'tag-fill');
         fill.style.width = `${ratio * 100}%`;
@@ -273,15 +288,20 @@ function isFilter(filter, kind, value) {
 
 function renderCalendar() {
   const totals = new Map();
+  const refundDates = new Set();
   document.querySelectorAll('.ledger-day .item[data-krw]').forEach((item) => {
     if (item.hidden || item.classList.contains('stats-off')) return;
     const date = item.closest('.ledger-day').dataset.date;
     totals.set(date, (totals.get(date) || 0) + Number(item.dataset.krw));
+    if (item.classList.contains('refund')) refundDates.add(date);
   });
   document.querySelectorAll('#ledger-cal .cal-day[data-date]').forEach((cell) => {
     const v = totals.get(cell.dataset.date) || 0;
-    cell.querySelector('.spent').textContent = v > 0 ? cellAmount(v) : '';
-    cell.classList.toggle('has', v > 0);
+    const refunded = refundDates.has(cell.dataset.date);
+    const shown = v > 0 || refunded;
+    cell.querySelector('.spent').textContent = shown ? `${v < 0 ? '+' : ''}${cellAmount(Math.abs(v))}` : '';
+    cell.classList.toggle('has', shown);
+    cell.classList.toggle('refund', refunded && v < 0);
   });
 }
 

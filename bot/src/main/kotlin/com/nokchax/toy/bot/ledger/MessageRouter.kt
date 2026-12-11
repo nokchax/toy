@@ -79,7 +79,7 @@ class ClaudeMessageRouter(
         private const val LINE_LENGTH = 200
 
         private fun payment(view: TransactionView) = buildString {
-            append("결제 #${view.id} · ${view.paidAt.format(TIME)} · ${view.merchant ?: "(가맹점 모름)"} ${view.amount.money(view.currency)}")
+            append("결제 #${view.id} · ${view.paidAt.format(TIME)} · ${view.merchant ?: "(가맹점 모름)"} ${LedgerFormats.paid(view.amount, view.currency, view.refund)}")
             view.category?.let { append(" · 분류 ${it.label}") }
             if (view.items.isNotEmpty()) append(" · 품목 ${view.items.take(3).joinToString(", ") { it.name }}${if (view.items.size > 3) " 외 ${view.items.size - 3}개" else ""}")
             if (view.tags.isNotEmpty()) append(" · 태그 ${view.tags.joinToString(" ") { "#$it" }}")

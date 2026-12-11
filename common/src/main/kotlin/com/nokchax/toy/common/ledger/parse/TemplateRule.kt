@@ -29,7 +29,7 @@ data class TemplateRule(
     private fun interpolate(text: String, values: Map<String, String>): String = PLACEHOLDER.replace(text) { values[it.groupValues[1]] ?: "" }
 
     companion object {
-        val FIELDS = setOf("amount", "merchant", "paymentMethod", "installments", "datetime", "currency", "kind", "withdrawal", "cumulative")
+        val FIELDS = setOf("amount", "merchant", "paymentMethod", "installments", "datetime", "currency", "kind", "withdrawal", "cumulative", "category")
         private val REQUIRED_FIELDS = listOf("amount", "merchant")
         private val PLACEHOLDER = Regex("""\{([A-Za-z][A-Za-z0-9]*)}""")
 

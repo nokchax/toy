@@ -41,7 +41,7 @@ class LedgerTagService(
         tag.changePeriod(startsOn, end)
         val from = startsOn.atStartOfDay(clock.zone)
         val to = end.plusDays(1).atStartOfDay(clock.zone)
-        val added = transactionRepository.findAllByChatIdAndPaidAtGreaterThanEqualAndPaidAtLessThan(chatId, from, to).count { link(tag, it.id) }
+        val added = transactionRepository.findAllByChatIdAndPaidAtGreaterThanEqualAndPaidAtLessThan(chatId, from, to).count { !it.refund && link(tag, it.id) }
         log.info { "태그 ${tag.name} 기간 ${tag.startsOn} ~ ${tag.endsOn}, 결제 ${added}건 붙임" }
         return view(tag, added)
     }
@@ -107,10 +107,12 @@ class LedgerTagService(
         amountKrw = transaction.amountKrw,
         category = transaction.category,
         canceled = transaction.canceled,
+        refund = transaction.refund,
     )
 
     @Transactional
     fun autoTag(transaction: LedgerTransaction): List<String> {
+        if (transaction.refund) return emptyList()
         val date = localDate(transaction.paidAt)
         return tagRepository.findAllByChatIdAndStartsOnLessThanEqualAndEndsOnGreaterThanEqual(transaction.chatId, date, date)
             .filter { link(it, transaction.id) }
@@ -194,4 +196,5 @@ data class TaggedPayment(
     val amountKrw: BigDecimal?,
     val category: Category?,
     val canceled: Boolean,
+    val refund: Boolean,
 )

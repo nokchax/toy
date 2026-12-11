@@ -40,9 +40,10 @@ class LedgerPageController(
         model.addAttribute("prevMonth", selected.minusMonths(1).toString())
         model.addAttribute("nextMonth", selected.plusMonths(1).takeIf { !it.isAfter(current) }?.toString())
         model.addAttribute("stats", MonthStats.of(report))
-        model.addAttribute("shares", ShareRow.untagged(transactions, report.total.amount))
-        model.addAttribute("tagRows", TagRow.of(transactions, report.total.amount))
-        model.addAttribute("tagStackStyle", TagRow.stackStyle(transactions, report.total.amount))
+        val whole = ShareRow.whole(transactions)
+        model.addAttribute("shares", ShareRow.untagged(transactions, whole))
+        model.addAttribute("tagRows", TagRow.of(transactions, whole))
+        model.addAttribute("tagStackStyle", TagRow.stackStyle(transactions, whole))
         model.addAttribute("calendar", LedgerCalendar.of(selected, transactions, today))
         val firstDays = DayGroup.of(rows.take(FIRST_ROWS))
         model.addAttribute("days", firstDays)
@@ -51,7 +52,7 @@ class LedgerPageController(
         val breakdown = summaryService.monthlyBreakdown(chatId, selected, MONTHS)
         model.addAttribute("months", MonthRow.of(breakdown, selected))
         val days = if (selected == current) today.dayOfMonth else selected.lengthOfMonth()
-        model.addAttribute("statsData", JSON.writeValueAsString(StatsData.of(breakdown, days, StatsData.tagged(transactions))))
+        model.addAttribute("statsData", JSON.writeValueAsString(StatsData.of(breakdown, days, StatsData.tagged(transactions), StatsData.refunded(transactions))))
         return "ledger"
     }
 

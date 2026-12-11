@@ -31,6 +31,8 @@ object LedgerFormats {
 
     fun withKrw(amount: BigDecimal, currency: String, amountKrw: BigDecimal?): String = amount.money(currency) + (amountKrw?.takeIf { currency != "KRW" }?.let { " (≈${it.money("KRW")})" } ?: "")
 
+    fun paid(amount: BigDecimal, currency: String, refund: Boolean, amountKrw: BigDecimal? = null): String = if (refund) "+${withKrw(amount.negate(), currency, amountKrw?.negate())} (환급)" else withKrw(amount, currency, amountKrw)
+
     fun payment(q: QuestionView): String = "${q.merchant} ${q.amount.money(q.currency)}"
 
     fun question(q: QuestionView): String = buildString {
@@ -69,7 +71,7 @@ object LedgerFormats {
     }
 
     fun interpreted(payment: PaymentInfo, answer: String, items: List<ItemView>): String = buildString {
-        append("✅ ${payment.merchant} ${payment.amount.money(payment.currency)}")
+        append("✅ ${payment.merchant} ${paid(payment.amount, payment.currency, payment.refund)}")
         if (items.isEmpty()) append("\n→ $answer") else items.forEach { append("\n${item(it)}") }
     }
 
@@ -141,7 +143,7 @@ object LedgerFormats {
     }
 
     fun deletePickerButtons(list: List<TransactionView>): List<List<Button>> = buttons(
-        *list.map { listOf(Button("🗑 ${(it.merchant ?: "(가맹점 모름)").ellipsis(PICK_MERCHANT_LENGTH)} ${it.amount.money(it.currency)} · ${it.paidAt.format(DAY)}", "/lg del ${it.id}")) }.toTypedArray(),
+        *list.map { listOf(Button("🗑 ${(it.merchant ?: "(가맹점 모름)").ellipsis(PICK_MERCHANT_LENGTH)} ${paid(it.amount, it.currency, it.refund)} · ${it.paidAt.format(DAY)}", "/lg del ${it.id}")) }.toTypedArray(),
     )
 
     fun categoryPicker(p: PaymentItems): String = "${paymentItems(p)}\n\n🏷 어떤 분류로 바꿀까옹? 품목이 여럿이면 모두 바꾼다옹"
@@ -190,8 +192,9 @@ object LedgerFormats {
         appendLine()
 
         list.take(MAX_LIST).forEach {
-            append("\n${it.paidAt.format(TIME)} ${it.merchant ?: "(가맹점 모름)"} ${withKrw(it.amount, it.currency, it.amountKrw)}")
+            append("\n${it.paidAt.format(TIME)} ${it.merchant ?: "(가맹점 모름)"} ${paid(it.amount, it.currency, it.refund, it.amountKrw)}")
             if (it.canceledAt != null) append(" (취소)")
+            if (it.refund && it.canceledAt == null && it.category == null) append(" · 분류 정하기: /lg recat ${it.id}")
             append(LedgerTagFormats.labels(it.tags))
             when {
                 it.items.isNotEmpty() -> append(" → ${it.items.joinToString(", ") { item -> item.name }.ellipsis(30)} (${it.category?.label ?: "-"})")

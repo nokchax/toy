@@ -157,6 +157,8 @@ h2 { font-size: 18px; margin: 56px 0 12px; }
 .legend .sub { color: var(--faint); font-size: 13px; }
 .legend .amount { text-align: right; font-weight: 600; }
 .legend .pct { text-align: right; color: var(--faint); }
+.legend .refund-note { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--good); font-size: 12px; font-weight: 400; }
+.legend .mname .refund-note { font-size: 11px; line-height: 14px; letter-spacing: -0.02em; }
 
 .h2-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 56px 0 12px; }
 .h2-row h2 { margin: 0; }
@@ -206,6 +208,7 @@ h2 { font-size: 18px; margin: 56px 0 12px; }
 
 .item .stats-off-tag { display: none; background: var(--line); color: var(--muted); }
 .item.stats-off .stats-off-tag { display: inline-block; }
+.item.refund .amount { color: var(--good); }
 .item.stats-off .amount { color: var(--faint); }
 
 .day { font-size: 13px; color: var(--faint); margin: 20px 0 4px; }
@@ -325,6 +328,7 @@ a.cal-day[href]:hover { background: var(--soft); }
 .ledger-cal.filtered a.cal-day:not(.has):not(.picked) { cursor: default; background: none; }
 .ledger-cal .spent { font-size: 12px; line-height: 16px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ledger-cal .cal-day.has .spent { color: var(--fg); font-weight: 500; }
+.ledger-cal .cal-day.refund .spent { color: var(--good); }
 .ledger-cal .cal-day.picked .spent { color: var(--accent); font-weight: 700; }
 .payments { scroll-margin-top: 16px; }
 .payments.filtered .ledger-day .day { display: none; }

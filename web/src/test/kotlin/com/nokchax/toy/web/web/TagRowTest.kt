@@ -82,6 +82,29 @@ class TagRowTest {
     }
 
     @Test
+    fun `환급은 분류 금액에서 빼고 얼마를 뺐는지 남긴다`() {
+        val transit = Category("교통/차량", "대중교통")
+        val list = listOf(view("60000", emptyList(), category = transit), view("-39840", emptyList(), category = transit).copy(refund = true), view("20160", emptyList(), category = food))
+        val rows = ShareRow.untagged(list, ShareRow.whole(list))
+
+        assertThat(rows.map { listOf(it.major, it.amount, it.refunded, it.percent) })
+            .containsExactlyInAnyOrder(listOf("교통/차량", "20,160원", "39,840원", 50), listOf("식비", "20,160원", null, 50))
+    }
+
+    @Test
+    fun `환급이 지출보다 크면 줄은 음수로 남고 비율은 0에서 100 사이, 원거래 없는 취소뿐인 분류는 그대로 숨는다`() {
+        val list = listOf(
+            view("10000", emptyList(), category = Category("교통/차량", "대중교통")),
+            view("-39840", emptyList(), category = Category("교통/차량", "대중교통")).copy(refund = true),
+            view("20000", emptyList(), category = food),
+            view("-5000", emptyList(), category = cafe),
+        )
+        val rows = ShareRow.untagged(list, ShareRow.whole(list))
+
+        assertThat(rows.map { Triple(it.major, it.amount, it.percent) }).containsExactly(Triple("식비", "20,000원", 100), Triple("교통/차량", "-29,840원", 0))
+    }
+
+    @Test
     fun `통계 재료의 tagged 는 분류별 태그 몫이고 고른 달에만 붙는다`() {
         val tagged = StatsData.tagged(month)
         assertThat(tagged).containsExactlyInAnyOrderEntriesOf(mapOf("식비>외식" to 30000L, "간식>카페" to 20000L))

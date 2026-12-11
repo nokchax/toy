@@ -41,6 +41,9 @@ class LedgerTransaction(
 
     @Column(nullable = false)
     val installmentMonths: Int,
+
+    @Column(nullable = false, length = 5)
+    val refund: Boolean = false,
 ) : BaseEntity() {
 
     var merchantId: Long? = merchantId

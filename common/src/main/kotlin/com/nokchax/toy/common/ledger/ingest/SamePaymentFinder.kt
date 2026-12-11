@@ -23,10 +23,10 @@ class SamePaymentFinder(
             raw.chatId,
             LedgerTransactionSource.NOTIFICATION,
             payment.paidAt,
-            payment.amount,
+            payment.recordedAmount,
             payment.currency,
             payment.paymentMethod?.ellipsis(LedgerTransaction.PAYMENT_METHOD_LENGTH),
-        ).firstOrNull { it.rawMessageId != raw.id && sameNotice(it, payment) }
+        ).firstOrNull { it.rawMessageId != raw.id && it.refund == payment.refund && sameNotice(it, payment) }
     }
 
     private fun sameNotice(transaction: LedgerTransaction, payment: ParseResult.Payment): Boolean {
@@ -51,7 +51,8 @@ class SamePaymentFinder(
     private fun LedgerTransaction.mayBeSameAs(raw: LedgerRawMessage, payment: ParseResult.Payment): Boolean = source == LedgerTransactionSource.NOTIFICATION &&
         rawMessageId != raw.id &&
         !canceled &&
-        amount.compareTo(payment.amount) == 0 &&
+        refund == payment.refund &&
+        amount.compareTo(payment.recordedAmount) == 0 &&
         currency == payment.currency &&
         (paymentMethod == null || payment.paymentMethod == null)
 

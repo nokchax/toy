@@ -25,7 +25,7 @@
   </div>
 </header>
 
-<div th:fragment="ledgerRow(r)" class="item" th:classappend="${r.canceled} ? 'canceled'" th:data-cat="${r.categoryKey}" th:data-stats-key="${r.statsKey}" th:data-krw="${r.krwValue}" th:data-tags="${#lists.isEmpty(r.tags)} ? null : ${#strings.listJoin(r.tags, ' ')}">
+<div th:fragment="ledgerRow(r)" class="item" th:classappend="(${r.canceled} ? 'canceled' : '') + (${r.refund} ? ' refund' : '')" th:data-cat="${r.categoryKey}" th:data-stats-key="${r.statsKey}" th:data-krw="${r.krwValue}" th:data-tags="${#lists.isEmpty(r.tags)} ? null : ${#strings.listJoin(r.tags, ' ')}">
   <span class="avatar" aria-hidden="true" th:text="${r.initial}">남</span>
   <div class="body">
     <div class="head">
@@ -39,6 +39,7 @@
   <div class="end">
     <div class="amount" th:text="${r.amount}">0원</div>
     <div class="note" th:if="${r.krw != null}" th:text="${r.krw}">≈0원</div>
+    <div class="note" th:if="${r.refund}">환급</div>
     <div class="note" th:if="${r.canceled}">취소</div>
   </div>
 </div>

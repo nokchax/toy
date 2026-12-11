@@ -5,6 +5,8 @@ import com.nokchax.toy.common.ledger.item.ItemView
 import com.nokchax.toy.common.ledger.query.TransactionView
 import com.nokchax.toy.common.ledger.summary.CategoryShare
 import com.nokchax.toy.common.ledger.summary.LedgerSummaryService
+import com.nokchax.toy.common.ledger.summary.LedgerSummaryService.Companion.positiveSum
+import com.nokchax.toy.common.ledger.summary.LedgerSummaryService.Companion.ratio
 import com.nokchax.toy.common.ledger.summary.MinorShare
 import com.nokchax.toy.common.ledger.summary.MonthBreakdown
 import com.nokchax.toy.common.ledger.summary.MonthReport
@@ -57,38 +59,45 @@ data class ShareRow(
     val percent: Int,
     val widthStyle: String,
     val colorClass: String,
+    val refunded: String?,
 ) {
     companion object {
         private const val SHOWN = 4
 
         fun top(shares: List<CategoryShare>): List<ShareRow> {
-            val shown = shares.take(SHOWN).mapIndexed { i, s -> row(s.major, s.minors.joinToString(" · ") { it.minor }, s.amount, s.ratio, i) }
+            val shown = shares.take(SHOWN).mapIndexed { i, s -> row(s.major, s.minors.joinToString(" · ") { it.minor }, s.amount, s.ratio, s.refunded, i) }
             val rest = shares.drop(SHOWN)
             if (rest.isEmpty()) return shown
-            return shown + row("그 외", rest.joinToString(" · ") { it.major }, rest.sumOf { it.amount }, rest.sumOf { it.ratio }, SHOWN)
+            return shown + row("그 외", rest.joinToString(" · ") { it.major }, rest.sumOf { it.amount }, rest.sumOf { it.ratio }, rest.sumOf { it.refunded }, SHOWN)
         }
 
-        fun untagged(transactions: List<TransactionView>, monthTotal: BigDecimal): List<ShareRow> {
+        fun whole(transactions: List<TransactionView>): BigDecimal {
+            val (tagged, untagged) = counted(transactions).partition { it.tags.isNotEmpty() }
+            return (untagged.groupBy { it.major }.values.map { it.krwSum() } + tagged.krwSum()).positiveSum()
+        }
+
+        fun untagged(transactions: List<TransactionView>, whole: BigDecimal): List<ShareRow> {
             val rows = counted(transactions).filter { it.tags.isEmpty() }
             val shares = rows.groupBy { it.major }
                 .map { (major, list) ->
                     CategoryShare(
                         major = major,
                         amount = list.krwSum(),
-                        ratio = share(list.krwSum(), monthTotal),
+                        ratio = ratio(list.krwSum(), whole),
                         minors = list.filter { it.category?.minor != null }.groupBy { it.category!!.minor!! }
                             .map { (minor, minorRows) -> MinorShare(minor, minorRows.krwSum()) }
                             .sortedByDescending { it.amount },
+                        refunded = list.refunded(),
                     )
                 }
-                .filter { it.amount.signum() > 0 }
+                .filter { it.amount.signum() > 0 || it.refunded.signum() > 0 }
                 .sortedByDescending { it.amount }
             return top(shares)
         }
 
-        private fun row(major: String, minors: String, amount: BigDecimal, ratio: Double, index: Int): ShareRow {
+        private fun row(major: String, minors: String, amount: BigDecimal, ratio: Double, refunded: BigDecimal, index: Int): ShareRow {
             val percent = (ratio * 100).roundToInt()
-            return ShareRow(major, minors, amount.won(), percent, "width: ${(ratio * 100).coerceIn(0.0, 100.0)}%", "c${index + 1}")
+            return ShareRow(major, minors, amount.won(), percent, "width: ${(ratio * 100).coerceIn(0.0, 100.0)}%", "c${index + 1}", refunded.takeIf { it.signum() > 0 }?.won())
         }
     }
 }
@@ -99,7 +108,7 @@ private fun List<TransactionView>.krwSum() = fold(BigDecimal.ZERO) { a, t -> a +
 
 private val TransactionView.major get() = category?.major ?: LedgerSummaryService.UNCATEGORIZED
 
-private fun share(amount: BigDecimal, monthTotal: BigDecimal) = if (monthTotal.signum() > 0) amount.toDouble() / monthTotal.toDouble() else 0.0
+private fun List<TransactionView>.refunded() = filter { it.refund }.krwSum().negate()
 
 private fun BigDecimal.wholeWon() = setScale(0, RoundingMode.HALF_UP).toLong()
 
@@ -112,19 +121,18 @@ data class TagRow(
     val anchor: String,
 ) {
     companion object {
-        fun stackStyle(transactions: List<TransactionView>, monthTotal: BigDecimal): String? {
+        fun stackStyle(transactions: List<TransactionView>, whole: BigDecimal): String? {
             val tagged = counted(transactions).filter { it.tags.isNotEmpty() }
-            if (tagged.isEmpty() || monthTotal.signum() <= 0) return null
-            val ratio = share(tagged.krwSum(), monthTotal).coerceIn(0.0, 1.0)
-            return "width: ${ratio * 100}%"
+            if (tagged.isEmpty() || whole.signum() <= 0) return null
+            return "width: ${ratio(tagged.krwSum(), whole) * 100}%"
         }
 
-        fun of(transactions: List<TransactionView>, monthTotal: BigDecimal): List<TagRow> = counted(transactions).flatMap { t -> t.tags.distinct().map { it to t.amountKrw!! } }
+        fun of(transactions: List<TransactionView>, whole: BigDecimal): List<TagRow> = counted(transactions).flatMap { t -> t.tags.distinct().map { it to t.amountKrw!! } }
             .groupBy({ it.first }, { it.second })
             .map { (name, amounts) -> Triple(name, amounts.size, amounts.fold(BigDecimal.ZERO, BigDecimal::add)) }
             .sortedWith(compareByDescending<Triple<String, Int, BigDecimal>> { it.third }.thenBy { it.first })
             .map { (name, count, amount) ->
-                val ratio = share(amount, monthTotal).coerceIn(0.0, 1.0)
+                val ratio = ratio(amount, whole)
                 TagRow(name, count, amount.won(), (ratio * 100).roundToInt(), "width: ${ratio * 100}%", "t-$name")
             }
     }
@@ -156,6 +164,7 @@ data class LedgerRow(
     val categoryKey: String,
     val statsKey: String?,
     val krwValue: Long?,
+    val refund: Boolean,
 ) {
     companion object {
         private val TIME = DateTimeFormatter.ofPattern("HH:mm")
@@ -168,6 +177,9 @@ data class LedgerRow(
             val bought = itemText ?: t.answer?.takeIf { !waiting && it.isNotBlank() }
             val shownWhat = what?.takeIf { it.isNotBlank() } ?: t.paymentMethod ?: ""
             val key = StatsData.key(t.major, t.category?.minor)
+            val sign = if (t.refund) "+" else ""
+            val amount = if (t.refund) t.amount.negate() else t.amount
+            val krw = if (t.refund) t.amountKrw?.negate() else t.amountKrw
             return LedgerRow(
                 paidAt = t.paidAt,
                 time = t.paidAt.format(TIME),
@@ -178,13 +190,14 @@ data class LedgerRow(
                 sub = if (bought != null) merchant else shownWhat,
                 category = t.category?.let { it.minor ?: it.major },
                 tags = t.tags,
-                amount = if (t.currency == "KRW") t.amount.won() else "${t.amount.number()} ${t.currency}",
-                krw = t.amountKrw?.takeIf { t.currency != "KRW" }?.let { "≈${it.won()}" },
+                amount = sign + if (t.currency == "KRW") amount.won() else "${amount.number()} ${t.currency}",
+                krw = krw?.takeIf { t.currency != "KRW" }?.let { "≈$sign${it.won()}" },
                 paymentMethod = t.paymentMethod ?: "",
                 canceled = t.canceledAt != null,
                 categoryKey = key,
                 statsKey = key.takeIf { t.canceledAt == null },
                 krwValue = t.amountKrw?.takeIf { t.canceledAt == null }?.wholeWon(),
+                refund = t.refund,
             )
         }
 
@@ -214,16 +227,20 @@ data class MonthRow(val label: String, val month: String, val amount: String, va
 data class StatsData(val days: Int, val months: List<StatsMonth>) {
     data class StatsMonth(val label: String, val count: Int, val unconverted: Int, val groups: List<StatsGroup>)
 
-    data class StatsGroup(val key: String, val major: String, val minor: String?, val amount: Long, val count: Int, val tagged: Long = 0)
+    data class StatsGroup(val key: String, val major: String, val minor: String?, val amount: Long, val count: Int, val tagged: Long = 0, val refunded: Long = 0)
 
     companion object {
         fun key(major: String, minor: String?) = "$major>${minor ?: ""}"
+
+        fun refunded(transactions: List<TransactionView>): Map<String, Long> = counted(transactions).filter { it.tags.isEmpty() && it.refund }
+            .groupBy { key(it.major, it.category?.minor) }
+            .mapValues { (_, list) -> list.refunded().wholeWon() }
 
         fun tagged(transactions: List<TransactionView>): Map<String, Long> = counted(transactions).filter { it.tags.isNotEmpty() }
             .groupBy { key(it.major, it.category?.minor) }
             .mapValues { (_, list) -> list.krwSum().wholeWon() }
 
-        fun of(breakdown: List<MonthBreakdown>, days: Int, tagged: Map<String, Long> = emptyMap()) = StatsData(
+        fun of(breakdown: List<MonthBreakdown>, days: Int, tagged: Map<String, Long> = emptyMap(), refunded: Map<String, Long> = emptyMap()) = StatsData(
             days = days,
             months = breakdown.mapIndexed { i, m ->
                 val last = i == breakdown.lastIndex
@@ -234,7 +251,13 @@ data class StatsData(val days: Int, val months: List<StatsMonth>) {
                     groups = m.categories.map {
                         val key = key(it.major, it.minor)
                         val amount = it.amount.wholeWon()
-                        StatsGroup(key, it.major, it.minor, amount, it.count, if (last) (tagged[key] ?: 0L).coerceAtMost(amount) else 0L)
+                        val taggedAmount = tagged[key] ?: 0L
+                        val refundedAmount = refunded[key] ?: 0L
+                        if (last) {
+                            StatsGroup(key, it.major, it.minor, amount, it.count, if (refundedAmount > 0) taggedAmount else taggedAmount.coerceAtMost(amount), refundedAmount)
+                        } else {
+                            StatsGroup(key, it.major, it.minor, amount, it.count)
+                        }
                     },
                 )
             },

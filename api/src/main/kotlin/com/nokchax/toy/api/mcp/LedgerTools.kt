@@ -87,7 +87,7 @@ class LedgerTools(
         @McpToolParam(description = "PENDING(처리 전) / PARSED(결제로 만듦) / IGNORED(결제 아님) / FAILED(못 읽음). 없으면 전체", required = false) status: LedgerParseStatus?,
     ): List<RawMessageView> = queryService.rawMessages(chatId, status)
 
-    @McpTool(name = "ledger_transactions", description = "알림에서 만든 결제 목록 (시각, 금액, 통화, 가맹점, 결제수단, 할부, 취소 시각, 질문 상태, 답). 최근 것부터 최대 500개")
+    @McpTool(name = "ledger_transactions", description = "알림에서 만든 결제 목록 (시각, 금액, 통화, 가맹점, 결제수단, 할부, 취소 시각, 질문 상태, 답, 환급인지). 최근 것부터 최대 500개. refund=true 는 취소가 아니라 환급(교통비 환급금 등)이고 금액이 음수라 그 분류 합계에서 빠진다")
     fun transactions(
         @McpToolParam(description = "최근 며칠. 기본 30", required = false) days: Long?,
     ): List<TransactionView> = queryService.transactions(chatId, now().minusDays(days ?: 30))
@@ -102,7 +102,7 @@ class LedgerTools(
 
     @McpTool(
         name = "ledger_summary",
-        description = "소비 요약 (원화, 취소 제외): 오늘 · 이번 주(월요일부터) · 이번 달 합계, 지난달 같은 기간 합계, 이번 달 대분류별 금액 · 비율과 소분류",
+        description = "소비 요약 (원화, 취소 제외, 환급 뺀 금액): 오늘 · 이번 주(월요일부터) · 이번 달 합계, 지난달 같은 기간 합계, 이번 달 대분류별 금액 · 비율과 소분류",
     )
     fun summary(): Overview = summaryService.overview(chatId, now())
 
@@ -318,7 +318,9 @@ class LedgerTools(
         @McpToolParam(description = "템플릿 (예: \"{*}하나{card}체크승인 {*} {amount}원{*}{datetime} {merchant}\")") pattern: String,
         @McpToolParam(description = "결제 알림이면 true, 무시할 알림이면 false") isPayment: Boolean,
         @McpToolParam(
-            description = "고정값 · 조합, 한 줄에 key=value (key: merchant, paymentMethod, currency, kind, installments, withdrawal, amount, datetime, cumulative). 예: \"paymentMethod=하나카드({card})\\nkind=CANCEL\"",
+            description = "고정값 · 조합, 한 줄에 key=value (key: merchant, paymentMethod, currency, kind, installments, withdrawal, amount, datetime, cumulative, category). " +
+                "kind 는 APPROVAL(결제) / CANCEL(원거래 취소) / REFUND(환급: 받은 달 그 분류에서 뺀다), category 는 ledger_categories 의 이름 (가게가 기억한 분류가 없을 때 쓴다). " +
+                "예: \"paymentMethod=하나카드({card})\\nkind=CANCEL\", \"merchant=K-패스\\nkind=REFUND\\ncategory=교통/차량 > 대중교통\"",
             required = false,
         ) fieldMappings: String?,
         @McpToolParam(description = "이 템플릿과 맞아야 하는 원문 예시 (안 맞으면 넣지 않는다)", required = false) sample: String?,

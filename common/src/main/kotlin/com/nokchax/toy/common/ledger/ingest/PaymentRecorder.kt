@@ -1,5 +1,6 @@
 package com.nokchax.toy.common.ledger.ingest
 
+import com.nokchax.toy.common.domain.ledger.Category
 import com.nokchax.toy.common.domain.ledger.LedgerMerchant
 import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
 import com.nokchax.toy.common.domain.ledger.LedgerRawMessage
@@ -9,6 +10,7 @@ import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
 import com.nokchax.toy.common.domain.ledger.findOrCreate
 import com.nokchax.toy.common.function.ellipsis
+import com.nokchax.toy.common.ledger.category.LedgerCategoryService
 import com.nokchax.toy.common.ledger.order.LedgerOrderService
 import com.nokchax.toy.common.ledger.parse.ParseResult
 import com.nokchax.toy.common.ledger.parse.PaymentKind
@@ -28,6 +30,7 @@ class PaymentRecorder(
     private val questionService: LedgerQuestionService,
     private val orderService: LedgerOrderService,
     private val tagService: LedgerTagService,
+    private val categoryService: LedgerCategoryService,
     private val reader: NotificationReader,
     private val clock: Clock,
 ) {
@@ -38,7 +41,7 @@ class PaymentRecorder(
     fun record(raw: LedgerRawMessage, payment: ParseResult.Payment) {
         val merchant = merchantRepository.findOrCreate(raw.chatId, payment.merchant)
         if (payment.kind == PaymentKind.CANCEL) return cancel(raw, merchant, payment)
-        save(raw, merchant, payment, payment.amount)
+        save(raw, merchant, payment, payment.recordedAmount)
     }
 
     private fun cancel(raw: LedgerRawMessage, merchant: LedgerMerchant, payment: ParseResult.Payment) {
@@ -69,11 +72,13 @@ class PaymentRecorder(
     private fun save(raw: LedgerRawMessage, merchant: LedgerMerchant, payment: ParseResult.Payment, amount: BigDecimal) {
         if (transactionRepository.findByRawMessageId(raw.id) != null) return
         val transaction = transactionRepository.save(newTransaction(raw, merchant, payment, amount))
-        merchant.category?.let { transaction.categorize(it) }
+        (merchant.category ?: templateCategory(raw, payment))?.let { transaction.categorize(it) }
         orderService.scheduleFor(transaction)
         tagService.autoTag(transaction)
         questionService.createFor(transaction, merchant, ZonedDateTime.now(clock))
     }
+
+    private fun templateCategory(raw: LedgerRawMessage, payment: ParseResult.Payment): Category? = payment.category?.let { categoryService.resolve(raw.chatId, it.label) }?.takeIf { it != Category.UNKNOWN }
 
     private fun newTransaction(raw: LedgerRawMessage, merchant: LedgerMerchant, payment: ParseResult.Payment, amount: BigDecimal) = LedgerTransaction(
         chatId = raw.chatId,
@@ -85,6 +90,7 @@ class PaymentRecorder(
         currency = payment.currency,
         paymentMethod = payment.paymentMethod?.ellipsis(LedgerTransaction.PAYMENT_METHOD_LENGTH),
         installmentMonths = payment.installmentMonths,
+        refund = payment.refund,
     )
 
     companion object {

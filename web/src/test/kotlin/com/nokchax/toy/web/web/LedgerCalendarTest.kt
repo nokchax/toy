@@ -58,6 +58,27 @@ class LedgerCalendarTest {
     }
 
     @Test
+    fun `환급이 있는 날은 쓴 돈에서 빼고, 남는 돈이 0 이하여도 칸을 비우지 않는다`() {
+        val calendar = LedgerCalendar.of(
+            november,
+            listOf(
+                paid("2026-11-10", "5000"),
+                paid("2026-11-10", "-3000").copy(refund = true),
+                paid("2026-11-11", "3000"),
+                paid("2026-11-11", "-3000").copy(refund = true),
+                paid("2026-11-12", "-39840").copy(refund = true),
+                paid("2026-11-13", "-3000", canceled = true).copy(refund = true),
+                paid("2026-11-14", "-3000"),
+            ),
+            today,
+        )
+
+        val cells = listOf("10", "11", "12", "13", "14").map { cell(calendar, "2026-11-$it") }
+        assertThat(cells.map { it.amount }).containsExactly("2,000", "0", "+39,840", null, null)
+        assertThat(cells.map { it.refund }).containsExactly(false, false, true, false, false)
+    }
+
+    @Test
     fun `100만 원부터는 만 원 단위로 줄인다`() {
         assertThat(LedgerCalendar.cellAmount(999_999)).isEqualTo("999,999")
         assertThat(LedgerCalendar.cellAmount(1_234_567)).isEqualTo("123만")

@@ -56,6 +56,7 @@ class LedgerQueryService(
                 category = it.category,
                 items = items[it.id].orEmpty().map { item -> ItemView.of(item) },
                 tags = tags[it.id].orEmpty(),
+                refund = it.refund,
             )
         }
     }
@@ -88,4 +89,5 @@ data class TransactionView(
     val category: Category?,
     val items: List<ItemView>,
     val tags: List<String>,
+    val refund: Boolean = false,
 )

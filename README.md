@@ -216,6 +216,7 @@ Content-Type: text/plain
   - 카드사별 형식에 맞추지 않고 승인/취소 · 금액(원 · 쉼표 · 외화) · 날짜와 시각 · 카드 · 할부를 찾아 지운 뒤, 남은 마지막 덩어리를 가맹점으로 본다.
   - 결과는 원문의 `parse_status` 로 남는다: `PARSED` 결제로 만듦 · `IGNORED` 결제 아님(광고 · 청구 안내 · 거절) · `FAILED` 못 읽음 (사유는 `parse_error`).
   - 취소는 60일 안의 같은 가맹점 · 금액 원거래에 취소 시각을 찍는다. 못 찾으면 음수 금액으로 넣는다.
+  - 환급(교통비 환급금 등)은 취소가 아니다. 템플릿에 `kind=REFUND` 를 두면 원거래를 찾지 않고, 받은 달에 음수로 넣어 (`ledger_transactions.refund`) 그 분류의 합계에서 뺀다. 가게가 기억한 분류가 없으면 템플릿의 `category` 를 쓴다.
   - 파서를 고친 뒤 `POST /api/ledger/reprocess` (MCP `reprocess_ledger`) 로 `PARSED` 가 아닌 원문을 다시 처리한다.
   - 폰이 보내지 못한 알림(캡처 등)은 MCP `ledger_add_raw_message` · `/lg rawadd [-at "12-03 06:00"] [-app 앱] <알림 내용>` 으로 받은 시각 · 앱과 함께 옮겨 넣는다. 처리는 폰 알림과 같다 (입출금처럼 결제가 아니면 `IGNORED` 로 원문만 남는다).
   - 은행 출금 알림("출금 / 금액원 받는쪽 계좌(끝자리) / 시각")은 받는 쪽을 가맹점, 출금 계좌를 결제수단으로 읽는다. 받는 쪽을 출금 기록 상대로 정했을 때만(`ledger_merchants.record_withdrawals`, MCP `ledger_record_withdrawals` · `/lg wd add`) 정한 이름 · 분류로 묻지 않고 결제가 된다. 나머지 출금(이체 등)은 `IGNORED` 로 원문만 남는다.

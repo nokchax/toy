@@ -59,7 +59,7 @@ object LedgerTagFormats {
         }
         append("\n\n결제")
         r.payments.take(MAX_PAYMENTS).forEach {
-            append("\n#${it.transactionId} ${it.paidAt.format(TIME)} ${it.merchant ?: "(가맹점 모름)"} ${LedgerFormats.withKrw(it.amount, it.currency, it.amountKrw)}")
+            append("\n#${it.transactionId} ${it.paidAt.format(TIME)} ${it.merchant ?: "(가맹점 모름)"} ${LedgerFormats.paid(it.amount, it.currency, it.refund, it.amountKrw)}")
             it.category?.let { category -> append(" (${category.label})") }
             if (it.canceled) append(" (취소)")
         }

@@ -1,5 +1,6 @@
 package com.nokchax.toy.common.ledger.parse
 
+import com.nokchax.toy.common.domain.ledger.Category
 import java.math.BigDecimal
 import java.time.ZonedDateTime
 
@@ -15,7 +16,12 @@ sealed interface ParseResult {
         val withdrawal: Boolean = false,
         val templateId: Long? = null,
         val cumulative: BigDecimal? = null,
-    ) : ParseResult
+        val category: Category? = null,
+    ) : ParseResult {
+        val refund: Boolean get() = kind == PaymentKind.REFUND
+
+        val recordedAmount: BigDecimal get() = if (refund) amount.negate() else amount
+    }
 
     data class NotPayment(
         val reason: String,
@@ -45,9 +51,10 @@ sealed interface ParseResult {
 enum class PaymentKind {
     APPROVAL,
     CANCEL,
+    REFUND,
     ;
 
     companion object {
-        fun of(text: String?): PaymentKind = if (text?.uppercase() == CANCEL.name) CANCEL else APPROVAL
+        fun of(text: String?): PaymentKind = entries.firstOrNull { it.name == text?.uppercase() } ?: APPROVAL
     }
 }
