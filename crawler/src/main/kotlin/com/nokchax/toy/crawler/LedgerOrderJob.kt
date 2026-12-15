@@ -1,9 +1,7 @@
 package com.nokchax.toy.crawler
 
 import com.nokchax.toy.common.config.ToyProperties
-import com.nokchax.toy.common.domain.notification.NotificationMessage
-import com.nokchax.toy.common.domain.notification.NotificationRepository
-import com.nokchax.toy.common.domain.notification.NotificationsEnqueued
+import com.nokchax.toy.common.domain.notification.Notifier
 import com.nokchax.toy.common.ledger.order.LedgerOrderService
 import com.nokchax.toy.common.ledger.order.OrderLookup
 import com.nokchax.toy.common.logging.LogFields
@@ -17,7 +15,6 @@ import com.nokchax.toy.crawl.order.OrderBrowser
 import com.nokchax.toy.crawl.order.OrderLoginRequiredException
 import com.nokchax.toy.crawl.order.OrderReadException
 import io.github.oshai.kotlinlogging.KotlinLogging
-import org.springframework.context.ApplicationEventPublisher
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 import java.time.Clock
@@ -30,8 +27,7 @@ class LedgerOrderJob(
     private val orderService: LedgerOrderService,
     private val browser: OrderBrowser,
     private val naverPay: NaverPayCollector,
-    private val notificationRepository: NotificationRepository,
-    private val eventPublisher: ApplicationEventPublisher,
+    private val notifier: Notifier,
     private val clock: Clock,
     toyProperties: ToyProperties,
 ) {
@@ -98,15 +94,11 @@ class LedgerOrderJob(
         val last = loginNoticeAt
         if (last != null && Duration.between(last, now.toInstant()) < LOGIN_NOTICE_INTERVAL) return
         loginNoticeAt = now.toInstant()
-        notificationRepository.save(
-            NotificationMessage(
-                chatId,
-                "🔐 네이버 로그인이 풀려서 네이버페이 주문내역으로 품목을 못 채우고 있다옹.\n" +
-                    "집에서 주문내역 브라우저(noVNC)로 다시 로그인해줘라옹. 그동안은 질문으로 물어본다옹",
-                nextAttemptAt = now,
-            ),
+        notifier.send(
+            chatId,
+            "🔐 네이버 로그인이 풀려서 네이버페이 주문내역으로 품목을 못 채우고 있다옹.\n" +
+                "집에서 주문내역 브라우저(noVNC)로 다시 로그인해줘라옹. 그동안은 질문으로 물어본다옹",
         )
-        eventPublisher.publishEvent(NotificationsEnqueued)
     }
 
     companion object {

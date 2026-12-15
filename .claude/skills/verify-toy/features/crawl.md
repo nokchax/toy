@@ -6,7 +6,7 @@
 
 - `crawl-preview` 등록 전에 그 주소 · selector 로 뽑히는 항목을 본다.
 - `crawl-register` 등록하면 지금 보이는 항목이 기준값이 되고 다음 실행 시각이 잡힌다.
-- `crawl-run` crawler 가 주기에 맞춰 실행하고 새 항목만 알림 큐에 `PENDING` 으로 넣는다.
+- `crawl-run` crawler 가 주기에 맞춰 실행하고 새 항목만 알린다. kafka 를 안 주면(기본) 알림 큐에 `PENDING` 으로 쌓이고, `VERIFY_TOY_KAFKA` 를 주면 `toy.notifications` 토픽에 key = chatId, value = 본문, `crawlId` 헤더로 실린다.
 - `crawl-queue` bot 이 큐를 보낸다 (텔레그램 필요).
 - `crawl-browser` `-fetch browser` 크롤: JS 로 내용을 그리는 페이지를 원격 브라우저(compose 의 `browser`)로 가져온다.
 

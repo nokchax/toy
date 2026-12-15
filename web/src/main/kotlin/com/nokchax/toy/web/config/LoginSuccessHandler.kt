@@ -1,13 +1,10 @@
 package com.nokchax.toy.web.config
 
 import com.nokchax.toy.common.config.ToyProperties
-import com.nokchax.toy.common.domain.notification.NotificationMessage
-import com.nokchax.toy.common.domain.notification.NotificationRepository
-import com.nokchax.toy.common.domain.notification.NotificationsEnqueued
+import com.nokchax.toy.common.domain.notification.Notifier
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.beans.factory.annotation.Value
-import org.springframework.context.ApplicationEventPublisher
 import org.springframework.security.core.Authentication
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler
 import org.springframework.stereotype.Component
@@ -19,8 +16,7 @@ import java.time.format.DateTimeFormatter
 @Component
 class LoginSuccessHandler(
     private val toyProperties: ToyProperties,
-    private val notificationRepository: NotificationRepository,
-    private val eventPublisher: ApplicationEventPublisher,
+    private val notifier: Notifier,
     private val clock: Clock,
     @Value("\${server.servlet.session.cookie.max-age}") private val loginDuration: Duration,
 ) : SimpleUrlAuthenticationSuccessHandler("/") {
@@ -32,8 +28,7 @@ class LoginSuccessHandler(
     override fun onAuthenticationSuccess(request: HttpServletRequest, response: HttpServletResponse, authentication: Authentication) {
         request.session.maxInactiveInterval = loginDuration.toSeconds().toInt()
         val now = ZonedDateTime.now(clock)
-        notificationRepository.save(NotificationMessage(toyProperties.ownerChatId, message(now, request), nextAttemptAt = now))
-        eventPublisher.publishEvent(NotificationsEnqueued)
+        notifier.send(toyProperties.ownerChatId, message(now, request))
         super.onAuthenticationSuccess(request, response, authentication)
     }
 

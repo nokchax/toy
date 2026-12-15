@@ -2,49 +2,43 @@ package com.nokchax.toy.bot.notify
 
 import com.nokchax.toy.bot.telegram.SendException
 import com.nokchax.toy.bot.telegram.TelegramSender
+import com.nokchax.toy.common.domain.notification.Notification
 import com.nokchax.toy.common.domain.notification.NotificationMessage
 import com.nokchax.toy.common.domain.notification.NotificationRepository
 import com.nokchax.toy.common.domain.notification.NotificationStatus
-import com.nokchax.toy.common.domain.notification.NotificationsEnqueued
 import com.nokchax.toy.common.logging.LogFields
 import com.nokchax.toy.common.logging.inJob
 import com.nokchax.toy.common.logging.withLogFields
 import io.github.oshai.kotlinlogging.KotlinLogging
+import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.springframework.kafka.annotation.KafkaListener
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
-import org.springframework.transaction.PlatformTransactionManager
-import org.springframework.transaction.TransactionDefinition
-import org.springframework.transaction.event.TransactionalEventListener
-import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 import java.time.ZonedDateTime
-import java.util.concurrent.locks.ReentrantLock
-import kotlin.concurrent.withLock
 
 @Component
 class NotificationDispatcher(
     private val repository: NotificationRepository,
     private val sender: TelegramSender,
     private val clock: Clock,
-    transactionManager: PlatformTransactionManager,
 ) {
     private val log = KotlinLogging.logger {}
-    private val lock = ReentrantLock()
 
     /**
-     * AFTER_COMMIT 리스너 안에서는 끝난 크롤 트랜잭션이 아직 스레드에 묶여 있어서,
-     * 그냥 save 하면 그 트랜잭션에 참여한 채 커밋되지 않고 PENDING 으로 남는다 (→ sweep 이 한 번 더 보냄).
+     * 보내고 결과를 DB 에 저장한 뒤에 리스너가 끝나야 offset 이 커밋된다 (ack-mode: record).
+     * 저장이 실패해도 예외를 던지지 않는다. 던지면 컨테이너가 같은 레코드를 다시 줘서 이미 보낸 알림이 또 나간다.
      */
-    private val newTransaction = TransactionTemplate(transactionManager).apply {
-        propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW
+    @KafkaListener(topics = [Notification.TOPIC], groupId = "toy-bot", autoStartup = Notification.KAFKA_ENABLED)
+    fun onPublished(record: ConsumerRecord<String, String>) = inJob("notification") {
+        val notification = Notification.from(record) ?: return@inJob log.info { "알림이 아닌 레코드는 넘긴다: ${record.value()}" }
+        val message = notification.toMessage(ZonedDateTime.now(clock))
+        try {
+            if (sender.enabled) deliver(message) else repository.save(message)
+        } catch (e: Exception) {
+            log.error(e) { "kafka 로 받은 알림의 결과를 저장하지 못함" }
+        }
     }
-
-    @TransactionalEventListener
-    fun onEnqueued(event: NotificationsEnqueued) = dispatchPending()
-
-    @KafkaListener(topics = [NotificationsEnqueued.TOPIC], groupId = "toy-bot", autoStartup = NotificationsEnqueued.KAFKA_ENABLED)
-    fun onPublished(from: String) = inJob("notification") { dispatchPending() }
 
     @Scheduled(fixedDelayString = "\${toy.notification.sweep-interval:30s}")
     fun sweep() = inJob("notification") { dispatchPending() }
@@ -52,10 +46,8 @@ class NotificationDispatcher(
     fun dispatchPending(): Int {
         if (!sender.enabled) return 0
 
-        return lock.withLock {
-            repository.findTop50ByStatusAndNextAttemptAtLessThanEqualOrderById(NotificationStatus.PENDING, ZonedDateTime.now(clock))
-                .count { withLogFields(LogFields.NOTIFICATION_ID to it.id) { deliver(it) } }
-        }
+        return repository.findTop50ByStatusAndNextAttemptAtLessThanEqualOrderById(NotificationStatus.PENDING, ZonedDateTime.now(clock))
+            .count { withLogFields(LogFields.NOTIFICATION_ID to it.id) { deliver(it) } }
     }
 
     private fun deliver(message: NotificationMessage): Boolean {
@@ -70,7 +62,7 @@ class NotificationDispatcher(
             false
         }
 
-        newTransaction.executeWithoutResult { repository.save(message) }
+        repository.save(message)
         return sent
     }
 }

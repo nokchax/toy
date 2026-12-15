@@ -1,18 +1,21 @@
 package com.nokchax.toy.bot.notify
 
+import com.nokchax.toy.bot.telegram.SendException
 import com.nokchax.toy.bot.telegram.TelegramSender
-import com.nokchax.toy.common.domain.notification.NotificationMessage
+import com.nokchax.toy.common.domain.notification.Notification
 import com.nokchax.toy.common.domain.notification.NotificationRepository
 import com.nokchax.toy.common.domain.notification.NotificationStatus
-import com.nokchax.toy.common.domain.notification.NotificationsEnqueued
+import com.nokchax.toy.common.domain.notification.Notifier
 import org.assertj.core.api.Assertions.assertThat
 import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.ArgumentMatchers.anyBoolean
 import org.mockito.ArgumentMatchers.anyList
 import org.mockito.ArgumentMatchers.anyLong
 import org.mockito.ArgumentMatchers.anyString
+import org.mockito.Mockito.doThrow
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
@@ -27,8 +30,9 @@ import java.time.ZonedDateTime
 
 @SpringBootTest(properties = ["spring.kafka.consumer.auto-offset-reset=earliest"])
 @ActiveProfiles("test")
-@EmbeddedKafka(topics = [NotificationsEnqueued.TOPIC])
+@EmbeddedKafka(topics = [Notification.TOPIC])
 class NotificationKafkaTest(
+    @Autowired private val notifier: Notifier,
     @Autowired private val dispatcher: NotificationDispatcher,
     @Autowired private val repository: NotificationRepository,
     @Autowired private val kafka: KafkaTemplate<String, String>,
@@ -36,18 +40,55 @@ class NotificationKafkaTest(
     @MockitoBean
     private lateinit var sender: TelegramSender
 
-    @Test
-    fun `다른 앱이 쌓은 알림은 sweep 없이 토픽을 받자마자 한 번만 보낸다`() {
+    @BeforeEach
+    fun setUp() {
+        repository.deleteAll()
         `when`(sender.enabled).thenReturn(true)
-        val id = repository.save(NotificationMessage(100, "web 로그인", nextAttemptAt = ZonedDateTime.now())).id
+    }
 
-        kafka.send(NotificationsEnqueued.TOPIC, "toy-web")
-        kafka.send(NotificationsEnqueued.TOPIC, "toy-web")
+    private fun stored() = await().atMost(Duration.ofSeconds(10)).until({ repository.findAll() }, { it.isNotEmpty() }).single()
 
-        await().atMost(Duration.ofSeconds(10)).until { repository.findById(id).get().status == NotificationStatus.SENT }
+    @Test
+    fun `토픽으로 받은 알림은 바로 한 번 보내고 SENT 로 저장한다`() {
+        notifier.send(100, "web 로그인", 7)
+
+        val message = stored()
+        assertThat(message.status).isEqualTo(NotificationStatus.SENT)
+        assertThat(message.sentAt).isNotNull()
+        assertThat(listOf(message.chatId, message.crawlId)).containsExactly(100L, 7L)
+        assertThat(message.body).isEqualTo("web 로그인")
         dispatcher.sweep()
         verify(sender, times(1)).send(anyLong(), anyString(), anyList(), anyBoolean())
-        assertThat(repository.findById(id).get().sentAt).isNotNull()
+    }
+
+    @Test
+    fun `일시 실패는 다음 시도 시각을 정해 PENDING 으로 저장한다`() {
+        doThrow(SendException("429", permanent = false)).`when`(sender).send(anyLong(), anyString(), anyList(), anyBoolean())
+
+        notifier.send(100, "새 항목")
+
+        val message = stored()
+        assertThat(message.status).isEqualTo(NotificationStatus.PENDING)
+        assertThat(message.retryCount).isEqualTo(1)
+        assertThat(message.nextAttemptAt).isAfter(ZonedDateTime.now())
+    }
+
+    @Test
+    fun `영구 실패는 FAILED 로 저장한다`() {
+        doThrow(SendException("chat not found", permanent = true)).`when`(sender).send(anyLong(), anyString(), anyList(), anyBoolean())
+
+        notifier.send(100, "새 항목")
+
+        assertThat(stored().status).isEqualTo(NotificationStatus.FAILED)
+    }
+
+    @Test
+    fun `예전 버전이 보낸 앱 이름 신호는 넘기고 다음 알림을 보낸다`() {
+        kafka.send(Notification.TOPIC, "toy-web")
+        notifier.send(100, "새 항목")
+
+        assertThat(stored().status).isEqualTo(NotificationStatus.SENT)
+        verify(sender, times(1)).send(anyLong(), anyString(), anyList(), anyBoolean())
     }
 
     companion object {

@@ -4,7 +4,6 @@ import com.nokchax.toy.bot.telegram.TelegramSender
 import com.nokchax.toy.common.domain.notification.NotificationMessage
 import com.nokchax.toy.common.domain.notification.NotificationRepository
 import com.nokchax.toy.common.domain.notification.NotificationStatus
-import com.nokchax.toy.common.domain.notification.NotificationsEnqueued
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -17,10 +16,8 @@ import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
-import org.springframework.context.ApplicationEventPublisher
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.bean.override.mockito.MockitoBean
-import org.springframework.transaction.support.TransactionTemplate
 import java.time.ZonedDateTime
 
 @SpringBootTest
@@ -28,8 +25,6 @@ import java.time.ZonedDateTime
 class NotificationDispatcherTest(
     @Autowired private val dispatcher: NotificationDispatcher,
     @Autowired private val repository: NotificationRepository,
-    @Autowired private val eventPublisher: ApplicationEventPublisher,
-    @Autowired private val transaction: TransactionTemplate,
 ) {
     @MockitoBean
     private lateinit var sender: TelegramSender
@@ -41,17 +36,13 @@ class NotificationDispatcherTest(
     }
 
     @Test
-    fun `커밋 직후 보낸 알림은 SENT 로 저장되고 sweep 에서 다시 보내지 않는다`() {
-        val id =
-            transaction.execute {
-                val message = repository.save(NotificationMessage(100, "새 항목", 1, ZonedDateTime.now()))
-                eventPublisher.publishEvent(NotificationsEnqueued)
-                message.id
-            }
-
-        assertThat(repository.findById(id).get().status).isEqualTo(NotificationStatus.SENT)
+    fun `sweep 은 PENDING 알림을 보내 SENT 로 저장하고 다시 보내지 않는다`() {
+        val id = repository.save(NotificationMessage(100, "새 항목", 1, ZonedDateTime.now())).id
 
         dispatcher.sweep()
+        dispatcher.sweep()
+
+        assertThat(repository.findById(id).get().status).isEqualTo(NotificationStatus.SENT)
         verify(sender, times(1)).send(anyLong(), anyString(), anyList(), anyBoolean())
     }
 }
