@@ -10,6 +10,8 @@ dependencies {
     testFixturesImplementation(platform(SpringBootPlugin.BOM_COORDINATES))
     api("org.springframework.boot:spring-boot-starter-data-jpa")
     api("org.springframework.boot:spring-boot-starter-flyway")
+    api("org.springframework.boot:spring-boot-starter-kafka")
+    testImplementation("org.springframework.boot:spring-boot-starter-kafka-test")
 
     runtimeOnly("org.flywaydb:flyway-mysql")
     runtimeOnly("com.mysql:mysql-connector-j")
