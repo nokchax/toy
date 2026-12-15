@@ -59,6 +59,8 @@ cmd_launch() {
     if [[ $x == --browser ]]; then browser=1; else apps+=("$x"); fi
   done
   [[ ${#apps[@]} -gt 0 ]] || apps=(web api)
+  # NAS 공용 kafka 에 붙으면 운영 bot 이 verify 알림을 실제로 보낸다. 이 맥에 띄운 브로커만 받는다
+  [[ -z ${VERIFY_TOY_KAFKA:-} || ${VERIFY_TOY_KAFKA} =~ ^(127\.0\.0\.1|localhost):[0-9]+$ ]] || die "VERIFY_TOY_KAFKA 는 127.0.0.1:<포트> 또는 localhost:<포트> 만 받는다: $VERIFY_TOY_KAFKA"
   local id; id=$(date +%Y%m%d-%H%M%S)
   local run="$HOME_DIR/$id" inst="$HOME_DIR/$id/instance"
   mkdir -p "$inst/logs" "$run/evidence"
@@ -96,6 +98,7 @@ TOY_CALENDAR_BASE_URL=http://127.0.0.1:$gcal_port/calendar/v3
 TOY_LOGS_OPENSEARCH_URL=
 TOY_LEDGER_FX_BASE_URL=http://127.0.0.1:$fx_port/v1
 TOY_CRAWL_BROWSER_URL=$([[ $browser == 1 ]] && echo "http://127.0.0.1:4444")
+TOY_KAFKA_BOOTSTRAP_SERVERS=${VERIFY_TOY_KAFKA:-}
 WEB_PORT=$web_port
 API_PORT=$api_port
 FX_PORT=$fx_port
@@ -449,7 +452,7 @@ usage() {
   note <기능> <글>                        증거에 메모
   evidence                               증거 폴더 경로
   cleanup                                이 실행이 띄운 앱 · 서버 · compose 프로젝트만 내리고 인스턴스 폴더 삭제 (증거는 남김)
-환경변수: VERIFY_TOY_HOME (기본 ~/.cache/verify-toy), VERIFY_TOY_RUN (특정 실행 id)
+환경변수: VERIFY_TOY_HOME (기본 ~/.cache/verify-toy), VERIFY_TOY_RUN (특정 실행 id), VERIFY_TOY_KAFKA (launch 때 앱에 줄 로컬 kafka 주소, 기본 비움)
 EOF
 }
 

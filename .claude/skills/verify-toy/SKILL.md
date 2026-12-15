@@ -21,6 +21,7 @@ $V help
 - 크롤 대상은 `$V serve` 로 띄운 127.0.0.1 정적 페이지만 쓴다. 외부 사이트를 긁지 않는다. 원격 브라우저(컨테이너)에서는 같은 페이지를 `http://host.docker.internal:<포트>/…` 로 연다.
 - 환율: `launch` 가 가짜 환율 서버(`scripts/fake-fx.py`, 1 USD = 1400원)를 127.0.0.1 에 띄우고 `TOY_LEDGER_FX_BASE_URL` 을 그리로 돌린다. 외화 결제도 외부(Frankfurter)로 나가지 않는다. 받은 요청은 `$V fx-log` 로 본다.
 - 구글 캘린더: `launch` 가 가짜 구글 캘린더(`scripts/fake-gcal.py`)를 127.0.0.1 에 띄우고 `TOY_CALENDAR_BASE_URL` 을 그리로 돌린다. 일회용 서비스 계정 키의 `token_uri` 도 이 서버라 토큰 발급도 구글에 닿지 않는다. 캘린더 `verify-calendar` 에는 한국 시간 오늘 기준 고정 일정(6일 전 치과, 3일 전 회식, 어제~오늘 출장, 오늘 점심 약속, 3일 뒤 공연, 10~11일 뒤 휴가)이 있고 공휴일 캘린더는 비어 있다. 읽기만 한다 (일정 추가 · 수정 · 삭제는 405). 받은 요청은 `$V gcal-log` 로 본다.
+- kafka: 기본은 비워서 앱이 알림을 알림 큐(`notification_messages`)에 PENDING 으로 쌓는다. kafka 경로를 볼 때만 이 맥에 띄운 브로커를 `VERIFY_TOY_KAFKA=localhost:<포트> $V launch …` 로 준다. NAS 공용 kafka 에 붙으면 운영 bot 이 verify 알림을 실제로 보내므로 `launch` 가 루프백이 아닌 주소를 거부한다.
 - 화면 캡처(`$V shot`)는 127.0.0.1 밖으로 나가는 요청(구글 웹 폰트 등)을 막고 막은 주소를 `*.blocked.txt` 에 남긴다. 그래서 캡처의 글꼴은 대체 글꼴이다.
 - 실행이 여러 개 동시에 돌아도 된다. 포트는 빈 포트를 고르고 실행 폴더가 따로다. 단, `$V` 는 `~/.cache/verify-toy/current` 가 가리키는 마지막 실행을 조작한다. 다른 실행을 다루려면 `VERIFY_TOY_RUN=<id>` 를 준다. 이 스킬이 띄우지 않은 인스턴스(사람이 띄운 bootRun, NAS)는 몰지 않는다.
 
