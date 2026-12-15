@@ -21,15 +21,17 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 
 ```
 (A) 명령 · API   bot /cr add … · api REST · MCP ─▶ CrawlService ─▶ DB 에 설정 저장 (+ 지금 보이는 항목을 기준값으로)
-(B) 주기 실행     crawler 매분 ─▶ 실행할 크롤 선점 ─▶ 가져오기 → 뽑기 → 거르기 → 새 항목 판별 ─▶ 알림 큐 저장 (+ 값 추이)
-(C) 알림 발송     bot ─▶ 알림 큐 (5초마다, bot 안에서 생긴 알림은 바로) ─▶ TelegramSender ─▶ 텔레그램
+(B) 주기 실행     crawler 매분 ─▶ 실행할 크롤 선점 ─▶ 가져오기 → 뽑기 → 거르기 → 새 항목 판별 ─▶ 알림 발행 (+ 값 추이)
+(C) 알림 발송     각 앱 ─(커밋 뒤 kafka toy.notifications)─▶ bot ─▶ TelegramSender ─▶ 텔레그램 → 결과를 알림 큐에 저장
+                 kafka 발행 실패 → 알림 큐에 PENDING ─▶ bot 5초마다 재시도
 (D) 가계부 수신   폰 결제 알림 ─(MacroDroid)─▶ web /hook/notifications ─▶ LedgerIngestService ─▶ 원문 저장 → 파싱 → 가맹점 · 결제 · 질문
 (E) 가계부 질문   bot 5초마다 ─▶ 질문 발송 (버튼: 최근 답 · 건너뛰기 · 안 묻기) ─▶ 답장 · 글 ─▶ 답 원문 저장
 (F) 답 해석       bot 10초마다 ─▶ 답 ─(Claude)─▶ 품목 · 분류 ─▶ 질문 메시지를 품목으로 바꿈. 질문 없이 보낸 지출은 수동 결제로
 ```
 
-- 다른 앱은 알림 큐(`notification_messages`)에 쌓기만 하고 발송은 bot 만 한다. 텔레그램 라이브러리도 `bot` 모듈에만 있다.
-- 이미 본 항목 · 보낼 알림 · 실행 기록은 한 트랜잭션으로 저장해서 알림이 유실되거나 중복되지 않는다.
+- 다른 앱은 알림을 `Notifier` 로 kafka 에 발행하기만 하고 발송은 bot 만 한다. 텔레그램 라이브러리도 `bot` 모듈에만 있다.
+- 알림은 업무 트랜잭션이 커밋된 뒤에 발행한다. 발행이 2초 안에 성공하지 않으면 보내는 쪽이 알림 큐(`notification_messages`)에 PENDING 으로 쌓는다.
+- bot 은 보낸 결과(SENT · 재시도 PENDING · FAILED)를 알림 큐에 저장한 뒤 kafka offset 을 커밋한다. 발송 뒤 저장 전에 bot 이 죽으면 한 번 더 갈 수 있다.
 - 발송이 실패하면 알림 큐에 남아 1, 2, 4 … 분 간격으로 다시 보낸다.
 - 크롤이 연속 5번 실패하면 끄고 알린다.
 - 값 추이를 켠 크롤은 실행할 때마다 필터를 통과한 첫 항목의 숫자(가격 등)를 `crawl_values` 에 남긴다. 값이 그대로여도 남기고, 숫자가 없으면(품절 등) 원문만 남긴다. 실패한 실행은 남기지 않는다. 그래프는 web 크롤 상세에서 본다.

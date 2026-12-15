@@ -14,7 +14,6 @@ import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
 import com.nokchax.toy.common.domain.notification.NotificationRepository
 import com.nokchax.toy.common.domain.notification.NotificationStatus
-import com.nokchax.toy.common.domain.notification.NotificationsEnqueued
 import com.nokchax.toy.web.config.LoginSuccessHandler
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -27,8 +26,6 @@ import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.security.authentication.TestingAuthenticationToken
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oauth2Login
 import org.springframework.test.context.ActiveProfiles
-import org.springframework.test.context.event.ApplicationEvents
-import org.springframework.test.context.event.RecordApplicationEvents
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders
 import java.math.BigDecimal
@@ -42,7 +39,6 @@ import java.time.ZonedDateTime
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-@RecordApplicationEvents
 class WebApplicationTest(
     @Autowired private val mockMvc: MockMvc,
     @Autowired private val pageRepository: PageRepository,
@@ -71,7 +67,7 @@ class WebApplicationTest(
     private fun MockHttpServletResponse.body() = getContentAsString(Charsets.UTF_8)
 
     @Test
-    fun `로그인하면 오너에게 시각 · IP · 브라우저를 알리고 첫 화면으로 보낸다`(events: ApplicationEvents) {
+    fun `로그인하면 오너에게 시각 · IP · 브라우저를 알리고 첫 화면으로 보낸다`() {
         notificationRepository.deleteAll()
         val request = MockHttpServletRequest().apply {
             remoteAddr = "203.0.113.7"
@@ -86,7 +82,6 @@ class WebApplicationTest(
         val sent = notificationRepository.findAll().single()
         assertThat(sent.chatId).isEqualTo(100L)
         assertThat(sent.status).isEqualTo(NotificationStatus.PENDING)
-        assertThat(events.stream(NotificationsEnqueued::class.java)).hasSize(1)
         assertThat(sent.body).contains("web 에 로그인했다옹", "IP: 203.0.113.7", "브라우저: Mozilla/5.0 (iPhone) Safari/604.1")
         assertThat(sent.body).containsPattern("""시각: \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}""")
         notificationRepository.deleteAll()

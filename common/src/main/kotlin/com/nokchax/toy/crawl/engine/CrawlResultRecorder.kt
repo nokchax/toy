@@ -1,16 +1,13 @@
 package com.nokchax.toy.crawl.engine
 
 import com.nokchax.toy.common.domain.crawl.*
-import com.nokchax.toy.common.domain.notification.NotificationMessage
-import com.nokchax.toy.common.domain.notification.NotificationRepository
-import com.nokchax.toy.common.domain.notification.NotificationsEnqueued
+import com.nokchax.toy.common.domain.notification.Notifier
 import com.nokchax.toy.common.function.ellipsis
 import com.nokchax.toy.crawl.config.CrawlProperties
 import com.nokchax.toy.crawl.extract.ExtractedItem
 import com.nokchax.toy.crawl.extract.NumberParser
 import com.nokchax.toy.crawl.extract.resultHash
 import com.nokchax.toy.crawl.extract.snapshot
-import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
@@ -24,8 +21,7 @@ class CrawlResultRecorder(
     private val itemRepository: CrawlItemRepository,
     private val historyRepository: CrawlHistoryRepository,
     private val valueRepository: CrawlValueRepository,
-    private val notificationRepository: NotificationRepository,
-    private val eventPublisher: ApplicationEventPublisher,
+    private val notifier: Notifier,
     private val properties: CrawlProperties,
     private val clock: Clock,
 ) {
@@ -53,7 +49,7 @@ class CrawlResultRecorder(
             } else {
                 MessageRenderer.items(crawl.name, crawl.notifyMode, it, properties.maxItemsPerMessage)
             }
-            enqueue(crawl.chatId, crawl.id, body, now)
+            notifier.send(crawl.chatId, body, crawl.id)
         }
 
         crawlRepository.markSuccess(crawl.id, now, hash, passed.snapshot())
@@ -74,18 +70,13 @@ class CrawlResultRecorder(
         val failures = crawlRepository.findFailCount(crawl.id) ?: 0
         val disabled = failures >= properties.maxFailures
         if (disabled && crawlRepository.deactivate(crawl.id, now) > 0) {
-            enqueue(crawl.chatId, crawl.id, MessageRenderer.disabled(crawl.name, crawl.id, failures, message), now)
+            notifier.send(crawl.chatId, MessageRenderer.disabled(crawl.name, crawl.id, failures, message), crawl.id)
         }
 
         return CrawlRunResult(CrawlStatus.FAILURE, error = message, disabled = disabled)
     }
 
     private fun history(crawl: Crawl, startedAt: ZonedDateTime, now: ZonedDateTime, status: CrawlStatus, itemCount: Int = 0, newCount: Int = 0, error: String? = null) = CrawlHistory(crawl.id, startedAt, Duration.between(startedAt, now).toMillis(), status, itemCount, newCount, error)
-
-    private fun enqueue(chatId: Long, crawlId: Long, body: String, now: ZonedDateTime) {
-        notificationRepository.save(NotificationMessage(chatId, body, crawlId, now))
-        eventPublisher.publishEvent(NotificationsEnqueued)
-    }
 }
 
 data class CrawlRunResult(
