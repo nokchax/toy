@@ -183,7 +183,7 @@ class HookTest(
     private fun shinhanApp(amount: String, merchant: String, cumulative: String) = "[신한카드]\n[신한카드(1234)승인] 홍*동\n- 승인금액: ${amount}원(일시불)\n- 승인일시: 11/29 12:00\n- 가맹점명: $merchant\n- 누적금액: ${cumulative}원\n\n[신한카드 1544-7000]"
 
     @Test
-    fun `삼성페이 알림과 카드 문자가 같은 결제를 알리면 하나만 남기고, 결제수단은 문자에서 채운다`() {
+    fun `삼성페이 알림과 카드 문자가 같은 결제를 알리면 하나만 남기고, 결제수단은 문자에서 채우며, 다시 처리해도 하나다`() {
         val now = ZonedDateTime.now(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("MM/dd HH:mm"))
         fun sms(amount: String) = "하나카드\n[Web발신]\n하나0*3*체크승인 김*현 ${amount}원$now 순김밥"
 
@@ -191,6 +191,8 @@ class HookTest(
         post(sms("4,000"), sourceApp = "com.samsung.android.messaging")
         assertThat(transactions().map { it.amount.toInt() to it.paymentMethod }).containsExactly(4000 to "하나카드(0*3*)")
         assertThat(repository.findAll().single { it.sender == "com.samsung.android.messaging" }.parseError).contains("다른 앱이 알린 같은 결제", "결제수단을 채움")
+        ingestService.reprocess(100L)
+        assertThat(transactions()).hasSize(1)
 
         clean()
         post(sms("4,000"), sourceApp = "com.samsung.android.messaging")
