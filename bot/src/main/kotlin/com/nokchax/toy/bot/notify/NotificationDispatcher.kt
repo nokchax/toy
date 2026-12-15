@@ -10,6 +10,7 @@ import com.nokchax.toy.common.logging.LogFields
 import com.nokchax.toy.common.logging.inJob
 import com.nokchax.toy.common.logging.withLogFields
 import io.github.oshai.kotlinlogging.KotlinLogging
+import org.springframework.kafka.annotation.KafkaListener
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 import org.springframework.transaction.PlatformTransactionManager
@@ -41,6 +42,9 @@ class NotificationDispatcher(
 
     @TransactionalEventListener
     fun onEnqueued(event: NotificationsEnqueued) = dispatchPending()
+
+    @KafkaListener(topics = [NotificationsEnqueued.TOPIC], groupId = "toy-bot", autoStartup = NotificationsEnqueued.KAFKA_ENABLED)
+    fun onPublished(from: String) = inJob("notification") { dispatchPending() }
 
     @Scheduled(fixedDelayString = "\${toy.notification.sweep-interval:30s}")
     fun sweep() = inJob("notification") { dispatchPending() }
