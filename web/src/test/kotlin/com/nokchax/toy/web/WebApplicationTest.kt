@@ -12,13 +12,18 @@ import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransaction
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
+import com.nokchax.toy.common.domain.notification.NotificationRepository
+import com.nokchax.toy.common.domain.notification.NotificationStatus
+import com.nokchax.toy.web.config.LoginSuccessHandler
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
+import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
+import org.springframework.security.authentication.TestingAuthenticationToken
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oauth2Login
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.web.servlet.MockMvc
@@ -41,6 +46,8 @@ class WebApplicationTest(
     @Autowired private val valueRepository: CrawlValueRepository,
     @Autowired private val merchantRepository: LedgerMerchantRepository,
     @Autowired private val transactionRepository: LedgerTransactionRepository,
+    @Autowired private val notificationRepository: NotificationRepository,
+    @Autowired private val loginSuccessHandler: LoginSuccessHandler,
 ) {
 
     @LocalServerPort
@@ -60,6 +67,36 @@ class WebApplicationTest(
     private fun MockHttpServletResponse.body() = getContentAsString(Charsets.UTF_8)
 
     @Test
+    fun `로그인하면 오너에게 시각 · IP · 브라우저를 알리고 첫 화면으로 보낸다`() {
+        notificationRepository.deleteAll()
+        val request = MockHttpServletRequest().apply {
+            remoteAddr = "203.0.113.7"
+            addHeader("User-Agent", "Mozilla/5.0 (iPhone) Safari/604.1")
+        }
+        val response = MockHttpServletResponse()
+
+        loginSuccessHandler.onAuthenticationSuccess(request, response, TestingAuthenticationToken("owner-naver-id", null, "ROLE_OWNER"))
+
+        assertThat(response.redirectedUrl).isEqualTo("/")
+        assertThat(request.getSession(false)!!.maxInactiveInterval).isEqualTo(30 * 24 * 60 * 60)
+        val sent = notificationRepository.findAll().single()
+        assertThat(sent.chatId).isEqualTo(100L)
+        assertThat(sent.status).isEqualTo(NotificationStatus.PENDING)
+        assertThat(sent.body).contains("web 에 로그인했다옹", "IP: 203.0.113.7", "브라우저: Mozilla/5.0 (iPhone) Safari/604.1")
+        assertThat(sent.body).containsPattern("""시각: \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}""")
+        notificationRepository.deleteAll()
+    }
+
+    @Test
+    fun `이미 로그인한 세션으로 화면을 열 때는 알리지 않는다`() {
+        notificationRepository.deleteAll()
+
+        assertThat(owner("/crawls").status).isEqualTo(200)
+
+        assertThat(notificationRepository.count()).isZero()
+    }
+
+    @Test
     fun `health 는 로그인 없이 열린다`() {
         assertThat(get("/health").statusCode()).isEqualTo(200)
     }
@@ -69,6 +106,7 @@ class WebApplicationTest(
         val response = get("/")
         assertThat(response.statusCode()).isEqualTo(302)
         assertThat(response.headers().firstValue("Location").orElse("")).endsWith("/login")
+        assertThat(response.headers().firstValue("Set-Cookie").orElse("")).describedAs("브라우저를 닫아도 30일 남는 세션 쿠키").contains("Max-Age=2592000")
 
         val login = get("/login").body()
         assertThat(login).contains("Sandbox", "네이버로 로그인", "/oauth2/authorization/naver")

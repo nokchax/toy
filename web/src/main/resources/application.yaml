@@ -30,9 +30,35 @@ spring:
 server:
   port: ${SERVER_PORT:8080}
   forward-headers-strategy: native
+  servlet:
+    session:
+      cookie:
+        # 로그인 유지 기간. 브라우저를 닫아도 쿠키가 남고, 로그인할 때 세션 만료도 이 값으로 늘린다 (LoginSuccessHandler)
+        max-age: 30d
 
 toy:
   web:
     naver-allowed-ids: ${TOY_EXTERNAL_NAVER_ALLOWED_IDS:}
   hook:
     api-key: ${TOY_HOOK_API_KEY:}
+
+---
+# 로컬 · verify 실행은 redis 없이 세션을 메모리에 둔다 (재시작하면 로그인이 풀린다)
+spring:
+  config:
+    activate:
+      on-profile: local
+  autoconfigure:
+    exclude: org.springframework.boot.session.data.redis.autoconfigure.SessionDataRedisAutoConfiguration
+
+---
+# 운영은 세션을 NAS 에 따로 떠 있는 redis 에 둬서 web 을 다시 배포해도 로그인이 남는다
+spring:
+  config:
+    activate:
+      on-profile: dev | prod
+  data:
+    redis:
+      host: ${TOY_REDIS_HOST}
+      port: ${TOY_REDIS_PORT:6379}
+      password: ${TOY_REDIS_PASSWORD:}

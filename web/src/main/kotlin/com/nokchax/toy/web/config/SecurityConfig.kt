@@ -53,7 +53,12 @@ class SecurityConfig {
     }
 
     @Bean
-    fun securityFilterChain(http: HttpSecurity, naverUserService: NaverUserService, environment: Environment): SecurityFilterChain = http
+    fun securityFilterChain(
+        http: HttpSecurity,
+        naverUserService: NaverUserService,
+        loginSuccessHandler: LoginSuccessHandler,
+        environment: Environment,
+    ): SecurityFilterChain = http
         .also {
             if (environment.acceptsProfiles(Profiles.of(VerifyProfile.NAME))) {
                 log.warn { "verify 프로필: 로그인 없이 owner 로 들여보낸다 (루프백 요청만)" }
@@ -67,7 +72,7 @@ class SecurityConfig {
         .oauth2Login {
             it.loginPage("/login")
             it.userInfoEndpoint { endpoint -> endpoint.userService(naverUserService) }
-            it.defaultSuccessUrl("/", true)
+            it.successHandler(loginSuccessHandler)
             it.failureHandler(SimpleUrlAuthenticationFailureHandler("/login?error"))
         }
         .logout { it.logoutSuccessUrl("/login?logout") }
