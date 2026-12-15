@@ -53,7 +53,7 @@ class SamePaymentFinder(
         !canceled &&
         amount.compareTo(payment.amount) == 0 &&
         currency == payment.currency &&
-        (paymentMethod == null || payment.paymentMethod == null)
+        (paymentMethod == null || payment.paymentMethod == null || paymentMethod == payment.paymentMethod.ellipsis(LedgerTransaction.PAYMENT_METHOD_LENGTH))
 
     private fun sameMerchantFromOtherApp(transaction: LedgerTransaction, raw: LedgerRawMessage, merchant: String): Boolean {
         val other = transaction.rawMessageId?.let { rawMessageRepository.findById(it).orElse(null) } ?: return false
