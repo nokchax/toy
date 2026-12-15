@@ -78,6 +78,7 @@ class WebApplicationTest(
         loginSuccessHandler.onAuthenticationSuccess(request, response, TestingAuthenticationToken("owner-naver-id", null, "ROLE_OWNER"))
 
         assertThat(response.redirectedUrl).isEqualTo("/")
+        assertThat(request.getSession(false)!!.maxInactiveInterval).isEqualTo(30 * 24 * 60 * 60)
         val sent = notificationRepository.findAll().single()
         assertThat(sent.chatId).isEqualTo(100L)
         assertThat(sent.status).isEqualTo(NotificationStatus.PENDING)
@@ -105,6 +106,7 @@ class WebApplicationTest(
         val response = get("/")
         assertThat(response.statusCode()).isEqualTo(302)
         assertThat(response.headers().firstValue("Location").orElse("")).endsWith("/login")
+        assertThat(response.headers().firstValue("Set-Cookie").orElse("")).describedAs("브라우저를 닫아도 30일 남는 세션 쿠키").contains("Max-Age=2592000")
 
         val login = get("/login").body()
         assertThat(login).contains("Sandbox", "네이버로 로그인", "/oauth2/authorization/naver")
