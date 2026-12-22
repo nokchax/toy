@@ -1,6 +1,5 @@
 package com.nokchax.toy.api.mcp
 
-import com.nokchax.toy.api.api.DEFAULT_CRON
 import com.nokchax.toy.api.api.RegisterResponse
 import com.nokchax.toy.common.config.ToyProperties
 import com.nokchax.toy.common.domain.crawl.FetchMethod
@@ -63,7 +62,7 @@ class CrawlTools(
             url = url,
             selector = selector,
             selectorType = selectorType ?: SelectorType.CSS,
-            cron = cron ?: DEFAULT_CRON,
+            cron = cron ?: RegisterCrawl.DEFAULT_CRON,
             notifyMode = notifyMode ?: NotifyMode.NEW_ITEMS,
             fetchMethod = fetchMethod ?: FetchMethod.HTTP,
         )

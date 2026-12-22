@@ -36,7 +36,7 @@ data class CrawlView(
             nextRunAt = crawl.nextRunAt,
             lastRunAt = crawl.lastRunAt,
             failCount = crawl.failCount,
-            filters = crawl.filters.sortedBy { it.seq }.map { FilterView(it.seq, it.op, it.pattern, it.field) },
+            filters = crawl.filters.sortedBy { it.seq }.map { FilterView.of(it) },
         )
     }
 }
@@ -46,7 +46,11 @@ data class FilterView(
     val op: FilterOp,
     val pattern: String,
     val field: FilterField,
-)
+) {
+    companion object {
+        fun of(filter: Filter) = FilterView(filter.seq, filter.op, filter.pattern, filter.field)
+    }
+}
 
 data class Preview(
     val url: String,
@@ -61,7 +65,11 @@ data class HistoryView(
     val itemCount: Int,
     val newCount: Int,
     val error: String?,
-)
+) {
+    companion object {
+        fun of(history: CrawlHistory) = HistoryView(history.startedAt, history.status, history.durationMs, history.itemCount, history.newCount, history.error)
+    }
+}
 
 data class ValueView(
     val observedAt: ZonedDateTime,
@@ -84,7 +92,17 @@ data class RegisterCrawl(
     val url: String,
     val selector: String,
     val selectorType: SelectorType = SelectorType.CSS,
-    val cron: String = "10m",
+    val cron: String = DEFAULT_CRON,
     val notifyMode: NotifyMode = NotifyMode.NEW_ITEMS,
     val fetchMethod: FetchMethod = FetchMethod.HTTP,
+) {
+    companion object {
+        const val DEFAULT_CRON = "10m"
+    }
+}
+
+/** 등록한 크롤과 그때 본 항목 */
+data class RegisteredCrawl(
+    val crawl: CrawlView,
+    val preview: Preview,
 )

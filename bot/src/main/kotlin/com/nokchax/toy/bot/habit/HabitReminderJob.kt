@@ -3,7 +3,7 @@ package com.nokchax.toy.bot.habit
 import com.nokchax.toy.bot.telegram.SendException
 import com.nokchax.toy.bot.telegram.TelegramSender
 import com.nokchax.toy.common.function.now
-import com.nokchax.toy.common.habit.HabitService
+import com.nokchax.toy.common.habit.HabitReminderService
 import com.nokchax.toy.common.habit.Reminder
 import com.nokchax.toy.common.habit.TodayHabits
 import com.nokchax.toy.common.logging.inJob
@@ -19,7 +19,7 @@ import kotlin.concurrent.withLock
 
 @Component
 class HabitReminderJob(
-    private val habitService: HabitService,
+    private val reminderService: HabitReminderService,
     private val sender: TelegramSender,
     private val clock: Clock,
     @Value("\${toy.habit.recap-time:19:00}") private val recapTime: LocalTime,
@@ -39,7 +39,7 @@ class HabitReminderJob(
         if (!sender.enabled) return 0
         return lock.withLock {
             val now = clock.now()
-            habitService.dueReminders(now).count { remind(it, now) }
+            reminderService.dueReminders(now).count { remind(it, now) }
         }
     }
 
@@ -47,20 +47,20 @@ class HabitReminderJob(
         if (!sender.enabled) return 0
         return lock.withLock {
             val now = clock.now()
-            habitService.recapChats(now, recapTime).count { recap(it, now) }
+            reminderService.recapChats(now, recapTime).count { recap(it, now) }
         }
     }
 
     /** 다시 보내면 될 실패만 남겨 두고, 보냈거나 보낼 것이 없거나 보낼 수 없으면 오늘 정리를 끝낸다 */
     private fun recap(chatId: Long, now: ZonedDateTime): Boolean {
         val sent = try {
-            sendRecap(chatId, habitService.recap(chatId, now))
+            sendRecap(chatId, reminderService.recap(chatId, now))
         } catch (e: SendException) {
             log.warn { "습관 저녁 정리 발송 실패 (다시 안 보냄=${e.permanent}): ${e.message}" }
             if (!e.permanent) return false
             false
         }
-        habitService.recapped(chatId, now.toLocalDate())
+        reminderService.recapped(chatId, now.toLocalDate())
         return sent
     }
 
@@ -71,9 +71,9 @@ class HabitReminderJob(
     }
 
     private fun remind(reminder: Reminder, now: ZonedDateTime): Boolean = try {
-        val checkId = habitService.checkIdOf(reminder.habitId, reminder.dueOn)
+        val checkId = reminderService.checkIdOf(reminder.habitId, reminder.dueOn)
         val messageId = sender.send(reminder.chatId, HabitFormats.reminder(reminder, now.toLocalDate()), HabitFormats.reminderButtons(checkId))
-        habitService.reminded(reminder.habitId, reminder.dueOn, messageId, now)
+        reminderService.reminded(reminder.habitId, reminder.dueOn, messageId, now)
         log.info { "습관 알림 보냄 #${reminder.habitId} ${reminder.name} ${reminder.dueOn} (message=$messageId)" }
         true
     } catch (e: SendException) {

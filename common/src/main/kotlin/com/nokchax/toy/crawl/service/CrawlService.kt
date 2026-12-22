@@ -2,6 +2,7 @@ package com.nokchax.toy.crawl.service
 
 import com.nokchax.toy.common.domain.crawl.*
 import com.nokchax.toy.common.exception.botError
+import com.nokchax.toy.common.function.now
 import com.nokchax.toy.crawl.config.CrawlProperties
 import com.nokchax.toy.crawl.engine.CrawlRunResult
 import com.nokchax.toy.crawl.engine.CrawlRunner
@@ -37,37 +38,16 @@ class CrawlService(
         return preview(url, items)
     }
 
-    fun register(command: RegisterCrawl): Pair<CrawlView, Preview> {
-        val name = command.name.trim().ifBlank { botError("이름이 비어있다옹") }
-        if (name.length > 64) botError("이름은 64자까지다옹")
-        if (command.selector.length > 512) botError("selector 는 512자까지다옹")
+    fun register(command: RegisterCrawl): RegisteredCrawl {
+        val name = validateName(command.name)
+        if (command.selector.length > MAX_SELECTOR_LENGTH) botError("selector 는 ${MAX_SELECTOR_LENGTH}자까지다옹")
         val url = validateUrl(command.url)
         val cron = CronSchedule.normalize(command.cron)
-        if (crawlRepository.countByChatId(command.chatId) >= properties.maxCrawlsPerChat) {
-            botError("크롤은 ${properties.maxCrawlsPerChat}개까지 등록할 수 있다옹")
-        }
+        checkLimit(command.chatId)
 
         val items = fetchItems(url, command.selector, command.selectorType, command.fetchMethod)
-
-        val view = transaction.execute {
-            val page = pageRepository.findFirstByUrl(url) ?: pageRepository.save(Page(url))
-            val crawl = crawlRepository.save(
-                Crawl(
-                    page = page,
-                    chatId = command.chatId,
-                    name = name,
-                    selector = command.selector,
-                    selectorType = command.selectorType,
-                    cron = cron,
-                    notifyMode = command.notifyMode,
-                    fetchMethod = command.fetchMethod,
-                ),
-            )
-            baseline(crawl, items)
-            CrawlView.of(crawl)
-        }
-
-        return view to preview(url, items)
+        val crawl = save(command.copy(name = name, url = url, cron = cron), items)
+        return RegisteredCrawl(crawl, preview(url, items))
     }
 
     fun list(chatId: Long): List<CrawlView> = crawlRepository.findAllByChatIdOrderById(chatId).map { CrawlView.of(it) }
@@ -79,11 +59,11 @@ class CrawlService(
     fun removeFilter(chatId: Long, id: Long, seq: Int): CrawlView = modify(chatId, id) { it.removeFilter(seq) }
 
     fun setActive(chatId: Long, id: Long, active: Boolean): CrawlView = modify(chatId, id) {
-        if (active) it.activate(now()) else it.deactivate()
+        if (active) it.activate(clock.now()) else it.deactivate()
     }
 
     fun changeCron(chatId: Long, id: Long, cron: String): CrawlView = modify(chatId, id) {
-        it.changeCron(cron, now())
+        it.changeCron(cron, clock.now())
     }
 
     fun changeMode(chatId: Long, id: Long, mode: NotifyMode): CrawlView = modify(chatId, id) { it.changeMode(mode) }
@@ -100,12 +80,6 @@ class CrawlService(
         }
     }
 
-    private fun baseline(crawl: Crawl, items: List<ExtractedItem>) {
-        itemRepository.saveUnseen(crawl.id, items)
-        val passed = items.applyFilters(crawl.filters)
-        crawl.markBaseline(now(), passed.resultHash(), passed.snapshot())
-    }
-
     fun delete(chatId: Long, id: Long): String = transaction.execute {
         val crawl = load(chatId, id)
         itemRepository.deleteAllByCrawlId(crawl.id)
@@ -117,30 +91,17 @@ class CrawlService(
 
     fun history(chatId: Long, id: Long): List<HistoryView> {
         load(chatId, id)
-        return historyRepository.findTop10ByCrawlIdOrderByIdDesc(id).map {
-            HistoryView(it.startedAt, it.status, it.durationMs, it.itemCount, it.newCount, it.error)
-        }
+        return historyRepository.findTop10ByCrawlIdOrderByIdDesc(id).map { HistoryView.of(it) }
     }
 
     fun changeTrackValue(chatId: Long, id: Long, track: Boolean): TrackResult {
-        if (!track) return TrackResult(modify(chatId, id) { it.changeTrackValue(false) }, null)
-
-        val crawl = load(chatId, id)
-        val items = fetchItems(crawl.page.url, crawl.selector, crawl.selectorType, crawl.fetchMethod)
-        val first = items.applyFilters(crawl.filters).firstOrNull() ?: botError("필터를 통과한 항목이 없어서 읽을 값이 없다옹")
-
-        return transaction.execute {
-            val target = load(chatId, id)
-            target.changeTrackValue(true)
-            val value = valueRepository.save(first.toValue(target.id, now()))
-            crawlRepository.flush()
-            TrackResult(CrawlView.of(target), ValueView.of(value))
-        }
+        if (track) return startTracking(chatId, id)
+        return TrackResult(modify(chatId, id) { it.changeTrackValue(false) }, null)
     }
 
     fun values(chatId: Long, id: Long, since: ZonedDateTime? = null): List<ValueView> {
         load(chatId, id)
-        return valueRepository.findTop5000ByCrawlIdAndObservedAtGreaterThanEqualOrderByObservedAtDesc(id, since ?: ALL)
+        return valueRepository.findTop5000ByCrawlIdAndObservedAtGreaterThanEqualOrderByObservedAtDesc(id, since ?: LONG_AGO)
             .asReversed()
             .map { ValueView.of(it) }
     }
@@ -148,6 +109,46 @@ class CrawlService(
     fun runNow(chatId: Long, id: Long): CrawlRunResult {
         load(chatId, id)
         return runner.run(id)
+    }
+
+    private fun save(command: RegisterCrawl, items: List<ExtractedItem>): CrawlView = transaction.execute {
+        val page = pageRepository.findFirstByUrl(command.url) ?: pageRepository.save(Page(command.url))
+        val crawl = crawlRepository.save(
+            Crawl(
+                page = page,
+                chatId = command.chatId,
+                name = command.name,
+                selector = command.selector,
+                selectorType = command.selectorType,
+                cron = command.cron,
+                notifyMode = command.notifyMode,
+                fetchMethod = command.fetchMethod,
+            ),
+        )
+        baseline(crawl, items)
+        CrawlView.of(crawl)
+    }
+
+    /** 지금 보이는 항목은 이미 본 것으로 친다 */
+    private fun baseline(crawl: Crawl, items: List<ExtractedItem>) {
+        itemRepository.saveUnseen(crawl.id, items)
+        val passed = items.applyFilters(crawl.filters)
+        crawl.markBaseline(clock.now(), passed.resultHash(), passed.snapshot())
+    }
+
+    /** 켜는 자리에서 한 번 읽어 첫 값을 남긴다 */
+    private fun startTracking(chatId: Long, id: Long): TrackResult {
+        val crawl = load(chatId, id)
+        val items = fetchItems(crawl.page.url, crawl.selector, crawl.selectorType, crawl.fetchMethod)
+        val first = items.applyFilters(crawl.filters).firstOrNull() ?: botError("필터를 통과한 항목이 없어서 읽을 값이 없다옹")
+
+        return transaction.execute {
+            val target = load(chatId, id)
+            target.changeTrackValue(true)
+            val value = valueRepository.save(first.toValue(target.id, clock.now()))
+            crawlRepository.flush()
+            TrackResult(CrawlView.of(target), ValueView.of(value))
+        }
     }
 
     private fun load(chatId: Long, id: Long): Crawl = crawlRepository.findWithPageById(id)?.takeIf { it.chatId == chatId } ?: botError("${id}번 크롤이 없다옹")
@@ -172,18 +173,30 @@ class CrawlService(
 
     private fun preview(url: String, items: List<ExtractedItem>) = Preview(url, items.size, items.take(properties.previewSize))
 
-    private fun now() = ZonedDateTime.now(clock)
+    private fun checkLimit(chatId: Long) {
+        if (crawlRepository.countByChatId(chatId) >= properties.maxCrawlsPerChat) botError("크롤은 ${properties.maxCrawlsPerChat}개까지 등록할 수 있다옹")
+    }
+
+    private fun validateName(text: String): String {
+        val name = text.trim().ifBlank { botError("이름이 비어있다옹") }
+        if (name.length > MAX_NAME_LENGTH) botError("이름은 ${MAX_NAME_LENGTH}자까지다옹")
+        return name
+    }
 
     private fun validateUrl(url: String): String {
         val uri = runCatching { URI(url.trim()) }.getOrNull()
-        if (uri == null || uri.scheme !in setOf("http", "https") || uri.host.isNullOrBlank()) {
+        if (uri == null || uri.scheme !in SCHEMES || uri.host.isNullOrBlank()) {
             botError("http(s) 주소만 된다옹: $url")
         }
-        if (url.length > 2048) botError("url 이 너무 길다옹")
+        if (url.length > MAX_URL_LENGTH) botError("url 이 너무 길다옹")
         return url.trim()
     }
 
     companion object {
-        private val ALL = ZonedDateTime.of(2000, 1, 1, 0, 0, 0, 0, ZoneOffset.UTC)
+        private const val MAX_NAME_LENGTH = 64
+        private const val MAX_SELECTOR_LENGTH = 512
+        private const val MAX_URL_LENGTH = 2048
+        private val SCHEMES = setOf("http", "https")
+        private val LONG_AGO = ZonedDateTime.of(2000, 1, 1, 0, 0, 0, 0, ZoneOffset.UTC)
     }
 }

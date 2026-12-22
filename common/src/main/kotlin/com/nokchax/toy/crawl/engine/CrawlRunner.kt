@@ -5,6 +5,7 @@ import com.nokchax.toy.common.domain.crawl.CrawlStatus
 import com.nokchax.toy.common.domain.crawl.FetchMethod
 import com.nokchax.toy.common.domain.crawl.SelectorType
 import com.nokchax.toy.common.exception.BotException
+import com.nokchax.toy.common.function.now
 import com.nokchax.toy.common.logging.LogFields
 import com.nokchax.toy.common.logging.elapsedMs
 import com.nokchax.toy.common.logging.withLogFields
@@ -17,7 +18,6 @@ import com.nokchax.toy.crawl.fetch.WaitFor
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Component
 import java.time.Clock
-import java.time.ZonedDateTime
 
 @Component
 class CrawlRunner(
@@ -32,7 +32,7 @@ class CrawlRunner(
     fun run(crawlId: Long): CrawlRunResult = withLogFields(LogFields.CRAWL_ID to crawlId) {
         val crawl = crawlRepository.findWithPageById(crawlId)
             ?: return@withLogFields CrawlRunResult(CrawlStatus.FAILURE, error = "크롤이 없다옹")
-        val startedAt = ZonedDateTime.now(clock)
+        val startedAt = clock.now()
         val started = System.nanoTime()
         log.info { "크롤 시작 (${crawl.fetchMethod})" }
 

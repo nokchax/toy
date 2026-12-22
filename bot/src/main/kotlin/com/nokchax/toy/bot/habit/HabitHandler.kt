@@ -6,9 +6,12 @@ import com.nokchax.toy.bot.command.CommandHandler
 import com.nokchax.toy.bot.command.SubCommand
 import com.nokchax.toy.bot.command.TextResponse
 import com.nokchax.toy.common.exception.botError
+import com.nokchax.toy.common.function.monday
 import com.nokchax.toy.common.function.now
 import com.nokchax.toy.common.function.today
 import com.nokchax.toy.common.habit.CheckResult
+import com.nokchax.toy.common.habit.HabitCheckService
+import com.nokchax.toy.common.habit.HabitQueryService
 import com.nokchax.toy.common.habit.HabitService
 import org.springframework.stereotype.Component
 import java.time.Clock
@@ -17,12 +20,14 @@ import java.time.Clock
 @BotCommand("habit", aliases = ["hb"], description = "습관 (알림 · 완료 기록)")
 class HabitHandler(
     private val habitService: HabitService,
+    private val habitQueryService: HabitQueryService,
+    private val checkService: HabitCheckService,
     private val clock: Clock,
 ) : CommandHandler {
 
     @SubCommand("", aliases = ["today"], usage = "/hb", description = "오늘 할 습관과 이번 주에 채울 수 있는 습관")
     fun today(request: BotRequest): TextResponse {
-        val today = habitService.today(request.chatId, clock.today())
+        val today = habitQueryService.today(request.chatId, clock.today())
         return TextResponse(HabitFormats.today(today), HabitFormats.todayButtons(today))
     }
 
@@ -65,25 +70,25 @@ class HabitHandler(
     @SubCommand("done", aliases = ["d"], usage = DONE_USAGE, description = "완료 (할 시각 전에도). 오늘 할 날이 아니면 이번 주에 놓친 날을 채운다")
     fun done(request: BotRequest): TextResponse {
         val (ref, rest) = habitAndRest(request, DONE_USAGE)
-        return checked(habitService.done(request.chatId, ref, clock.today(), rest.joinToString(" ").ifBlank { null }, clock.now()))
+        return checked(checkService.done(request.chatId, ref, clock.today(), rest.joinToString(" ").ifBlank { null }, clock.now()))
     }
 
     @SubCommand("ok", usage = OK_USAGE, description = "알림의 완료 (버튼)")
-    fun ok(request: BotRequest) = checked(habitService.doneByCheck(request.chatId, request.longArg(0, OK_USAGE), clock.now()))
+    fun ok(request: BotRequest) = checked(checkService.doneByCheck(request.chatId, request.longArg(0, OK_USAGE), clock.now()))
 
     @SubCommand("rest", usage = REST_USAGE, description = "알림의 오늘은 쉼 (버튼)")
-    fun rest(request: BotRequest) = checked(habitService.skipByCheck(request.chatId, request.longArg(0, REST_USAGE), clock.now()))
+    fun rest(request: BotRequest) = checked(checkService.skipByCheck(request.chatId, request.longArg(0, REST_USAGE), clock.now()))
 
     @SubCommand("skip", usage = SKIP_USAGE, description = "오늘은 쉼 (못한 것과 따로 센다)")
-    fun skip(request: BotRequest) = checked(habitService.skip(request.chatId, request.rest(0, SKIP_USAGE), clock.today(), clock.now()))
+    fun skip(request: BotRequest) = checked(checkService.skip(request.chatId, request.rest(0, SKIP_USAGE), clock.today(), clock.now()))
 
     @SubCommand("undo", usage = UNDO_USAGE, description = "오늘 남긴 완료 · 쉼 되돌리기")
-    fun undo(request: BotRequest) = checked(habitService.undo(request.chatId, request.rest(0, UNDO_USAGE), clock.today()))
+    fun undo(request: BotRequest) = checked(checkService.undo(request.chatId, request.rest(0, UNDO_USAGE), clock.today()))
 
     @SubCommand("memo", aliases = ["m"], usage = MEMO_USAGE, description = "오늘 기록에 코멘트 (알림에 답장해도 된다)")
     fun memo(request: BotRequest): TextResponse {
         val (ref, rest) = habitAndRest(request, MEMO_USAGE)
-        return checked(habitService.comment(request.chatId, ref, clock.today(), rest.joinToString(" ").ifBlank { botError(MEMO_USAGE) }))
+        return checked(checkService.comment(request.chatId, ref, clock.today(), rest.joinToString(" ").ifBlank { botError(MEMO_USAGE) }))
     }
 
     @SubCommand("stat", aliases = ["s"], usage = STAT_USAGE, description = "최근 기록 (기본 4주) · 달성률 · 연속")
@@ -91,8 +96,8 @@ class HabitHandler(
         val (ref, rest) = habitAndRest(request, STAT_USAGE)
         val weeks = weeks(rest)
         val today = clock.today()
-        val from = HabitService.monday(today).minusWeeks(weeks - 1)
-        return TextResponse(HabitFormats.history(habitService.history(request.chatId, ref, from, from.plusWeeks(weeks).minusDays(1), today)))
+        val from = today.monday().minusWeeks(weeks - 1)
+        return TextResponse(HabitFormats.history(habitQueryService.history(request.chatId, ref, from, from.plusWeeks(weeks).minusDays(1), today)))
     }
 
     private fun checked(result: CheckResult) = TextResponse(HabitFormats.checked(result))

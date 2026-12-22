@@ -3,6 +3,7 @@ package com.nokchax.toy.crawl.engine
 import com.nokchax.toy.common.domain.crawl.*
 import com.nokchax.toy.common.domain.notification.Notifier
 import com.nokchax.toy.common.function.ellipsis
+import com.nokchax.toy.common.function.now
 import com.nokchax.toy.crawl.config.CrawlProperties
 import com.nokchax.toy.crawl.extract.ExtractedItem
 import com.nokchax.toy.crawl.extract.NumberParser
@@ -28,7 +29,7 @@ class CrawlResultRecorder(
 
     @Transactional
     fun recordSuccess(crawl: Crawl, items: List<ExtractedItem>, startedAt: ZonedDateTime): CrawlRunResult {
-        val now = ZonedDateTime.now(clock)
+        val now = clock.now()
         val seen = itemRepository.saveUnseen(crawl.id, items)
 
         val passed = items.applyFilters(crawl.filters)
@@ -36,21 +37,8 @@ class CrawlResultRecorder(
 
         val value = if (crawl.trackValue) passed.firstOrNull()?.let { valueRepository.save(it.toValue(crawl.id, now)) } else null
 
-        val toNotify = when {
-            crawl.lastRunAt == null -> null
-            crawl.notifyMode == NotifyMode.NEW_ITEMS -> passed.filter { it.identityHash !in seen }.ifEmpty { null }
-            crawl.notifyMode == NotifyMode.CHANGED -> passed.takeIf { hash != crawl.lastHash }
-            else -> passed
-        }
-
-        toNotify?.let {
-            val body = if (crawl.notifyMode == NotifyMode.CHANGED) {
-                MessageRenderer.changed(crawl.name, crawl.lastSnapshot?.lines(), it, properties.maxItemsPerMessage)
-            } else {
-                MessageRenderer.items(crawl.name, crawl.notifyMode, it, properties.maxItemsPerMessage)
-            }
-            notifier.send(crawl.chatId, body, crawl.id)
-        }
+        val toNotify = itemsToNotify(crawl, passed, seen, hash)
+        if (toNotify != null) notifier.send(crawl.chatId, message(crawl, toNotify), crawl.id)
 
         crawlRepository.markSuccess(crawl.id, now, hash, passed.snapshot())
         val notified = toNotify?.size ?: 0
@@ -61,8 +49,8 @@ class CrawlResultRecorder(
 
     @Transactional
     fun recordFailure(crawl: Crawl, startedAt: ZonedDateTime, error: String): CrawlRunResult {
-        val now = ZonedDateTime.now(clock)
-        val message = error.ellipsis(1000)
+        val now = clock.now()
+        val message = error.ellipsis(MAX_ERROR_LENGTH)
 
         historyRepository.save(history(crawl, startedAt, now, CrawlStatus.FAILURE, error = message))
         crawlRepository.increaseFailCount(crawl.id, now)
@@ -76,7 +64,26 @@ class CrawlResultRecorder(
         return CrawlRunResult(CrawlStatus.FAILURE, error = message, disabled = disabled)
     }
 
+    /** 알릴 것이 없으면 null. 등록하고 처음 도는 것은 알리지 않는다 */
+    private fun itemsToNotify(crawl: Crawl, passed: List<ExtractedItem>, seen: Set<String>, hash: String): List<ExtractedItem>? {
+        if (crawl.lastRunAt == null) return null
+        return when (crawl.notifyMode) {
+            NotifyMode.NEW_ITEMS -> passed.filter { it.identityHash !in seen }.ifEmpty { null }
+            NotifyMode.CHANGED -> passed.takeIf { hash != crawl.lastHash }
+            NotifyMode.ALWAYS -> passed
+        }
+    }
+
+    private fun message(crawl: Crawl, items: List<ExtractedItem>): String {
+        if (crawl.notifyMode == NotifyMode.CHANGED) return MessageRenderer.changed(crawl.name, crawl.lastSnapshot?.lines(), items, properties.maxItemsPerMessage)
+        return MessageRenderer.items(crawl.name, crawl.notifyMode, items, properties.maxItemsPerMessage)
+    }
+
     private fun history(crawl: Crawl, startedAt: ZonedDateTime, now: ZonedDateTime, status: CrawlStatus, itemCount: Int = 0, newCount: Int = 0, error: String? = null) = CrawlHistory(crawl.id, startedAt, Duration.between(startedAt, now).toMillis(), status, itemCount, newCount, error)
+
+    companion object {
+        private const val MAX_ERROR_LENGTH = 1000
+    }
 }
 
 data class CrawlRunResult(

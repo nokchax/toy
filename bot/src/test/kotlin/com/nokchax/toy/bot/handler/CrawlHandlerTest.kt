@@ -19,6 +19,7 @@ import com.nokchax.toy.crawl.service.FilterView
 import com.nokchax.toy.crawl.service.HistoryView
 import com.nokchax.toy.crawl.service.Preview
 import com.nokchax.toy.crawl.service.RegisterCrawl
+import com.nokchax.toy.crawl.service.RegisteredCrawl
 import com.nokchax.toy.crawl.service.TrackResult
 import com.nokchax.toy.crawl.service.ValueView
 import org.assertj.core.api.Assertions.assertThat
@@ -85,8 +86,8 @@ class CrawlHandlerTest {
     @Test
     fun `등록은 옵션을 읽고 미리보기와 상세 버튼을 준다`() {
         val preview = Preview("https://a.b", 2, listOf(ExtractedItem("첫째", "https://a.b/1")))
-        `when`(service.register(RegisterCrawl(1, "gpu", "https://a.b", "div.price", SelectorType.XPATH, "1h", NotifyMode.CHANGED, FetchMethod.BROWSER))).thenReturn(crawl to preview)
-        `when`(service.register(RegisterCrawl(1, "gpu", "https://a.b", "div a"))).thenReturn(crawl to preview)
+        `when`(service.register(RegisterCrawl(1, "gpu", "https://a.b", "div.price", SelectorType.XPATH, "1h", NotifyMode.CHANGED, FetchMethod.BROWSER))).thenReturn(RegisteredCrawl(crawl, preview))
+        `when`(service.register(RegisterCrawl(1, "gpu", "https://a.b", "div a"))).thenReturn(RegisteredCrawl(crawl, preview))
 
         assertThat(reply("/cr add gpu https://a.b div.price -xpath -cron 1h -mode changed -fetch browser").text).isEqualTo(
             "✅ 등록 완료다옹 (#3 gpu, 10분마다)\n지금 보이는 항목은 기준값으로 저장했다옹. 다음 실행: 12-22 15:00\n\n" +

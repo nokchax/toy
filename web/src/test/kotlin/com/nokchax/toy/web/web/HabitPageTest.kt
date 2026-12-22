@@ -4,6 +4,8 @@ import com.nokchax.toy.common.domain.habit.HabitCheckRepository
 import com.nokchax.toy.common.domain.habit.HabitPauseRepository
 import com.nokchax.toy.common.domain.habit.HabitRepository
 import com.nokchax.toy.common.domain.habit.HabitScheduleRepository
+import com.nokchax.toy.common.function.monday
+import com.nokchax.toy.common.habit.HabitCheckService
 import com.nokchax.toy.common.habit.HabitScheduleText
 import com.nokchax.toy.common.habit.HabitService
 import org.assertj.core.api.Assertions.assertThat
@@ -30,6 +32,7 @@ import java.time.temporal.ChronoUnit
 class HabitPageTest(
     @Autowired private val mockMvc: MockMvc,
     @Autowired private val habitService: HabitService,
+    @Autowired private val checkService: HabitCheckService,
     @Autowired private val habitRepository: HabitRepository,
     @Autowired private val scheduleRepository: HabitScheduleRepository,
     @Autowired private val checkRepository: HabitCheckRepository,
@@ -89,7 +92,7 @@ class HabitPageTest(
         val now = ZonedDateTime.now(ZoneId.of("Asia/Seoul"))
         val today = now.toLocalDate()
         habitService.add(100L, "약", HabitScheduleText.parse("08:00"), 0, today.minusDays(2))
-        habitService.done(100L, "약", today, "물이랑", now)
+        checkService.done(100L, "약", today, "물이랑", now)
 
         val body = get("/habits").body()
 
@@ -107,7 +110,7 @@ class HabitPageTest(
         val body = get("/habits").body()
 
         assertThat(body).contains("0 / 0", "매일 08:00 · 제시간 알림 · ${HabitScheduleText.date(today.minusDays(1))} 부터 쉬는 중", ">쉬는 중<", "달성 <b>0%</b>", "쉬는 기간")
-        val restOfWeek = ChronoUnit.DAYS.between(today.minusDays(1), HabitService.monday(today).plusWeeks(1)).toInt()
+        val restOfWeek = ChronoUnit.DAYS.between(today.minusDays(1), today.monday().plusWeeks(1)).toInt()
         assertThat(Regex("""<span class="g-pause"""").findAll(body).count()).isEqualTo(restOfWeek)
         assertThat(Regex("""<span class="g-miss"""").findAll(body).count()).isEqualTo(2)
     }

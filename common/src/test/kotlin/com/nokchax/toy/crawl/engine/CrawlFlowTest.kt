@@ -37,7 +37,7 @@ class CrawlFlowTest(
         "<li><a href=\"/p/${titles.size - i}\">$title</a></li>"
     }
 
-    private fun register(mode: NotifyMode = NotifyMode.NEW_ITEMS) = crawlService.register(RegisterCrawl(chatId, "핫딜", url, "ul.list li a", cron = "10m", notifyMode = mode)).first
+    private fun register(mode: NotifyMode = NotifyMode.NEW_ITEMS) = crawlService.register(RegisterCrawl(chatId, "핫딜", url, "ul.list li a", cron = "10m", notifyMode = mode)).crawl
 
     @BeforeEach
     fun clean() {
@@ -118,7 +118,7 @@ class CrawlFlowTest(
         fetcher.page(url, price("2,249,000"))
         val crawl = crawlService.register(
             RegisterCrawl(chatId, "5070ti", url, "div.price_real", cron = "30m", notifyMode = NotifyMode.CHANGED),
-        ).first
+        ).crawl
 
         fetcher.page(url, price("2,204,000"))
         runner.run(crawl.id)
@@ -233,7 +233,7 @@ class CrawlFlowTest(
         fetcher.page(url, board("a"))
 
         val default = register()
-        val browser = crawlService.register(RegisterCrawl(chatId, "브라우저", url, "ul.list li a", fetchMethod = FetchMethod.BROWSER)).first
+        val browser = crawlService.register(RegisterCrawl(chatId, "브라우저", url, "ul.list li a", fetchMethod = FetchMethod.BROWSER)).crawl
         runner.run(browser.id)
 
         assertThat(default.fetchMethod).isEqualTo(FetchMethod.HTTP)

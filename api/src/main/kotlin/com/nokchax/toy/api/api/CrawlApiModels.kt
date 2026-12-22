@@ -7,8 +7,7 @@ import com.nokchax.toy.common.domain.crawl.SelectorType
 import com.nokchax.toy.crawl.service.CrawlView
 import com.nokchax.toy.crawl.service.Preview
 import com.nokchax.toy.crawl.service.RegisterCrawl
-
-const val DEFAULT_CRON = "10m"
+import com.nokchax.toy.crawl.service.RegisteredCrawl
 
 data class PreviewRequest(
     val url: String,
@@ -22,7 +21,7 @@ data class RegisterRequest(
     val url: String,
     val selector: String,
     val selectorType: SelectorType = SelectorType.CSS,
-    val cron: String = DEFAULT_CRON,
+    val cron: String = RegisterCrawl.DEFAULT_CRON,
     val notifyMode: NotifyMode = NotifyMode.NEW_ITEMS,
     val fetchMethod: FetchMethod = FetchMethod.HTTP,
 ) {
@@ -43,7 +42,7 @@ data class RegisterResponse(
     val preview: Preview,
 ) {
     companion object {
-        fun of(registered: Pair<CrawlView, Preview>) = RegisterResponse(crawl = registered.first, preview = registered.second)
+        fun of(registered: RegisteredCrawl) = RegisterResponse(registered.crawl, registered.preview)
     }
 }
 

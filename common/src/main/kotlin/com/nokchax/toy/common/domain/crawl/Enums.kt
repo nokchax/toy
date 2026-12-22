@@ -42,25 +42,22 @@ enum class FilterField {
     }
 }
 
-enum class FilterOp(private vararg val aliases: String) {
-    CONTAINS("contains", "has"),
-    NOT_CONTAINS("not_contains", "exclude", "excludes"),
-    EQUALS("equals", "eq"),
-    NOT_EQUALS("not_equals", "ne"),
-    STARTS_WITH("starts_with", "starts"),
-    ENDS_WITH("ends_with", "ends"),
-    REGEX("regex", "re"),
+enum class FilterOp(
+    private vararg val aliases: String,
+    private val test: (value: String, pattern: String) -> Boolean,
+) {
+    CONTAINS("contains", "has", test = { value, pattern -> value.contains(pattern, ignoreCase = true) }),
+    NOT_CONTAINS("not_contains", "exclude", "excludes", test = { value, pattern -> !value.contains(pattern, ignoreCase = true) }),
+    EQUALS("equals", "eq", test = { value, pattern -> value.equals(pattern, ignoreCase = true) }),
+    NOT_EQUALS("not_equals", "ne", test = { value, pattern -> !value.equals(pattern, ignoreCase = true) }),
+    STARTS_WITH("starts_with", "starts", test = { value, pattern -> value.startsWith(pattern, ignoreCase = true) }),
+    ENDS_WITH("ends_with", "ends", test = { value, pattern -> value.endsWith(pattern, ignoreCase = true) }),
+    REGEX("regex", "re", test = { value, pattern -> Regex(pattern, RegexOption.IGNORE_CASE).containsMatchIn(value) }),
     ;
 
-    fun matches(value: String, pattern: String): Boolean = when (this) {
-        CONTAINS -> value.contains(pattern, ignoreCase = true)
-        NOT_CONTAINS -> !value.contains(pattern, ignoreCase = true)
-        EQUALS -> value.equals(pattern, ignoreCase = true)
-        NOT_EQUALS -> !value.equals(pattern, ignoreCase = true)
-        STARTS_WITH -> value.startsWith(pattern, ignoreCase = true)
-        ENDS_WITH -> value.endsWith(pattern, ignoreCase = true)
-        REGEX -> Regex(pattern, RegexOption.IGNORE_CASE).containsMatchIn(value)
-    }
+    val keyword: String get() = aliases.first()
+
+    fun matches(value: String, pattern: String): Boolean = test(value, pattern)
 
     fun validate(pattern: String) {
         if (pattern.isBlank()) botError("필터 값이 비어있다옹")
@@ -68,8 +65,6 @@ enum class FilterOp(private vararg val aliases: String) {
             runCatching { Regex(pattern) }.onFailure { botError("정규식이 잘못됐다옹: $pattern") }
         }
     }
-
-    val keyword: String get() = aliases.first()
 
     companion object {
         fun from(value: String): FilterOp = entries.firstOrNull { it.named(value, it.aliases) }
