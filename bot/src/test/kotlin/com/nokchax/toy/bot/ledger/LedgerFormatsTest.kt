@@ -61,7 +61,7 @@ class LedgerFormatsTest {
             payment(7, "5.5", currency = "USD"),
         )
 
-        assertThat(LedgerFormats.transactions("12월", list)).isEqualTo(
+        assertThat(LedgerListFormats.transactions("12월", list)).isEqualTo(
             """
             🧾 12월 결제 6건 · 합계 50,000원 (외화 환산 포함) + 5.5 USD (환산 전)
             식비 30,000원 (배달 21,000원, 외식 9,000원) · 미분류 15,000원 · 보험 5,000원
@@ -75,12 +75,12 @@ class LedgerFormatsTest {
             12-03 12:30 가게7 5.5 USD
             """.trimIndent(),
         )
-        assertThat(LedgerFormats.transactions("12월", emptyList())).isEqualTo("🧾 12월 결제가 없다옹")
+        assertThat(LedgerListFormats.transactions("12월", emptyList())).isEqualTo("🧾 12월 결제가 없다옹")
     }
 
     @Test
     fun `결제가 많으면 40건까지만 보여 주고 나머지 수를 적는다`() {
-        val text = LedgerFormats.transactions("최근 7일", (1L..42L).map { payment(it, "1000") })
+        val text = LedgerListFormats.transactions("최근 7일", (1L..42L).map { payment(it, "1000") })
 
         assertThat(text.lines()).hasSize(2 + 40 + 1)
         assertThat(text).startsWith("🧾 최근 7일 결제 42건 · 합계 42,000원\n\n").endsWith("가게40 1,000원\n… 외 2건")

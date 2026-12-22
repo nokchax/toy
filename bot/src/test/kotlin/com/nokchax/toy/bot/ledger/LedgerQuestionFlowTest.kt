@@ -144,7 +144,7 @@ class LedgerQuestionFlowTest(
         assertThat(fallback.reply).contains("\"편의점\"", "못 찾았다옹")
         assertThat(fallback.buttons.flatten()).hasSize(2)
 
-        assertThat(LedgerAnswerHandler.deleteWords("정산서는 결제 내역에서 취소로 보이고 있는데 아예 삭제하고 싶어")).containsExactly("정산서")
+        assertThat(RuleAnswerer.deleteWords("정산서는 결제 내역에서 취소로 보이고 있는데 아예 삭제하고 싶어")).containsExactly("정산서")
     }
 
     @Test
