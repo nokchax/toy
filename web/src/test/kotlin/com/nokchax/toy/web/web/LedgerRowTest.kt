@@ -66,4 +66,21 @@ class LedgerRowTest {
         assertThat(row.sub).isEqualTo("신한카드(1234)")
         assertThat(row.category).isNull()
     }
+
+    @Test
+    fun `외화는 원래 금액과 환산액을 같이, 취소한 결제는 통계 재료 없이 보인다`() {
+        val dollars = view(emptyList()).copy(currency = "USD", amount = BigDecimal("12.50"), amountKrw = BigDecimal("18099.6"))
+        assertThat(LedgerRow.of(dollars)).extracting("amount", "krw", "krwValue", "statsKey").containsExactly("12.5 USD", "≈18,099.6원", 18100L, "생활>문구")
+        assertThat(LedgerRow.of(dollars.copy(amountKrw = null))).extracting("krw", "krwValue").containsExactly(null, null)
+
+        val canceled = LedgerRow.of(view(emptyList()).copy(canceledAt = ZonedDateTime.parse("2026-11-30T10:00:00+09:00[Asia/Seoul]")))
+        assertThat(canceled).extracting("amount", "krw", "canceled", "categoryKey", "statsKey", "krwValue").containsExactly("18,100원", null, true, "생활>문구", null, null)
+    }
+
+    @Test
+    fun `가맹점 · 답 · 결제수단이 비면 자리 채움 글을 보인다`() {
+        val bare = LedgerRow.of(view(emptyList()).copy(merchant = null, paymentMethod = null, answer = " "))
+        assertThat(bare).extracting("merchant", "initial", "title", "what", "sub", "paymentMethod").containsExactly("(가맹점 모름)", "(", "(가맹점 모름)", "", "", "")
+        assertThat(LedgerRow.of(view(emptyList()).copy(merchant = " ")).initial).isEqualTo("?")
+    }
 }
