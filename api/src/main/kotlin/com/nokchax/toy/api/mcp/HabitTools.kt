@@ -1,8 +1,9 @@
 package com.nokchax.toy.api.mcp
 
 import com.nokchax.toy.common.config.ToyProperties
-import com.nokchax.toy.common.exception.botError
+import com.nokchax.toy.common.function.now
 import com.nokchax.toy.common.function.toIsoDate
+import com.nokchax.toy.common.function.today
 import com.nokchax.toy.common.habit.CheckResult
 import com.nokchax.toy.common.habit.HabitHistory
 import com.nokchax.toy.common.habit.HabitScheduleText
@@ -15,7 +16,6 @@ import org.springframework.ai.mcp.annotation.McpToolParam
 import org.springframework.stereotype.Component
 import java.time.Clock
 import java.time.LocalDate
-import java.time.ZonedDateTime
 
 @Component
 class HabitTools(
@@ -32,7 +32,7 @@ class HabitTools(
         name = "habit_today",
         description = "오늘 해야 하는 습관(시각 순)과 상태(DONE · MADE_UP · SKIPPED · PENDING), 이번 주에 놓쳐서 오늘 하면 채울 수 있는 날(fillable)",
     )
-    fun today(): TodayHabits = habitService.today(chatId, LocalDate.now(clock))
+    fun today(): TodayHabits = habitService.today(chatId, clock.today())
 
     @McpTool(
         name = "habit_history",
@@ -44,9 +44,10 @@ class HabitTools(
         @McpToolParam(description = "시작 날짜 yyyy-MM-dd. 없으면 4주 전 월요일", required = false) from: String?,
         @McpToolParam(description = "끝 날짜 yyyy-MM-dd. 없으면 오늘", required = false) to: String?,
     ): HabitHistory {
-        val today = LocalDate.now(clock)
-        val start = from?.toIsoDate() ?: HabitService.monday(today).minusWeeks(3)
-        return habitService.history(chatId, habit, start, to?.toIsoDate() ?: today, today)
+        val today = clock.today()
+        val start = from?.toIsoDate() ?: defaultHistoryStart(today)
+        val end = to?.toIsoDate() ?: today
+        return habitService.history(chatId, habit, start, end, today)
     }
 
     @McpTool(name = "habit_add", description = "습관 등록. 알림은 기본 제시간. 등록한 습관을 돌려준다")
@@ -54,7 +55,11 @@ class HabitTools(
         @McpToolParam(description = "이름 (32자까지, 띄어쓰기 가능, 예: 아침 운동)") name: String,
         @McpToolParam(description = "일정 글. \"08:00\"(매일) · \"월수금 19:00\" · \"평일 21:00 주말 10:00\" (요일마다 시각 하나)") schedule: String,
         @McpToolParam(description = "알림: \"제시간\"(기본) · \"10분전\" · \"1시간전\" · \"없음\"", required = false) reminder: String?,
-    ): HabitView = habitService.add(chatId, name, HabitScheduleText.parse(schedule), reminder?.let { HabitScheduleText.reminder(it) } ?: 0, LocalDate.now(clock))
+    ): HabitView {
+        val slots = HabitScheduleText.parse(schedule)
+        val remindBeforeMinutes = reminder?.let { HabitScheduleText.reminder(it) } ?: ON_TIME_MINUTES
+        return habitService.add(chatId, name, slots, remindBeforeMinutes, clock.today())
+    }
 
     @McpTool(name = "habit_update", description = "습관 바꾸기. 넘긴 것만 바꾼다 (일정을 주면 요일별 시각 전체가 바뀐다). 바꾼 습관을 돌려준다")
     fun update(
@@ -79,14 +84,14 @@ class HabitTools(
         @McpToolParam(description = "습관 id 또는 이름") habit: String,
         @McpToolParam(description = "쉬기 시작하는 날 yyyy-MM-dd. 없으면 오늘. 지난 날을 주면 그 날부터 못한 날도 쉬는 기간이 된다 (완료 · 쉼 기록은 그대로)", required = false) from: String?,
     ): HabitView {
-        val today = LocalDate.now(clock)
+        val today = clock.today()
         return habitService.pause(chatId, habit, from?.toIsoDate() ?: today, today)
     }
 
     @McpTool(name = "habit_resume", description = "쉬던 습관을 오늘부터 다시 한다. 오늘 쉬기 시작했으면 쉰 기록 없이 되돌린다. 바뀐 습관을 돌려준다")
     fun resume(
         @McpToolParam(description = "습관 id 또는 이름") habit: String,
-    ): HabitView = habitService.resume(chatId, habit, LocalDate.now(clock))
+    ): HabitView = habitService.resume(chatId, habit, clock.today())
 
     @McpTool(name = "habit_delete", description = "습관과 그 기록을 모두 지운다. 되돌릴 수 없다. 지운 습관을 돌려준다")
     fun delete(
@@ -105,14 +110,13 @@ class HabitTools(
         @McpToolParam(description = "한 날 yyyy-MM-dd. 없으면 오늘 (\"어제 했어\" 면 어제)", required = false) date: String?,
         @McpToolParam(description = "코멘트 (사람이 한 말 그대로, 500자까지)", required = false) comment: String?,
     ): CheckResult {
-        val on = date?.toIsoDate() ?: LocalDate.now(clock)
-        val now = ZonedDateTime.now(clock)
-        return when (action.uppercase()) {
-            "DONE" -> habitService.done(chatId, habit, on, comment, now)
-            "SKIP", "SKIPPED" -> habitService.skip(chatId, habit, on, now).let { skipped -> comment?.let { habitService.comment(chatId, habit, on, it) } ?: skipped }
-            "UNDO" -> habitService.undo(chatId, habit, on)
-            "COMMENT" -> habitService.comment(chatId, habit, on, comment ?: botError("코멘트가 비었다옹"))
-            else -> botError("action 은 DONE · SKIP · UNDO · COMMENT 중 하나다옹: $action")
-        }
+        val request = HabitCheckRequest(chatId, habit, date?.toIsoDate() ?: clock.today(), comment, clock.now())
+        return HabitCheckAction.from(action).record(habitService, request)
+    }
+
+    private fun defaultHistoryStart(today: LocalDate): LocalDate = HabitService.monday(today).minusWeeks(3)
+
+    companion object {
+        private const val ON_TIME_MINUTES = 0
     }
 }
