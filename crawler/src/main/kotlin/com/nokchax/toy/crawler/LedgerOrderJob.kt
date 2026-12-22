@@ -2,6 +2,7 @@ package com.nokchax.toy.crawler
 
 import com.nokchax.toy.common.config.ToyProperties
 import com.nokchax.toy.common.domain.notification.Notifier
+import com.nokchax.toy.common.function.now
 import com.nokchax.toy.common.ledger.order.LedgerOrderService
 import com.nokchax.toy.common.ledger.order.OrderLookup
 import com.nokchax.toy.common.logging.LogFields
@@ -45,7 +46,7 @@ class LedgerOrderJob(
 
     fun matchDuePayments(): Int {
         if (!browser.enabled || chatId == 0L) return 0
-        val now = ZonedDateTime.now(clock)
+        val now = clock.now()
         if (pausedUntil?.isAfter(now.toInstant()) == true) return 0
         val due = orderService.due(chatId, now)
         if (due.isEmpty()) return 0
