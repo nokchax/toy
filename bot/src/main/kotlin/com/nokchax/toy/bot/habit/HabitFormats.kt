@@ -60,17 +60,16 @@ object HabitFormats {
 
     fun checked(r: CheckResult): String {
         val head = when (r.status) {
-            HabitCheckStatus.DONE -> if (r.madeUp) {
-                "✅ ${r.habit.name} — ${date(r.dueOn)} 몫을 ${date(r.doneOn!!)} 에 채웠다옹"
-            } else {
-                "✅ ${r.habit.name} 완료다옹 (${date(r.dueOn)}${r.doneAt?.let { " ${it.format(TIME)}" } ?: ""})"
-            }
-
+            HabitCheckStatus.DONE -> done(r)
             HabitCheckStatus.SKIPPED -> "⏭ ${r.habit.name} — ${date(r.dueOn)} 은 쉬는 걸로 했다옹"
-
             HabitCheckStatus.PENDING -> "↩️ ${r.habit.name} — ${date(r.dueOn)} 기록을 되돌렸다옹"
         }
         return head + (r.comment?.let { "\n💬 $it" } ?: "")
+    }
+
+    private fun done(r: CheckResult): String {
+        if (r.madeUp) return "✅ ${r.habit.name} — ${date(r.dueOn)} 몫을 ${date(r.doneOn!!)} 에 채웠다옹"
+        return "✅ ${r.habit.name} 완료다옹 (${date(r.dueOn)}${r.doneAt?.let { " ${it.format(TIME)}" } ?: ""})"
     }
 
     fun history(h: HabitHistory): String = buildString {

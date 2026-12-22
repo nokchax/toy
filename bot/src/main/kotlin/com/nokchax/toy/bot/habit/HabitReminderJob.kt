@@ -2,8 +2,10 @@ package com.nokchax.toy.bot.habit
 
 import com.nokchax.toy.bot.telegram.SendException
 import com.nokchax.toy.bot.telegram.TelegramSender
+import com.nokchax.toy.common.function.now
 import com.nokchax.toy.common.habit.HabitService
 import com.nokchax.toy.common.habit.Reminder
+import com.nokchax.toy.common.habit.TodayHabits
 import com.nokchax.toy.common.logging.inJob
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.beans.factory.annotation.Value
@@ -36,7 +38,7 @@ class HabitReminderJob(
     fun sendReminders(): Int {
         if (!sender.enabled) return 0
         return lock.withLock {
-            val now = ZonedDateTime.now(clock)
+            val now = clock.now()
             habitService.dueReminders(now).count { remind(it, now) }
         }
     }
@@ -44,16 +46,15 @@ class HabitReminderJob(
     fun sendRecaps(): Int {
         if (!sender.enabled) return 0
         return lock.withLock {
-            val now = ZonedDateTime.now(clock)
+            val now = clock.now()
             habitService.recapChats(now, recapTime).count { recap(it, now) }
         }
     }
 
+    /** 다시 보내면 될 실패만 남겨 두고, 보냈거나 보낼 것이 없거나 보낼 수 없으면 오늘 정리를 끝낸다 */
     private fun recap(chatId: Long, now: ZonedDateTime): Boolean {
-        val recap = habitService.recap(chatId, now)
-        val sent = !recap.empty && try {
-            sender.send(chatId, HabitFormats.recap(recap), HabitFormats.todayButtons(recap))
-            true
+        val sent = try {
+            sendRecap(chatId, habitService.recap(chatId, now))
         } catch (e: SendException) {
             log.warn { "습관 저녁 정리 발송 실패 (다시 안 보냄=${e.permanent}): ${e.message}" }
             if (!e.permanent) return false
@@ -61,6 +62,12 @@ class HabitReminderJob(
         }
         habitService.recapped(chatId, now.toLocalDate())
         return sent
+    }
+
+    private fun sendRecap(chatId: Long, recap: TodayHabits): Boolean {
+        if (recap.empty) return false
+        sender.send(chatId, HabitFormats.recap(recap), HabitFormats.todayButtons(recap))
+        return true
     }
 
     private fun remind(reminder: Reminder, now: ZonedDateTime): Boolean = try {
