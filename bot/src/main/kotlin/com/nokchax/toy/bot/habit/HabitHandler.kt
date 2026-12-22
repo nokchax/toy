@@ -56,6 +56,12 @@ class HabitHandler(
         return TextResponse("✏️ 바꿨다옹\n${HabitFormats.one(habit)}")
     }
 
+    @SubCommand("pause", usage = "/hb pause <습관>", description = "당분간 쉬기 (알림 없음, 못한 날 · 달성률에서 빠짐, 기록은 그대로)")
+    fun pause(request: BotRequest) = TextResponse(HabitFormats.paused(habitService.pause(request.chatId, request.rest(0, "/hb pause <습관>"), today(), today())))
+
+    @SubCommand("resume", usage = "/hb resume <습관>", description = "쉬던 습관을 오늘부터 다시")
+    fun resume(request: BotRequest) = TextResponse(HabitFormats.resumed(habitService.resume(request.chatId, request.rest(0, "/hb resume <습관>"), today())))
+
     @SubCommand("del", aliases = ["delete", "rm"], usage = "/hb del <습관>", description = "습관과 기록 지우기. 한 번 더 묻는다")
     fun delete(request: BotRequest): TextResponse {
         val habit = habitService.get(request.chatId, request.rest(0, "/hb del <습관>"))

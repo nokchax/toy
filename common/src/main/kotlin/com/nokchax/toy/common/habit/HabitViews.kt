@@ -16,7 +16,10 @@ data class HabitView(
     val remindBeforeMinutes: Int?,
     val reminder: String,
     val startsOn: LocalDate,
-)
+    val pausedOn: LocalDate?,
+) {
+    val paused: Boolean get() = pausedOn != null
+}
 
 enum class HabitDayStatus(
     val done: Boolean = false,
@@ -26,6 +29,7 @@ enum class HabitDayStatus(
     DONE(done = true, counted = true),
     MADE_UP(done = true, counted = true),
     SKIPPED,
+    PAUSED,
     MISSED(counted = true),
     PENDING,
     UPCOMING,

@@ -18,12 +18,12 @@ object HabitFormats {
 
     fun date(date: LocalDate) = HabitScheduleText.date(date)
 
-    fun one(h: HabitView) = "💪 ${h.name} · ${h.schedule} · ${h.reminder}"
+    fun one(h: HabitView) = "💪 ${h.name} · ${h.schedule} · ${h.reminder}${pause(h)}"
 
     fun list(habits: List<HabitView>): String = if (habits.isEmpty()) {
         "💪 습관이 없다옹. /hb add 운동 월수금 19:00 처럼 등록해줘라옹"
     } else {
-        "💪 습관 ${habits.size}개\n" + habits.joinToString("\n") { "#${it.id} ${it.name} · ${it.schedule} · ${it.reminder}" }
+        "💪 습관 ${habits.size}개\n" + habits.joinToString("\n") { "#${it.id} ${it.name} · ${it.schedule} · ${it.reminder}${pause(it)}" }
     }
 
     fun today(t: TodayHabits): String = buildString {
@@ -74,18 +74,24 @@ object HabitFormats {
     }
 
     fun history(h: HabitHistory): String = buildString {
-        append("💪 ${h.habit.name} · ${h.habit.schedule}\n")
+        append("💪 ${h.habit.name} · ${h.habit.schedule}${pause(h.habit)}\n")
         append(h.rate?.let { "최근 ${h.days.size / 7}주 ${h.done}/${h.counted} ($it%)" } ?: "아직 셀 날이 없다옹")
         append(" · 연속 ${h.streak} · 최장 ${h.bestStreak}\n")
         append("월화수목금토일\n")
         h.days.chunked(7).forEach { week -> append(week.joinToString("") { cell(it.status) }).append("\n") }
-        append("✅ 함 🟩 채움 ⏭ 쉼 ❌ 못함 ⏳ 오늘")
+        append("✅ 함 🟩 채움 ⏭ 쉼 ⏸️ 쉬는 기간 ❌ 못함 ⏳ 오늘")
         h.days.filter { it.comment != null }.takeLast(3).forEach { append("\n💬 ${date(it.date)} ${it.comment}") }
     }
 
     fun deleteConfirm(h: HabitView) = "🗑 ${h.name} 습관과 기록을 모두 지울까옹?\n${one(h)}"
 
     fun deleteButtons(id: Long) = listOf(listOf(Button("🗑 지우기", "/hb delok $id"), Button("그만", "/hb list")))
+
+    fun paused(h: HabitView) = "⏸️ ${h.name} 은 ${date(h.pausedOn!!)} 부터 쉰다옹. 쉬는 동안은 알림이 없고 못한 날로 치지 않는다옹 (다시 하려면 /hb resume ${h.name})"
+
+    fun resumed(h: HabitView) = "▶️ ${h.name} 다시 시작이다옹\n${one(h)}"
+
+    private fun pause(h: HabitView) = h.pausedOn?.let { " · ⏸️ ${date(it)} 부터 쉬는 중" } ?: ""
 
     fun time(time: LocalTime): String = time.format(TIME)
 
@@ -100,6 +106,7 @@ object HabitFormats {
         HabitDayStatus.DONE -> "✅"
         HabitDayStatus.MADE_UP -> "🟩"
         HabitDayStatus.SKIPPED -> "⏭"
+        HabitDayStatus.PAUSED -> "⏸️"
         HabitDayStatus.MISSED -> "❌"
         HabitDayStatus.PENDING -> "⏳"
         HabitDayStatus.UPCOMING, HabitDayStatus.OFF -> "▫️"

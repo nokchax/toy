@@ -62,6 +62,28 @@ class HabitSchedule(
     val day: DayOfWeek get() = DayOfWeek.of(dayOfWeek)
 }
 
+@Entity
+@Table(name = "habit_pauses")
+class HabitPause(
+    @Column(nullable = false)
+    val habitId: Long,
+
+    @Column(nullable = false)
+    val pausedOn: LocalDate,
+) : BaseEntity() {
+
+    var resumedOn: LocalDate? = null
+        protected set
+
+    val open: Boolean get() = resumedOn == null
+
+    fun covers(date: LocalDate): Boolean = !date.isBefore(pausedOn) && resumedOn?.let { date.isBefore(it) } != false
+
+    fun resume(on: LocalDate) {
+        resumedOn = on
+    }
+}
+
 enum class HabitCheckStatus {
     PENDING,
     DONE,

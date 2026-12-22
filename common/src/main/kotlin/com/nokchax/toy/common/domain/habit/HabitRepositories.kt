@@ -34,6 +34,14 @@ interface HabitCheckRepository : JpaRepository<HabitCheck, Long> {
     fun deleteAllByHabitId(habitId: Long)
 }
 
+interface HabitPauseRepository : JpaRepository<HabitPause, Long> {
+    fun findAllByHabitIdInOrderByPausedOn(habitIds: Collection<Long>): List<HabitPause>
+
+    @Modifying(flushAutomatically = true)
+    @Query("delete from HabitPause p where p.habitId = :habitId")
+    fun deleteAllByHabitId(habitId: Long)
+}
+
 interface HabitRecapRepository : JpaRepository<HabitRecap, Long> {
     fun existsByChatIdAndRecapOn(chatId: Long, recapOn: LocalDate): Boolean
 }
