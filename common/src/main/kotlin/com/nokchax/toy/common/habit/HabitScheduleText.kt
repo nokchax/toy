@@ -8,19 +8,7 @@ import java.time.LocalTime
 data class ScheduleSlot(val days: Set<DayOfWeek>, val time: LocalTime)
 
 object HabitScheduleText {
-    private const val DAY = "[월화수목금토일]"
-    private const val DAY_PART = "(?:$DAY(?:\\s*[-~]\\s*$DAY)?)"
-    private const val DAYS = "(?:매일|평일|주말|$DAY_PART(?:[\\s,·]*$DAY_PART)*)"
-    private const val TIME = "(?:\\d{1,2}:\\d{2}|\\d{1,2}시(?:\\s*\\d{1,2}분)?)"
-    private val SLOT = Regex("($DAYS)?\\s*($TIME)")
-    private val SEPARATORS = Regex("[\\s,·]+")
-    private val NAMES = listOf("월", "화", "수", "목", "금", "토", "일")
-    private val WEEKDAYS = DayOfWeek.entries.take(5).toSet()
-    private val WEEKEND = setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)
-
-    const val USAGE = "일정은 \"08:00\"(매일) · \"월수금 19:00\" · \"평일 21:00 주말 10:00\" 처럼 줘라옹"
-
-    fun startsSchedule(word: String): Boolean = Regex("^(?:$DAYS|$TIME)[,·]?$").matches(word.trim())
+    fun startsSchedule(word: String): Boolean = STARTS_SCHEDULE.matches(word.trim())
 
     fun parse(text: String): List<ScheduleSlot> {
         val matches = SLOT.findAll(text).toList()
@@ -49,15 +37,12 @@ object HabitScheduleText {
 
     fun date(date: LocalDate): String = "${date.monthValue}/${date.dayOfMonth}(${dayName(date.dayOfWeek)})"
 
-    private fun LocalTime.format(): String = "%02d:%02d".format(hour, minute)
-
+    /** 몇 분 전에 알릴지. 알리지 않으면 null */
     fun reminder(text: String): Int? {
-        val t = text.replace(" ", "")
-        if (t in listOf("없음", "끔", "안함", "off", "none")) return null
-        if (t in listOf("제시간", "정각", "바로", "on", "0")) return 0
-        val m = Regex("^(?:(\\d+)시간)?(?:(\\d+)분)?전?$").find(t)?.takeIf { it.groupValues[1].isNotEmpty() || it.groupValues[2].isNotEmpty() }
-            ?: botError("알림은 \"제시간\" · \"10분전\" · \"1시간전\" · \"없음\" 으로 줘라옹")
-        val minutes = (m.groupValues[1].toIntOrNull() ?: 0) * 60 + (m.groupValues[2].toIntOrNull() ?: 0)
+        val option = text.replace(" ", "")
+        if (option in NO_REMINDER) return null
+        if (option in ON_TIME) return 0
+        val minutes = minutesBefore(option) ?: botError("알림은 \"제시간\" · \"10분전\" · \"1시간전\" · \"없음\" 으로 줘라옹")
         if (minutes > MAX_REMIND_BEFORE) botError("알림은 하루 전까지만 된다옹")
         return minutes
     }
@@ -70,31 +55,56 @@ object HabitScheduleText {
         else -> "${minutes}분 전 알림"
     }
 
-    const val MAX_REMIND_BEFORE = 24 * 60
+    private fun LocalTime.format(): String = "%02d:%02d".format(hour, minute)
 
-    private fun days(text: String): Set<DayOfWeek> {
-        val t = text.trim()
-        return when {
-            t.isEmpty() || t == "매일" -> DayOfWeek.entries.toSet()
+    private fun minutesBefore(option: String): Int? {
+        val (hours, minutes) = BEFORE.find(option)?.destructured ?: return null
+        if (hours.isEmpty() && minutes.isEmpty()) return null
+        return (hours.toIntOrNull() ?: 0) * 60 + (minutes.toIntOrNull() ?: 0)
+    }
 
-            t == "평일" -> WEEKDAYS
+    private fun days(text: String): Set<DayOfWeek> = when (val days = text.trim()) {
+        "", "매일" -> DayOfWeek.entries.toSet()
+        "평일" -> WEEKDAYS
+        "주말" -> WEEKEND
+        else -> DAY_RANGE.findAll(days).flatMap { dayRange(it) }.toSet()
+    }
 
-            t == "주말" -> WEEKEND
-
-            else -> Regex("($DAY)(?:\\s*[-~]\\s*($DAY))?").findAll(t).flatMap { m ->
-                val from = NAMES.indexOf(m.groupValues[1])
-                val to = m.groupValues[2].takeIf { it.isNotEmpty() }?.let { NAMES.indexOf(it) } ?: from
-                if (to < from) botError("요일 범위는 월요일부터 순서대로 줘라옹: ${m.value}")
-                (from..to).map { DayOfWeek.of(it + 1) }
-            }.toSet()
-        }
+    /** "월" 하나 또는 "월-금" */
+    private fun dayRange(match: MatchResult): List<DayOfWeek> {
+        val (first, last) = match.destructured
+        val from = NAMES.indexOf(first)
+        val to = if (last.isEmpty()) from else NAMES.indexOf(last)
+        if (to < from) botError("요일 범위는 월요일부터 순서대로 줘라옹: ${match.value}")
+        return (from..to).map { DayOfWeek.of(it + 1) }
     }
 
     private fun time(text: String): LocalTime {
-        val numbers = Regex("\\d+").findAll(text).map { it.value.toInt() }.toList()
+        val numbers = NUMBER.findAll(text).map { it.value.toInt() }.toList()
         val hour = numbers[0]
         val minute = numbers.getOrElse(1) { 0 }
         if (hour > 23 || minute > 59) botError("시각이 이상하다옹: $text")
         return LocalTime.of(hour, minute)
     }
+
+    const val USAGE = "일정은 \"08:00\"(매일) · \"월수금 19:00\" · \"평일 21:00 주말 10:00\" 처럼 줘라옹"
+    const val MAX_REMIND_BEFORE = 24 * 60
+
+    private const val DAY = "[월화수목금토일]"
+    private const val DAY_PART = "(?:$DAY(?:\\s*[-~]\\s*$DAY)?)"
+    private const val DAYS = "(?:매일|평일|주말|$DAY_PART(?:[\\s,·]*$DAY_PART)*)"
+    private const val TIME = "(?:\\d{1,2}:\\d{2}|\\d{1,2}시(?:\\s*\\d{1,2}분)?)"
+    private val STARTS_SCHEDULE = Regex("^(?:$DAYS|$TIME)[,·]?$")
+    private val SLOT = Regex("($DAYS)?\\s*($TIME)")
+    private val DAY_RANGE = Regex("($DAY)(?:\\s*[-~]\\s*($DAY))?")
+    private val NUMBER = Regex("\\d+")
+    private val SEPARATORS = Regex("[\\s,·]+")
+
+    private val NAMES = listOf("월", "화", "수", "목", "금", "토", "일")
+    private val WEEKDAYS = DayOfWeek.entries.take(5).toSet()
+    private val WEEKEND = setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)
+
+    private val NO_REMINDER = listOf("없음", "끔", "안함", "off", "none")
+    private val ON_TIME = listOf("제시간", "정각", "바로", "on", "0")
+    private val BEFORE = Regex("^(?:(\\d+)시간)?(?:(\\d+)분)?전?$")
 }
