@@ -3,6 +3,8 @@ package com.nokchax.toy.api.mcp
 import com.nokchax.toy.common.config.ToyProperties
 import com.nokchax.toy.common.domain.ledger.Category
 import com.nokchax.toy.common.exception.botError
+import com.nokchax.toy.common.function.daysAgo
+import com.nokchax.toy.common.function.now
 import com.nokchax.toy.common.ledger.category.LedgerCategoryService
 import com.nokchax.toy.common.ledger.ingest.LedgerIngestService
 import com.nokchax.toy.common.ledger.item.DeletedPayment
@@ -16,7 +18,6 @@ import org.springframework.ai.mcp.annotation.McpToolParam
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
 import java.time.Clock
-import java.time.ZonedDateTime
 
 @Component
 class LedgerPaymentTools(
@@ -32,7 +33,7 @@ class LedgerPaymentTools(
     @McpTool(name = "ledger_transactions", description = "알림에서 만든 결제 목록 (시각, 금액, 통화, 가맹점, 결제수단, 할부, 취소 시각, 질문 상태, 답). 최근 것부터 최대 500개")
     fun transactions(
         @McpToolParam(description = "최근 며칠. 기본 30", required = false) days: Long?,
-    ): List<TransactionView> = queryService.transactions(chatId, now().minusDays(days ?: DEFAULT_DAYS))
+    ): List<TransactionView> = queryService.transactions(chatId, clock.daysAgo(days ?: DEFAULT_DAYS))
 
     @McpTool(
         name = "ledger_add_manual",
@@ -44,7 +45,7 @@ class LedgerPaymentTools(
         @McpToolParam(description = "품목 목록 (하나 이상)") items: List<ItemInput>,
     ): PaymentItems {
         if (amount.signum() <= 0) botError("금액은 0보다 커야 한다옹")
-        val created = itemService.createManual(chatId, merchant, amount, newItems(items), now())
+        val created = itemService.createManual(chatId, merchant, amount, newItems(items), clock.now())
         return itemService.paymentItems(chatId, created.transactionId)
     }
 
@@ -84,7 +85,7 @@ class LedgerPaymentTools(
     )
     fun cancelTransaction(
         @McpToolParam(description = "결제 id (ledger_transactions 의 id)") transactionId: Long,
-    ): PaymentItems = itemService.cancel(chatId, transactionId, now())
+    ): PaymentItems = itemService.cancel(chatId, transactionId, clock.now())
 
     @McpTool(name = "ledger_restore_transaction", description = "ledger_cancel_transaction 으로 잘못 취소한 결제를 되살린다. 닫힌 질문은 그대로라 필요하면 ledger_reask 를 부른다")
     fun restoreTransaction(
@@ -121,8 +122,6 @@ class LedgerPaymentTools(
         if (category !in choices) botError("없는 분류다옹: $name (ledger_categories 에서 골라줘라옹)")
         return category
     }
-
-    private fun now() = ZonedDateTime.now(clock)
 
     companion object {
         private const val DEFAULT_DAYS = 30L

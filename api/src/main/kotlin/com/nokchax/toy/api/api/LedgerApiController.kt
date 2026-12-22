@@ -3,6 +3,10 @@ package com.nokchax.toy.api.api
 import com.nokchax.toy.common.config.ToyProperties
 import com.nokchax.toy.common.domain.ledger.LedgerParseStatus
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
+import com.nokchax.toy.common.function.daysAgo
+import com.nokchax.toy.common.function.now
+import com.nokchax.toy.common.function.thisMonth
+import com.nokchax.toy.common.function.today
 import com.nokchax.toy.common.ledger.ingest.LedgerIngestService
 import com.nokchax.toy.common.ledger.ingest.ReprocessResult
 import com.nokchax.toy.common.ledger.item.LedgerItemService
@@ -24,9 +28,7 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import java.time.Clock
-import java.time.LocalDate
 import java.time.YearMonth
-import java.time.ZonedDateTime
 
 @RestController
 @RequestMapping("/api/ledger")
@@ -45,16 +47,16 @@ class LedgerApiController(
     fun rawMessages(@RequestParam(required = false) status: LedgerParseStatus?): List<RawMessageView> = queryService.rawMessages(chatId, status)
 
     @GetMapping("/transactions")
-    fun transactions(@RequestParam(defaultValue = "30") days: Long): List<TransactionView> = queryService.transactions(chatId, ZonedDateTime.now(clock).minusDays(days))
+    fun transactions(@RequestParam(defaultValue = "30") days: Long): List<TransactionView> = queryService.transactions(chatId, clock.daysAgo(days))
 
     @GetMapping("/questions")
     fun questions(@RequestParam(required = false) status: LedgerQuestionStatus?): List<QuestionView> = questionService.questions(chatId, status)
 
     @GetMapping("/summary")
-    fun summary(): Overview = summaryService.overview(chatId, ZonedDateTime.now(clock))
+    fun summary(): Overview = summaryService.overview(chatId, clock.now())
 
     @GetMapping("/month")
-    fun month(@RequestParam(required = false) month: YearMonth?): MonthReport = summaryService.monthReport(chatId, month ?: YearMonth.now(clock), LocalDate.now(clock))
+    fun month(@RequestParam(required = false) month: YearMonth?): MonthReport = summaryService.monthReport(chatId, month ?: clock.thisMonth(), clock.today())
 
     @PostMapping("/reprocess")
     fun reprocess(): ReprocessResult = ingestService.reprocess(chatId)

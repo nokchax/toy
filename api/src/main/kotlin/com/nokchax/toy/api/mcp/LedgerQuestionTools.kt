@@ -2,13 +2,13 @@ package com.nokchax.toy.api.mcp
 
 import com.nokchax.toy.common.config.ToyProperties
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
+import com.nokchax.toy.common.function.now
 import com.nokchax.toy.common.ledger.question.LedgerQuestionService
 import com.nokchax.toy.common.ledger.question.QuestionView
 import org.springframework.ai.mcp.annotation.McpTool
 import org.springframework.ai.mcp.annotation.McpToolParam
 import org.springframework.stereotype.Component
 import java.time.Clock
-import java.time.ZonedDateTime
 
 @Component
 class LedgerQuestionTools(
@@ -34,7 +34,7 @@ class LedgerQuestionTools(
     fun answerQuestion(
         @McpToolParam(description = "질문 id (ledger_questions 의 id)") questionId: Long,
         @McpToolParam(description = "사람이 한 답 (예: \"아아랑 샌드위치\")") answer: String,
-    ): QuestionView = questionService.answerQuestion(chatId, questionId, answer, now())
+    ): QuestionView = questionService.answerQuestion(chatId, questionId, answer, clock.now())
 
     @McpTool(
         name = "ledger_reask",
@@ -42,7 +42,7 @@ class LedgerQuestionTools(
     )
     fun reask(
         @McpToolParam(description = "결제 id (ledger_transactions 의 id)") transactionId: Long,
-    ): QuestionView = questionService.reask(chatId, transactionId, now())
+    ): QuestionView = questionService.reask(chatId, transactionId, clock.now())
 
     @McpTool(name = "ledger_skip_question", description = "답을 기다리는 질문을 건너뛴다 (품목 없이 둔다). ledger_reask 로 다시 물을 수 있다")
     fun skipQuestion(
@@ -53,6 +53,4 @@ class LedgerQuestionTools(
     fun neverAsk(
         @McpToolParam(description = "질문 id (ledger_questions 의 id)") questionId: Long,
     ): QuestionView = questionService.neverAsk(chatId, questionId)
-
-    private fun now() = ZonedDateTime.now(clock)
 }
