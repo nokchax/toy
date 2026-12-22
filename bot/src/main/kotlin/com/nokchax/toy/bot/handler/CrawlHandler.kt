@@ -36,7 +36,7 @@ class CrawlHandler(
                 url = request.arg(1, ADD_USAGE),
                 selector = request.rest(2, ADD_USAGE),
                 selectorType = request.selectorType(),
-                cron = request.option("cron") ?: "10m",
+                cron = request.option("cron") ?: RegisterCrawl.DEFAULT_CRON,
                 notifyMode = request.option("mode")?.let { NotifyMode.from(it) } ?: NotifyMode.NEW_ITEMS,
                 fetchMethod = request.fetchMethod(),
             ),

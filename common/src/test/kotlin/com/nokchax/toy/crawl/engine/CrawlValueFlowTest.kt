@@ -32,7 +32,7 @@ class CrawlValueFlowTest(
 
     private fun price(text: String) = "<div class=\"price\">$text</div>"
 
-    private fun register() = crawlService.register(RegisterCrawl(chatId, "gpu", url, "div.price", notifyMode = NotifyMode.CHANGED)).first
+    private fun register() = crawlService.register(RegisterCrawl(chatId, "gpu", url, "div.price", notifyMode = NotifyMode.CHANGED)).crawl
 
     private fun values(id: Long) = crawlService.values(chatId, id).map { it.value }
 

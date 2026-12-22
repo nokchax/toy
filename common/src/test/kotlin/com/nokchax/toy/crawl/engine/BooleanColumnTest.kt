@@ -41,7 +41,7 @@ class BooleanColumnTest(
     @DisplayName("active 는 TRUE / FALSE 문자열로 저장된다")
     fun activeIsText() {
         fetcher.page(url, "<a href=\"/1\">a</a>")
-        val crawl = crawlService.register(RegisterCrawl(chatId, "bool", url, "a")).first
+        val crawl = crawlService.register(RegisterCrawl(chatId, "bool", url, "a")).crawl
 
         assertThat(stored(crawl.id, "active")).isEqualTo("TRUE")
 
@@ -53,7 +53,7 @@ class BooleanColumnTest(
     @DisplayName("TRUE / FALSE 가 아닌 값은 DB 가 거부한다")
     fun checkConstraint() {
         fetcher.page(url, "<a href=\"/1\">a</a>")
-        val crawl = crawlService.register(RegisterCrawl(chatId, "bool", url, "a")).first
+        val crawl = crawlService.register(RegisterCrawl(chatId, "bool", url, "a")).crawl
 
         assertThatThrownBy { jdbc.update("update crawls set active = '1' where id = ?", crawl.id) }
             .isInstanceOf(DataIntegrityViolationException::class.java)

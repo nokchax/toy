@@ -11,6 +11,7 @@ import com.nokchax.toy.crawl.service.CrawlService
 import com.nokchax.toy.crawl.service.CrawlView
 import com.nokchax.toy.crawl.service.Preview
 import com.nokchax.toy.crawl.service.RegisterCrawl
+import com.nokchax.toy.crawl.service.RegisteredCrawl
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.mock
@@ -63,7 +64,7 @@ class CrawlRegisterTest {
     private fun registered(command: RegisterCrawl): RegisterResponse {
         val crawl = CrawlView(1, command.name, command.url, command.selector, command.selectorType, command.cron, command.notifyMode, command.fetchMethod, true, false, null, null, 0, emptyList())
         val preview = Preview(command.url, 0, emptyList())
-        `when`(crawlService.register(command)).thenReturn(crawl to preview)
+        `when`(crawlService.register(command)).thenReturn(RegisteredCrawl(crawl, preview))
         return RegisterResponse(crawl, preview)
     }
 }
