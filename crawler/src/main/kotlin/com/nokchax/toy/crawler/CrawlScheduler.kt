@@ -1,5 +1,6 @@
 package com.nokchax.toy.crawler
 
+import com.nokchax.toy.common.function.now
 import com.nokchax.toy.common.logging.LogFields
 import com.nokchax.toy.common.logging.inJob
 import com.nokchax.toy.common.logging.withLogFields
@@ -12,7 +13,6 @@ import org.slf4j.MDC
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 import java.time.Clock
-import java.time.ZonedDateTime
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.Semaphore
@@ -31,7 +31,7 @@ class CrawlScheduler(
 
     @Scheduled(cron = "\${toy.crawl.tick-cron:0 * * * * *}")
     fun tick() = inJob("crawl") {
-        val ids = claimer.claimDue(ZonedDateTime.now(clock))
+        val ids = claimer.claimDue(clock.now())
         if (ids.isNotEmpty()) log.info { "실행할 크롤: $ids" }
 
         // MDC 는 스레드마다라서 가상 스레드로 넘길 때 다시 붙인다
