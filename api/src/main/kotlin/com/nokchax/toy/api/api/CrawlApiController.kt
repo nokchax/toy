@@ -1,17 +1,12 @@
 package com.nokchax.toy.api.api
 
 import com.nokchax.toy.common.config.ToyProperties
-import com.nokchax.toy.common.domain.crawl.FetchMethod
-import com.nokchax.toy.common.domain.crawl.FilterField
 import com.nokchax.toy.common.domain.crawl.FilterOp
-import com.nokchax.toy.common.domain.crawl.NotifyMode
-import com.nokchax.toy.common.domain.crawl.SelectorType
 import com.nokchax.toy.crawl.engine.CrawlRunResult
 import com.nokchax.toy.crawl.service.CrawlService
 import com.nokchax.toy.crawl.service.CrawlView
 import com.nokchax.toy.crawl.service.HistoryView
 import com.nokchax.toy.crawl.service.Preview
-import com.nokchax.toy.crawl.service.RegisterCrawl
 import com.nokchax.toy.crawl.service.TrackResult
 import com.nokchax.toy.crawl.service.ValueView
 import org.springframework.http.HttpStatus
@@ -47,28 +42,14 @@ class CrawlApiController(
     fun history(@PathVariable id: Long): List<HistoryView> = crawlService.history(chatId, id)
 
     @GetMapping("/{id}/values")
-    fun values(@PathVariable id: Long, @RequestParam(required = false) days: Long?): List<ValueView> = crawlService.values(chatId, id, days?.let { ZonedDateTime.now(clock).minusDays(it) })
+    fun values(@PathVariable id: Long, @RequestParam(required = false) days: Long?): List<ValueView> = crawlService.values(chatId, id, days?.let { daysAgo(it) })
 
     @PostMapping("/preview")
     fun preview(@RequestBody request: PreviewRequest): Preview = crawlService.preview(request.url, request.selector, request.selectorType, request.fetchMethod)
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    fun register(@RequestBody request: RegisterRequest): RegisterResponse {
-        val (crawl, preview) = crawlService.register(
-            RegisterCrawl(
-                chatId = chatId,
-                name = request.name,
-                url = request.url,
-                selector = request.selector,
-                selectorType = request.selectorType,
-                cron = request.cron,
-                notifyMode = request.notifyMode,
-                fetchMethod = request.fetchMethod,
-            ),
-        )
-        return RegisterResponse(crawl, preview)
-    }
+    fun register(@RequestBody request: RegisterRequest): RegisterResponse = RegisterResponse.of(crawlService.register(request.toCommand(chatId)))
 
     @PostMapping("/{id}/run")
     fun run(@PathVariable id: Long): CrawlRunResult = crawlService.runNow(chatId, id)
@@ -96,42 +77,6 @@ class CrawlApiController(
 
     @DeleteMapping("/{id}")
     fun delete(@PathVariable id: Long): Map<String, String> = mapOf("deleted" to crawlService.delete(chatId, id))
+
+    private fun daysAgo(days: Long): ZonedDateTime = ZonedDateTime.now(clock).minusDays(days)
 }
-
-data class PreviewRequest(
-    val url: String,
-    val selector: String,
-    val selectorType: SelectorType = SelectorType.CSS,
-    val fetchMethod: FetchMethod = FetchMethod.HTTP,
-)
-
-data class RegisterRequest(
-    val name: String,
-    val url: String,
-    val selector: String,
-    val selectorType: SelectorType = SelectorType.CSS,
-    val cron: String = "10m",
-    val notifyMode: NotifyMode = NotifyMode.NEW_ITEMS,
-    val fetchMethod: FetchMethod = FetchMethod.HTTP,
-)
-
-data class RegisterResponse(
-    val crawl: CrawlView,
-    val preview: Preview,
-)
-
-data class ActiveRequest(val active: Boolean)
-
-data class CronRequest(val cron: String)
-
-data class ModeRequest(val notifyMode: NotifyMode)
-
-data class FetchMethodRequest(val fetchMethod: FetchMethod)
-
-data class TrackValueRequest(val trackValue: Boolean)
-
-data class FilterRequest(
-    val op: String,
-    val pattern: String,
-    val field: FilterField = FilterField.TEXT,
-)
