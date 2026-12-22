@@ -60,7 +60,10 @@ class ApiApplicationTest {
     @Test
     fun `키가 없거나 틀리면 401`() {
         assertThat(get("/api/crawls").statusCode()).isEqualTo(401)
-        assertThat(get("/api/crawls", apiKey = "wrong").statusCode()).isEqualTo(401)
+        val wrong = get("/api/crawls", apiKey = "wrong")
+        assertThat(wrong.statusCode()).isEqualTo(401)
+        assertThat(wrong.headers().firstValue("Content-Type").orElseThrow()).startsWith("application/json")
+        assertThat(wrong.body()).isEqualTo("""{"error":"unauthorized"}""")
     }
 
     @Test
