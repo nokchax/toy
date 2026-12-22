@@ -255,4 +255,21 @@ class HabitFlowTest(
         assertThat(send("/hb delok $id").text).contains("운동 습관을 지웠다옹")
         assertThat(habitRepository.findAll().map { it.name }).containsExactly("약")
     }
+
+    @Test
+    fun `습관 명령의 인자가 모자라거나 틀리면 사용법을 알려 준다`() {
+        send("/hb add 약 매일 08:00")
+
+        assertThat(send("/hb add").text).startsWith("/hb add <이름> <일정>")
+        assertThat(send("/hb add 운동").text).startsWith("/hb add <이름> <일정>")
+        assertThat(send("/hb add 운동 19:00 알림").text).startsWith("/hb add <이름> <일정>")
+        assertThat(send("/hb edit 약 색깔 파랑").text).startsWith("/hb edit <습관> 일정|알림|이름 <값>")
+        assertThat(send("/hb edit 약 이름").text).startsWith("/hb edit <습관> 일정|알림|이름 <값>")
+        assertThat(send("/hb edit 약 schedule 화목 07:00").text).contains("약 · 화목 07:00 · 제시간 알림")
+        assertThat(send("/hb edit 약 reminder 10분전").text).contains("약 · 화목 07:00 · 10분 전 알림")
+        assertThat(send("/hb edit 약 name 비타민").text).contains("비타민 · 화목 07:00")
+        assertThat(send("/hb memo 비타민").text).isEqualTo("/hb memo <습관> <코멘트>")
+        assertThat(send("/hb stat 비타민 셋").text).isEqualTo("/hb stat <습관> [주 수]")
+        assertThat(send("/hb stat 비타민 2 3").text).isEqualTo("/hb stat <습관> [주 수]")
+    }
 }
