@@ -53,15 +53,15 @@ class HabitFormTest {
     @Test
     fun `저장한 습관을 수정 폼으로 되돌린다`() {
         val same = HabitForm.of(habit(mapOf("MONDAY" to "08:00", "FRIDAY" to "08:00"), reminder = null))
-        assertThat(same).extracting("id", "mode", "days", "time", "reminder").containsExactly(3L, "same", setOf("MONDAY", "FRIDAY"), "08:00", "none")
+        assertThat(same).extracting("id", "mode.key", "days", "time", "reminder").containsExactly(3L, "same", setOf("MONDAY", "FRIDAY"), "08:00", "none")
 
         val daily = HabitForm.of(habit(DayOfWeek.entries.associate { it.name to "08:00" }, daily = true))
-        assertThat(daily).extracting("mode", "days", "reminder").containsExactly("same", emptySet<String>(), "0")
+        assertThat(daily).extracting("mode.key", "days", "reminder").containsExactly("same", emptySet<String>(), "0")
 
         val each = HabitForm.of(habit(mapOf("MONDAY" to "08:00", "FRIDAY" to "09:00")))
-        assertThat(each).extracting("mode", "time").containsExactly("each", "")
+        assertThat(each).extracting("mode.key", "time").containsExactly("each", "")
         assertThat(each.times).containsEntry("FRIDAY", "09:00")
 
-        assertThat(HabitForm.empty()).isEqualTo(HabitForm(null, "", "same", emptySet(), "", emptyMap(), "0"))
+        assertThat(HabitForm.empty()).isEqualTo(HabitForm(null, "", HabitFormMode.SAME, emptySet(), "", emptyMap(), "0"))
     }
 }
