@@ -17,7 +17,7 @@ class CalendarMonthTest {
 
     @Test
     fun `달력은 그 달 1일이 든 주의 일요일부터 말일이 든 주의 토요일까지`() {
-        assertThat(CalendarMonth.gridRange(december)).isEqualTo(LocalDate.of(2026, 11, 29) to LocalDate.of(2027, 1, 2))
+        assertThat(CalendarGrid.range(december)).isEqualTo(LocalDate.of(2026, 11, 29) to LocalDate.of(2027, 1, 2))
 
         val page = CalendarMonth.of(december, emptyList(), today)
 
