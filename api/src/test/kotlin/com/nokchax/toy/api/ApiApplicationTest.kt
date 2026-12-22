@@ -52,6 +52,16 @@ class ApiApplicationTest {
         return client.send(request.build(), HttpResponse.BodyHandlers.ofString())
     }
 
+    private fun openMcpSession(): String {
+        val init = mcp(
+            """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}""",
+        )
+        assertThat(init.statusCode()).isEqualTo(200)
+        val sessionId = init.headers().firstValue("Mcp-Session-Id").orElseThrow()
+        mcp("""{"jsonrpc":"2.0","method":"notifications/initialized"}""", sessionId)
+        return sessionId
+    }
+
     @Test
     fun `health 는 키 없이 열린다`() {
         assertThat(get("/health").statusCode()).isEqualTo(200)
@@ -111,13 +121,8 @@ class ApiApplicationTest {
 
     @Test
     fun `MCP 로 크롤 도구 목록을 받는다`() {
-        val init = mcp(
-            """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}""",
-        )
-        assertThat(init.statusCode()).isEqualTo(200)
-        val sessionId = init.headers().firstValue("Mcp-Session-Id").orElseThrow()
+        val sessionId = openMcpSession()
 
-        mcp("""{"jsonrpc":"2.0","method":"notifications/initialized"}""", sessionId)
         val tools = mcp("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""", sessionId)
 
         assertThat(tools.statusCode()).isEqualTo(200)
@@ -130,11 +135,7 @@ class ApiApplicationTest {
         val events = ListAppender<ILoggingEvent>().apply { start() }
         val loggers = listOf(McpToolLogAspect::class.java, RequestLogFilter::class.java).map { LoggerFactory.getLogger(it) as Logger }
         loggers.forEach { it.addAppender(events) }
-        val init = mcp(
-            """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}""",
-        )
-        val sessionId = init.headers().firstValue("Mcp-Session-Id").orElseThrow()
-        mcp("""{"jsonrpc":"2.0","method":"notifications/initialized"}""", sessionId)
+        val sessionId = openMcpSession()
 
         val ok = mcp("""{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"ledger_categories","arguments":{}}}""", sessionId)
         val rejected = mcp("""{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"ledger_reask","arguments":{"transactionId":999}}}""", sessionId)

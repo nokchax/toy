@@ -38,31 +38,53 @@ class HabitToolsTest(
     }
 
     @Test
-    fun `등록 · 바꾸기 · 오늘 · 완료와 코멘트 · 되돌리기 · 기록 · 쉬기와 다시 하기 · 지우기`() {
+    fun `등록하고 바꾸면 목록과 오늘 할 습관에 나온다`() {
         val habit = tools.add("약", "매일 08:00", null)
         assertThat(habit).extracting("schedule", "reminder", "daily").containsExactly("매일 08:00", "제시간 알림", true)
+
         assertThat(tools.update("약", null, "평일 08:00 주말 10:00", "10분전")).extracting("schedule", "reminder").containsExactly("평일 08:00 · 주말 10:00", "10분 전 알림")
         assertThat(tools.list().map { it.name }).containsExactly("약")
         assertThat(tools.today().due.single().habit.name).isEqualTo("약")
+    }
+
+    @Test
+    fun `완료하고 코멘트를 고치고 되돌린다`() {
+        val habit = tools.add("약", "매일 08:00", null)
 
         val done = tools.check("약", "done", null, "물이랑")
         assertThat(done).extracting("status", "comment").containsExactly(HabitCheckStatus.DONE, "물이랑")
         assertThat(tools.check(habit.id.toString(), "COMMENT", null, "저녁에도").comment).isEqualTo("저녁에도")
         assertThat(tools.history("약", null, null).streak).isEqualTo(1)
         assertThat(tools.check("약", "UNDO", null, null).status).isEqualTo(HabitCheckStatus.PENDING)
-        assertThatThrownBy { tools.check("약", "잘함", null, null) }.isInstanceOf(BotException::class.java).hasMessageContaining("DONE · SKIP")
-        assertThatThrownBy { tools.history("약", "어제", null) }.hasMessageContaining("yyyy-MM-dd")
+    }
 
+    @Test
+    fun `날짜가 틀린 기록 조회와 습관을 시작하기 전 날의 완료는 거절한다`() {
+        tools.add("약", "매일 08:00", null)
         val yesterday = LocalDate.now(clock).minusDays(1).toString()
-        assertThatThrownBy { tools.check("약", "DONE", yesterday, null) }.hasMessageContaining("하는 날이 아니다옹")
 
+        assertThatThrownBy { tools.history("약", "어제", null) }.hasMessageContaining("yyyy-MM-dd")
+        assertThatThrownBy { tools.check("약", "DONE", yesterday, null) }.hasMessageContaining("하는 날이 아니다옹")
+    }
+
+    @Test
+    fun `쉬는 동안은 오늘 할 습관에서 빠지고, 다시 하면 돌아온다`() {
+        tools.add("약", "매일 08:00", null)
         val today = LocalDate.now(clock)
+
         assertThat(tools.pause("약", today.minusDays(1).toString())).extracting("pausedOn", "paused").containsExactly(today.minusDays(1), true)
         assertThat(tools.list().single().paused).isTrue()
         assertThat(tools.today().due).isEmpty()
         assertThat(tools.history("약", today.toString(), null).days.map { it.status }).containsExactly(HabitDayStatus.PAUSED)
         assertThat(tools.resume("약").pausedOn).isNull()
         assertThat(tools.today().due.single().habit.name).isEqualTo("약")
+    }
+
+    @Test
+    fun `지우면 습관과 완료 · 쉬기 기록이 모두 없어진다`() {
+        tools.add("약", "매일 08:00", null)
+        tools.check("약", "DONE", null, null)
+        tools.pause("약", LocalDate.now(clock).minusDays(1).toString())
 
         assertThat(tools.delete("약").name).isEqualTo("약")
         assertThat(habitRepository.findAll()).isEmpty()
@@ -83,7 +105,7 @@ class HabitToolsTest(
         tools.add("약", "매일 08:00", null)
 
         assertThatThrownBy { tools.check("약", "COMMENT", null, null) }.isInstanceOf(BotException::class.java).hasMessage("코멘트가 비었다옹")
-        assertThatThrownBy { tools.check("약", "잘함", null, null) }.hasMessage("action 은 DONE · SKIP · UNDO · COMMENT 중 하나다옹: 잘함")
+        assertThatThrownBy { tools.check("약", "잘함", null, null) }.isInstanceOf(BotException::class.java).hasMessage("action 은 DONE · SKIP · UNDO · COMMENT 중 하나다옹: 잘함")
         assertThatThrownBy { tools.check("약", "잘함", "어제", null) }.hasMessageContaining("yyyy-MM-dd")
     }
 
