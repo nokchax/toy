@@ -25,7 +25,7 @@ class HabitTools(
 ) {
     private val chatId = toyProperties.ownerChatId
 
-    @McpTool(name = "habit_list", description = "습관 목록: id · 이름 · 일정(요일별 시각) · 알림")
+    @McpTool(name = "habit_list", description = "습관 목록: id · 이름 · 일정(요일별 시각) · 알림 · 쉬는 중이면 paused 와 쉬기 시작한 날(pausedOn)")
     fun list(): List<HabitView> = habitService.list(chatId)
 
     @McpTool(
@@ -36,8 +36,8 @@ class HabitTools(
 
     @McpTool(
         name = "habit_history",
-        description = "습관 하나의 날마다 기록 (OFF 해야 하는 날 아님 · DONE · MADE_UP 그 주 다른 날에 채움 · SKIPPED 쉼 · MISSED 못함 · PENDING 오늘 · UPCOMING) " +
-            "과 달성률(%) · 지금 연속 · 최장 연속. 코멘트도 함께",
+        description = "습관 하나의 날마다 기록 (OFF 해야 하는 날 아님 · DONE · MADE_UP 그 주 다른 날에 채움 · SKIPPED 쉼 · PAUSED 쉬는 기간 · MISSED 못함 · PENDING 오늘 · UPCOMING) " +
+            "과 달성률(%) · 지금 연속 · 최장 연속. 쉬는 기간은 달성률에서 빠지고 연속을 끊지 않는다. 코멘트도 함께",
     )
     fun history(
         @McpToolParam(description = "습관 id 또는 이름") habit: String,
@@ -69,6 +69,24 @@ class HabitTools(
         schedule?.let { HabitScheduleText.parse(it) },
         reminder?.let { ReminderSetting(HabitScheduleText.reminder(it)) },
     )
+
+    @McpTool(
+        name = "habit_pause",
+        description = "습관을 당분간 쉰다 (기록은 그대로). 쉬는 동안은 알림이 없고 habit_today 에 나오지 않으며, 못한 날 · 달성률에 들어가지 않는다. " +
+            "habit_resume 으로 다시 시작. 바뀐 습관을 돌려준다",
+    )
+    fun pause(
+        @McpToolParam(description = "습관 id 또는 이름") habit: String,
+        @McpToolParam(description = "쉬기 시작하는 날 yyyy-MM-dd. 없으면 오늘. 지난 날을 주면 그 날부터 못한 날도 쉬는 기간이 된다 (완료 · 쉼 기록은 그대로)", required = false) from: String?,
+    ): HabitView {
+        val today = LocalDate.now(clock)
+        return habitService.pause(chatId, habit, from?.toIsoDate() ?: today, today)
+    }
+
+    @McpTool(name = "habit_resume", description = "쉬던 습관을 오늘부터 다시 한다. 오늘 쉬기 시작했으면 쉰 기록 없이 되돌린다. 바뀐 습관을 돌려준다")
+    fun resume(
+        @McpToolParam(description = "습관 id 또는 이름") habit: String,
+    ): HabitView = habitService.resume(chatId, habit, LocalDate.now(clock))
 
     @McpTool(name = "habit_delete", description = "습관과 그 기록을 모두 지운다. 되돌릴 수 없다. 지운 습관을 돌려준다")
     fun delete(

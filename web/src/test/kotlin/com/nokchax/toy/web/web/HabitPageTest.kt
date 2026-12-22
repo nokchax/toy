@@ -1,6 +1,7 @@
 package com.nokchax.toy.web.web
 
 import com.nokchax.toy.common.domain.habit.HabitCheckRepository
+import com.nokchax.toy.common.domain.habit.HabitPauseRepository
 import com.nokchax.toy.common.domain.habit.HabitRepository
 import com.nokchax.toy.common.domain.habit.HabitScheduleRepository
 import com.nokchax.toy.common.habit.HabitScheduleText
@@ -21,6 +22,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.time.temporal.ChronoUnit
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -31,6 +33,7 @@ class HabitPageTest(
     @Autowired private val habitRepository: HabitRepository,
     @Autowired private val scheduleRepository: HabitScheduleRepository,
     @Autowired private val checkRepository: HabitCheckRepository,
+    @Autowired private val pauseRepository: HabitPauseRepository,
 ) {
     private fun MockHttpServletRequestBuilder.owner() = with(oauth2Login().attributes { it["id"] = "owner-naver-id" })
 
@@ -48,6 +51,7 @@ class HabitPageTest(
     @BeforeEach
     fun setUp() {
         checkRepository.deleteAll()
+        pauseRepository.deleteAll()
         scheduleRepository.deleteAll()
         habitRepository.deleteAll()
     }
@@ -90,7 +94,21 @@ class HabitPageTest(
         val body = get("/habits").body()
 
         assertThat(body).contains("1 / 1", "약", "매일 08:00 · 제시간 알림", "오늘 완료", "달성 <b>33%</b>", "연속 <b>1</b>", "물이랑", "/habits.js")
-        assertThat(Regex("""<span class="g-(done|made|skip|miss|today|next|off)"""").findAll(body).count()).isEqualTo(53 * 7)
+        assertThat(Regex("""<span class="g-(done|made|skip|pause|miss|today|next|off)"""").findAll(body).count()).isEqualTo(53 * 7)
+        assertThat(Regex("""<span class="g-miss"""").findAll(body).count()).isEqualTo(2)
+    }
+
+    @Test
+    fun `쉬는 습관은 쉬는 중으로 보이고 쉬는 기간은 잔디에서 따로 보이며 오늘 할 수에 들지 않는다`() {
+        val today = LocalDate.now(ZoneId.of("Asia/Seoul"))
+        habitService.add(100L, "영어", HabitScheduleText.parse("08:00"), 0, today.minusDays(3))
+        habitService.pause(100L, "영어", today.minusDays(1), today)
+
+        val body = get("/habits").body()
+
+        assertThat(body).contains("0 / 0", "매일 08:00 · 제시간 알림 · ${HabitScheduleText.date(today.minusDays(1))} 부터 쉬는 중", ">쉬는 중<", "달성 <b>0%</b>", "쉬는 기간")
+        val restOfWeek = ChronoUnit.DAYS.between(today.minusDays(1), HabitService.monday(today).plusWeeks(1)).toInt()
+        assertThat(Regex("""<span class="g-pause"""").findAll(body).count()).isEqualTo(restOfWeek)
         assertThat(Regex("""<span class="g-miss"""").findAll(body).count()).isEqualTo(2)
     }
 }

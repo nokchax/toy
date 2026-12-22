@@ -85,6 +85,7 @@ data class HabitCard(
     val name: String,
     val schedule: String,
     val reminder: String,
+    val paused: String?,
     val rate: String,
     val streak: Int,
     val bestStreak: Int,
@@ -104,14 +105,16 @@ data class HabitCard(
                 name = h.habit.name,
                 schedule = h.habit.schedule,
                 reminder = h.habit.reminder,
+                paused = h.habit.pausedOn?.let { "${HabitScheduleText.date(it)} 부터 쉬는 중" },
                 rate = h.rate?.let { "$it%" } ?: "–",
                 streak = h.streak,
                 bestStreak = h.bestStreak,
                 today = todayStatus,
-                todayText = when (todayStatus) {
-                    HabitDayStatus.DONE, HabitDayStatus.MADE_UP -> "오늘 완료"
-                    HabitDayStatus.SKIPPED -> "오늘은 쉼"
-                    HabitDayStatus.PENDING -> "오늘 할 차례"
+                todayText = when {
+                    h.habit.paused -> "쉬는 중"
+                    todayStatus?.done == true -> "오늘 완료"
+                    todayStatus == HabitDayStatus.SKIPPED -> "오늘은 쉼"
+                    todayStatus == HabitDayStatus.PENDING -> "오늘 할 차례"
                     else -> "오늘은 쉬는 날"
                 },
                 weeks = weeks.map { week -> week.map { GrassCell.of(it) } },
@@ -127,6 +130,7 @@ data class HabitCard(
                 HabitDayStatus.DONE -> "완료${d.doneAt?.let { " ${it.format(TIME)}" } ?: ""}"
                 HabitDayStatus.MADE_UP -> "${d.doneOn?.let { "${it.monthValue}/${it.dayOfMonth}" }} 에 채움"
                 HabitDayStatus.SKIPPED -> "쉼"
+                HabitDayStatus.PAUSED -> "쉬는 기간"
                 HabitDayStatus.MISSED -> "못함"
                 HabitDayStatus.PENDING -> "오늘, 아직"
                 HabitDayStatus.UPCOMING -> "앞으로"
@@ -144,6 +148,7 @@ data class GrassCell(val css: String, val info: String) {
                 HabitDayStatus.DONE -> "g-done"
                 HabitDayStatus.MADE_UP -> "g-made"
                 HabitDayStatus.SKIPPED -> "g-skip"
+                HabitDayStatus.PAUSED -> "g-pause"
                 HabitDayStatus.MISSED -> "g-miss"
                 HabitDayStatus.PENDING -> "g-today"
                 HabitDayStatus.UPCOMING -> "g-next"

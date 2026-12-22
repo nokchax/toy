@@ -19,7 +19,7 @@
     <div class="habit-head">
       <div class="body">
         <div class="name" th:text="${c.name}">운동</div>
-        <div class="desc" th:text="${c.schedule} + ' · ' + ${c.reminder}">월수금 19:00 · 제시간 알림</div>
+        <div class="desc" th:text="${c.schedule} + ' · ' + ${c.reminder} + (${c.paused} != null ? ' · ' + ${c.paused} : '')">월수금 19:00 · 제시간 알림</div>
       </div>
       <a class="edit" th:href="@{/habits/{id}/edit(id=${c.id})}" aria-label="수정">수정</a>
     </div>
@@ -42,7 +42,7 @@
   </section>
 
   <div class="grass-legend faint" th:unless="${#lists.isEmpty(cards)}">
-    <span><i class="g-done"></i>완료</span><span><i class="g-made"></i>그 주에 채움</span><span><i class="g-skip"></i>쉼</span><span><i class="g-miss"></i>못함</span><span><i class="g-off"></i>하는 날 아님</span>
+    <span><i class="g-done"></i>완료</span><span><i class="g-made"></i>그 주에 채움</span><span><i class="g-skip"></i>쉼</span><span><i class="g-pause"></i>쉬는 기간</span><span><i class="g-miss"></i>못함</span><span><i class="g-off"></i>하는 날 아님</span>
   </div>
   <p class="foot">완료 · 코멘트는 텔레그램 알림 버튼 · 답장, <code>/hb done</code>, 또는 "운동 했어" 처럼 말로 한다</p>
 </main>
