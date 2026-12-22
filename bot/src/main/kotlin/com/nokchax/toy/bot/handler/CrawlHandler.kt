@@ -2,9 +2,8 @@ package com.nokchax.toy.bot.handler
 
 import com.nokchax.toy.bot.command.*
 import com.nokchax.toy.bot.handler.CrawlFormats.humanCron
+import com.nokchax.toy.bot.handler.CrawlFormats.short
 import com.nokchax.toy.common.domain.crawl.FetchMethod
-import com.nokchax.toy.common.domain.crawl.FilterField
-import com.nokchax.toy.common.domain.crawl.FilterOp
 import com.nokchax.toy.common.domain.crawl.NotifyMode
 import com.nokchax.toy.common.domain.crawl.SelectorType
 import com.nokchax.toy.common.exception.botError
@@ -45,7 +44,7 @@ class CrawlHandler(
 
         return TextResponse(
             "✅ 등록 완료다옹 (#${crawl.id} ${crawl.name}, ${crawl.cron.humanCron()})\n" +
-                "지금 보이는 항목은 기준값으로 저장했다옹. 다음 실행: ${with(CrawlFormats) { crawl.nextRunAt.short() }}\n\n" +
+                "지금 보이는 항목은 기준값으로 저장했다옹. 다음 실행: ${crawl.nextRunAt.short()}\n\n" +
                 CrawlFormats.preview(preview) +
                 "\n\n필터 추가: /cr filter ${crawl.id} add contains 키워드",
             detailButtons(crawl),
@@ -63,18 +62,18 @@ class CrawlHandler(
         )
     }
 
-    @SubCommand("show", aliases = ["s"], usage = "/crawl show <id>", description = "상세")
-    fun show(request: BotRequest) = detail(crawlService.get(request.chatId, request.id("/crawl show <id>")))
+    @SubCommand("show", aliases = ["s"], usage = SHOW_USAGE, description = "상세")
+    fun show(request: BotRequest) = detail(crawlService.get(request.chatId, request.id(SHOW_USAGE)))
 
-    @SubCommand("on", usage = "/crawl on <id>", description = "켜기")
-    fun on(request: BotRequest) = detail(crawlService.setActive(request.chatId, request.id("/crawl on <id>"), true))
+    @SubCommand("on", usage = ON_USAGE, description = "켜기")
+    fun on(request: BotRequest) = detail(crawlService.setActive(request.chatId, request.id(ON_USAGE), true))
 
-    @SubCommand("off", usage = "/crawl off <id>", description = "끄기")
-    fun off(request: BotRequest) = detail(crawlService.setActive(request.chatId, request.id("/crawl off <id>"), false))
+    @SubCommand("off", usage = OFF_USAGE, description = "끄기")
+    fun off(request: BotRequest) = detail(crawlService.setActive(request.chatId, request.id(OFF_USAGE), false))
 
-    @SubCommand("run", aliases = ["r"], usage = "/crawl run <id>", description = "지금 실행")
+    @SubCommand("run", aliases = ["r"], usage = RUN_USAGE, description = "지금 실행")
     fun run(request: BotRequest): TextResponse {
-        val id = request.id("/crawl run <id>")
+        val id = request.id(RUN_USAGE)
         val result = crawlService.runNow(request.chatId, id)
         return TextResponse(CrawlFormats.run(result), backButtons(id))
     }
@@ -85,35 +84,25 @@ class CrawlHandler(
     @SubCommand("mode", usage = MODE_USAGE, description = "알림 모드 변경")
     fun mode(request: BotRequest): TextResponse = detail(crawlService.changeMode(request.chatId, request.id(MODE_USAGE), NotifyMode.from(request.arg(1, MODE_USAGE))))
 
-    @SubCommand("fetch", usage = "/crawl fetch <id> <http|browser>", description = "가져오는 방법 변경")
+    @SubCommand("fetch", usage = FETCH_USAGE, description = "가져오는 방법 변경")
     fun fetch(request: BotRequest): TextResponse {
-        val usage = "/crawl fetch <id> <http|browser>\nhttp: 기본. HTML 만 받는다\nbrowser: 브라우저로 열어서 JS 가 그린 내용까지 받는다 (느림)"
-        val crawl = crawlService.changeFetchMethod(request.chatId, request.id(usage), FetchMethod.from(request.arg(1, usage)))
+        val crawl = crawlService.changeFetchMethod(request.chatId, request.id(FETCH_HELP), FetchMethod.from(request.arg(1, FETCH_HELP)))
         return detail(crawl, "🔄 가져오는 방법: ${crawl.fetchMethod.description}\n지금 보이는 항목을 기준값으로 다시 잡았다옹")
     }
 
-    @SubCommand("track", usage = "/crawl track <id> <on|off>", description = "값 추이 저장 켜기/끄기")
+    @SubCommand("track", usage = TRACK_USAGE, description = "값 추이 저장 켜기/끄기")
     fun track(request: BotRequest): TextResponse {
-        val usage = "/crawl track <id> <on|off>\n켜면 실행할 때마다 필터를 통과한 첫 항목의 숫자(가격 등)를 저장한다옹"
-        val id = request.id(usage)
-        val track = when (request.arg(1, usage).lowercase()) {
-            "on" -> true
-            "off" -> false
-            else -> botError(usage)
+        val id = request.id(TRACK_HELP)
+        return when (request.arg(1, TRACK_HELP).lowercase()) {
+            "on" -> startTracking(request.chatId, id)
+            "off" -> stopTracking(request.chatId, id)
+            else -> botError(TRACK_HELP)
         }
-
-        val result = crawlService.changeTrackValue(request.chatId, id, track)
-        val message = if (track) {
-            "📈 값 추이 저장을 켰다옹\n${CrawlFormats.trackStarted(result.value!!)}"
-        } else {
-            "값 추이 저장을 껐다옹. 쌓인 값은 남겨 둔다옹"
-        }
-        return detail(result.crawl, message)
     }
 
-    @SubCommand("values", aliases = ["value", "v"], usage = "/crawl values <id>", description = "최근 값 추이")
+    @SubCommand("values", aliases = ["value", "v"], usage = VALUES_USAGE, description = "최근 값 추이")
     fun values(request: BotRequest): TextResponse {
-        val id = request.id("/crawl values <id>")
+        val id = request.id(VALUES_USAGE)
         val crawl = crawlService.get(request.chatId, id)
         return TextResponse(
             CrawlFormats.values(crawl, crawlService.values(request.chatId, id)),
@@ -128,35 +117,13 @@ class CrawlHandler(
         description = "필터 관리",
     )
     fun filter(request: BotRequest): TextResponse {
-        val usage = "/crawl filter <id> add <${FilterOp.entries.joinToString("|") { it.keyword }}> <값> [-field url]\n/crawl filter <id> del <번호>"
-        val id = request.id(usage)
-
-        val crawl = when (request.arg(1)?.lowercase()) {
-            null, "list", "ls" -> crawlService.get(request.chatId, id)
-
-            "add", "a" -> crawlService.addFilter(
-                chatId = request.chatId,
-                id = id,
-                op = FilterOp.from(request.arg(2, usage)),
-                pattern = request.rest(3, usage),
-                field = request.option("field")?.let { FilterField.from(it) } ?: FilterField.TEXT,
-            )
-
-            "del", "delete", "rm", "d" -> crawlService.removeFilter(
-                request.chatId,
-                id,
-                request.arg(2, usage).toIntOrNull() ?: botError(usage),
-            )
-
-            else -> botError(usage)
-        }
-
-        return detail(crawl)
+        val id = request.id(CrawlFilterAction.USAGE)
+        return detail(CrawlFilterAction.from(request.arg(1)).run(crawlService, request, id))
     }
 
-    @SubCommand("history", aliases = ["hist", "log"], usage = "/crawl history <id>", description = "최근 실행 기록")
+    @SubCommand("history", aliases = ["hist", "log"], usage = HISTORY_USAGE, description = "최근 실행 기록")
     fun history(request: BotRequest): TextResponse {
-        val id = request.id("/crawl history <id>")
+        val id = request.id(HISTORY_USAGE)
         val crawl = crawlService.get(request.chatId, id)
         return TextResponse(
             CrawlFormats.history(crawl, crawlService.history(request.chatId, id)),
@@ -164,20 +131,28 @@ class CrawlHandler(
         )
     }
 
-    @SubCommand("del", aliases = ["delete", "rm"], usage = "/crawl del <id>", description = "삭제")
+    @SubCommand("del", aliases = ["delete", "rm"], usage = DELETE_USAGE, description = "삭제")
     fun delete(request: BotRequest): TextResponse {
-        val id = request.id("/crawl del <id>")
-        if (!request.hasOption("y")) {
-            val crawl = crawlService.get(request.chatId, id)
-            return TextResponse(
-                "정말 #${crawl.id} ${crawl.name} 을(를) 삭제할까옹? 기록과 이미 본 항목도 함께 지워진다옹",
-                buttons(listOf(Button("🗑 삭제", "/cr del $id -y"), Button("취소", "/cr show $id"))),
-            )
-        }
-
+        val id = request.id(DELETE_USAGE)
+        if (!request.hasOption("y")) return deleteConfirm(crawlService.get(request.chatId, id))
         val name = crawlService.delete(request.chatId, id)
         return TextResponse("🗑 $name 삭제했다옹", LIST_BUTTONS)
     }
+
+    private fun startTracking(chatId: Long, id: Long): TextResponse {
+        val result = crawlService.changeTrackValue(chatId, id, true)
+        return detail(result.crawl, "📈 값 추이 저장을 켰다옹\n${CrawlFormats.trackStarted(result.value!!)}")
+    }
+
+    private fun stopTracking(chatId: Long, id: Long): TextResponse {
+        val result = crawlService.changeTrackValue(chatId, id, false)
+        return detail(result.crawl, "값 추이 저장을 껐다옹. 쌓인 값은 남겨 둔다옹")
+    }
+
+    private fun deleteConfirm(crawl: CrawlView) = TextResponse(
+        "정말 #${crawl.id} ${crawl.name} 을(를) 삭제할까옹? 기록과 이미 본 항목도 함께 지워진다옹",
+        buttons(listOf(Button("🗑 삭제", "/cr del ${crawl.id} -y"), Button("취소", "/cr show ${crawl.id}"))),
+    )
 
     private fun detail(crawl: CrawlView, message: String? = null) = TextResponse(listOfNotNull(message, CrawlFormats.detail(crawl)).joinToString("\n\n"), detailButtons(crawl))
 
@@ -209,6 +184,17 @@ class CrawlHandler(
         private const val ADD_USAGE = "/crawl add <이름> <url> <selector> [-cron 10m] [-mode new|changed|always] [-xpath] [-fetch http|browser]"
         private const val MODE_USAGE = "/crawl mode <id> <new|changed|always>"
         private const val CRON_USAGE = "/crawl cron <id> <10m | 1h | cron식 \"*/10 * * * *\">"
+        private const val SHOW_USAGE = "/crawl show <id>"
+        private const val ON_USAGE = "/crawl on <id>"
+        private const val OFF_USAGE = "/crawl off <id>"
+        private const val RUN_USAGE = "/crawl run <id>"
+        private const val FETCH_USAGE = "/crawl fetch <id> <http|browser>"
+        private const val TRACK_USAGE = "/crawl track <id> <on|off>"
+        private const val VALUES_USAGE = "/crawl values <id>"
+        private const val HISTORY_USAGE = "/crawl history <id>"
+        private const val DELETE_USAGE = "/crawl del <id>"
+        private const val FETCH_HELP = "$FETCH_USAGE\nhttp: 기본. HTML 만 받는다\nbrowser: 브라우저로 열어서 JS 가 그린 내용까지 받는다 (느림)"
+        private const val TRACK_HELP = "$TRACK_USAGE\n켜면 실행할 때마다 필터를 통과한 첫 항목의 숫자(가격 등)를 저장한다옹"
         private val LIST_BUTTONS = buttons(listOf(Button("📋 목록", "/cr list")))
         private const val ADD_HINT = "/cr add 핫딜 https://example.com/board \"ul.list li a\" -cron 10m"
 
