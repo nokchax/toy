@@ -10,6 +10,7 @@ import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransaction
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
+import com.nokchax.toy.common.domain.ledger.findOf
 import com.nokchax.toy.common.domain.ledger.findOrCreate
 import com.nokchax.toy.common.domain.ledger.getInChat
 import com.nokchax.toy.common.exception.botError
@@ -139,7 +140,7 @@ class LedgerPaymentService(
 
     /** 원문을 다시 처리해도 결제가 또 생기지 않게 한다 */
     private fun dismissRawMessage(transaction: LedgerTransaction) {
-        val raw = transaction.rawMessageId?.let { rawMessageRepository.findById(it).orElse(null) } ?: return
+        val raw = rawMessageRepository.findOf(transaction) ?: return
         raw.dismiss("사람이 결제 아님으로 지움 (결제 #${transaction.id})")
     }
 

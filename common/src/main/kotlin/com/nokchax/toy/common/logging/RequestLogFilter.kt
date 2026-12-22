@@ -1,5 +1,6 @@
 package com.nokchax.toy.common.logging
 
+import com.nokchax.toy.common.function.trimToNull
 import io.github.oshai.kotlinlogging.KotlinLogging
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
@@ -86,7 +87,7 @@ class RequestLogFilter(
             append('"')
         }
 
-        internal fun clientIp(forwardedFor: String?, remoteAddr: String?): String? = forwardedFor?.substringBefore(',')?.trim()?.ifEmpty { null } ?: remoteAddr
+        internal fun clientIp(forwardedFor: String?, remoteAddr: String?): String? = forwardedFor?.substringBefore(',').trimToNull() ?: remoteAddr
 
         internal fun maskQuery(query: String?): String? = query?.split("&")?.joinToString("&") { pair ->
             val key = pair.substringBefore("=")

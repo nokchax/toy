@@ -1,5 +1,6 @@
 package com.nokchax.toy.common.ledger.parse
 
+import com.nokchax.toy.common.function.trimToNull
 import java.util.concurrent.ConcurrentHashMap
 
 class NotificationTemplate private constructor(
@@ -46,7 +47,7 @@ data class TemplateVariable(
 
         fun of(placeholder: String): TemplateVariable {
             val name = placeholder.substringBefore(':').trim()
-            val hint = placeholder.substringAfter(':', "").trim().ifEmpty { null }
+            val hint = placeholder.substringAfter(':', "").trimToNull()
             if (!NAME.matches(name)) throw InvalidTemplateException.invalidVariableName(placeholder)
             return TemplateVariable(name, hint, VariableType.regexOf(name))
         }

@@ -6,6 +6,7 @@ import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
 import com.nokchax.toy.common.domain.ledger.LedgerParseStatus
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
+import com.nokchax.toy.common.domain.ledger.LedgerRawMessage
 import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
@@ -27,7 +28,7 @@ class LedgerQueryService(
 
     fun rawMessages(chatId: Long, status: LedgerParseStatus? = null): List<RawMessageView> {
         val messages = status?.let { rawMessageRepository.findTop100ByChatIdAndParseStatusOrderByIdDesc(chatId, it) } ?: rawMessageRepository.findTop100ByChatIdOrderByIdDesc(chatId)
-        return messages.map { RawMessageView(it.id, it.receivedAt, it.sender, it.body, it.parseStatus, it.parseError) }
+        return messages.map { RawMessageView.of(it) }
     }
 
     fun transactions(chatId: Long, since: ZonedDateTime): List<TransactionView> {
@@ -68,7 +69,11 @@ data class RawMessageView(
     val body: String,
     val parseStatus: LedgerParseStatus,
     val parseError: String?,
-)
+) {
+    companion object {
+        fun of(raw: LedgerRawMessage) = RawMessageView(raw.id, raw.receivedAt, raw.sender, raw.body, raw.parseStatus, raw.parseError)
+    }
+}
 
 data class TransactionView(
     val id: Long,

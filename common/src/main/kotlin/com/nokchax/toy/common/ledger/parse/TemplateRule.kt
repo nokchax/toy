@@ -1,6 +1,7 @@
 package com.nokchax.toy.common.ledger.parse
 
 import com.nokchax.toy.common.domain.ledger.LedgerNotificationTemplate
+import com.nokchax.toy.common.function.trimToNull
 import java.time.ZonedDateTime
 
 data class TemplateRule(
@@ -14,7 +15,7 @@ data class TemplateRule(
         REQUIRED_FIELDS.firstOrNull { isPayment && !has(it) }?.let { throw InvalidTemplateException.missingVariable(it) }
     }
 
-    fun valueOf(field: String, values: Map<String, String>): String? = (mappings[field]?.let { interpolate(it, values) } ?: values[field])?.trim()?.ifEmpty { null }
+    fun valueOf(field: String, values: Map<String, String>): String? = (mappings[field]?.let { interpolate(it, values) } ?: values[field]).trimToNull()
 
     fun readSample(body: String, receivedAt: ZonedDateTime): ParseResult.Payment? {
         val values = template.match(body) ?: throw TemplateMismatchException.notMatched()

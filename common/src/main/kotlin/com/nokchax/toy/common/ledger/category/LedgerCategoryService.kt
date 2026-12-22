@@ -46,17 +46,7 @@ class LedgerCategoryService(
 
     @Transactional
     fun remove(chatId: Long, major: String, minor: String?): Category {
-        val target = if (minor == null) {
-            if (major == Category.UNKNOWN.major) botError("'${Category.UNKNOWN.major}' 는 지울 수 없다옹")
-            val rows = categoryRepository.findAllByChatIdAndMajor(chatId, major).ifEmpty { botError("없는 분류다옹: $major") }
-            categoryRepository.deleteAll(rows)
-            Category.UNKNOWN
-        } else {
-            val row = categoryRepository.findByChatIdAndMajorAndMinor(chatId, major, minor) ?: botError("없는 분류다옹: $major${Category.SEPARATOR}$minor")
-            categoryRepository.delete(row)
-            val etc = categoryRepository.findByChatIdAndMajorAndMinor(chatId, major, ETC_MINOR)?.takeIf { minor != ETC_MINOR }
-            Category(major, etc?.minor)
-        }
+        val target = if (minor == null) removeMajor(chatId, major) else removeMinor(chatId, major, minor)
         itemRepository.moveCategory(chatId, major, minor, target.major, target.minor)
         transactionRepository.moveCategory(chatId, major, minor, target.major, target.minor)
         merchantRepository.moveCategory(chatId, major, minor, target.major, target.minor)
@@ -70,6 +60,22 @@ class LedgerCategoryService(
         return all.firstOrNull { it == wanted }
             ?: all.firstOrNull { it.major == wanted.major && it.minor == null }
             ?: Category.UNKNOWN
+    }
+
+    /** 대분류를 지우면 쓰던 결제는 "기타" 로 옮긴다 */
+    private fun removeMajor(chatId: Long, major: String): Category {
+        if (major == Category.UNKNOWN.major) botError("'${Category.UNKNOWN.major}' 는 지울 수 없다옹")
+        val rows = categoryRepository.findAllByChatIdAndMajor(chatId, major).ifEmpty { botError("없는 분류다옹: $major") }
+        categoryRepository.deleteAll(rows)
+        return Category.UNKNOWN
+    }
+
+    /** 소분류를 지우면 쓰던 결제는 같은 대분류의 "기타" 로, 그것도 없으면 대분류로만 옮긴다 */
+    private fun removeMinor(chatId: Long, major: String, minor: String): Category {
+        val row = categoryRepository.findByChatIdAndMajorAndMinor(chatId, major, minor) ?: botError("없는 분류다옹: $major${Category.SEPARATOR}$minor")
+        categoryRepository.delete(row)
+        if (minor == ETC_MINOR) return Category(major)
+        return Category(major, categoryRepository.findByChatIdAndMajorAndMinor(chatId, major, ETC_MINOR)?.minor)
     }
 
     private fun entries(chatId: Long): List<LedgerCategoryEntry> = categoryRepository.findAllByChatIdOrderBySortOrderAscIdAsc(chatId)

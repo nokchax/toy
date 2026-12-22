@@ -108,3 +108,5 @@ interface LedgerRawMessageRepository : JpaRepository<LedgerRawMessage, Long> {
     )
     fun findDraftTargets(limit: Limit): List<LedgerRawMessage>
 }
+
+fun LedgerRawMessageRepository.findOf(transaction: LedgerTransaction): LedgerRawMessage? = transaction.rawMessageId?.let { findById(it).orElse(null) }

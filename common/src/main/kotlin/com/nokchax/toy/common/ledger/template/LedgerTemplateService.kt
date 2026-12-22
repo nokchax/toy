@@ -11,6 +11,7 @@ import com.nokchax.toy.common.domain.ledger.LedgerTemplateProposalStatus
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.exception.BotException
 import com.nokchax.toy.common.function.ellipsis
+import com.nokchax.toy.common.function.now
 import com.nokchax.toy.common.ledger.ingest.LedgerIngestService
 import com.nokchax.toy.common.ledger.ingest.LedgerNotFoundException
 import com.nokchax.toy.common.ledger.parse.InvalidTemplateException
@@ -25,7 +26,6 @@ import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
-import java.time.ZonedDateTime
 
 @Service
 class LedgerTemplateService(
@@ -46,7 +46,7 @@ class LedgerTemplateService(
     @Transactional
     fun addTemplate(name: String, pattern: String, fieldMappings: String?, isPayment: Boolean, sample: String?): TemplateView {
         val rule = TemplateRule.of(0, name, pattern, fieldMappings, isPayment)
-        sample?.let { TemplatePreview.of(rule, it, ZonedDateTime.now(clock)) }
+        sample?.let { TemplatePreview.of(rule, it, clock.now()) }
         templateRepository.findFirstByPattern(rule.template.pattern)?.let { throw InvalidTemplateException.duplicate(it.id, it.name) }
         val saved = templateRepository.save(LedgerNotificationTemplate(name.trim().ellipsis(LedgerNotificationTemplate.NAME_LENGTH), rule.template.pattern, TemplateRule.formatMappings(rule.mappings), isPayment))
         log.info { "알림 템플릿 추가: #${saved.id} ${saved.name}" }

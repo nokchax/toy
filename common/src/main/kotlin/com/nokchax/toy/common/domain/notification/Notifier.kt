@@ -1,5 +1,6 @@
 package com.nokchax.toy.common.domain.notification
 
+import com.nokchax.toy.common.function.now
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.ApplicationEventPublisher
@@ -10,7 +11,6 @@ import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.event.TransactionalEventListener
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
-import java.time.ZonedDateTime
 
 /**
  * 알림을 kafka 로 bot 에 넘긴다. 발행이 실패하거나 kafka 를 안 쓰면 DB 에 PENDING 으로 쌓아 bot 의 sweep 이 보낸다.
@@ -38,7 +38,7 @@ class Notifier(
     @TransactionalEventListener(fallbackExecution = true)
     fun publish(notification: Notification) {
         if (kafkaEnabled && published(notification)) return
-        newTransaction.executeWithoutResult { repository.save(notification.toMessage(ZonedDateTime.now(clock))) }
+        newTransaction.executeWithoutResult { repository.save(notification.toMessage(clock.now())) }
     }
 
     private fun published(notification: Notification): Boolean = try {
