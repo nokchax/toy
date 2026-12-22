@@ -17,7 +17,7 @@ class CalendarMonthTest {
 
     @Test
     fun `달력은 그 달 1일이 든 주의 일요일부터 말일이 든 주의 토요일까지`() {
-        assertThat(CalendarMonth.gridRange(december)).isEqualTo(LocalDate.of(2026, 11, 29) to LocalDate.of(2027, 1, 2))
+        assertThat(CalendarGrid.range(december)).isEqualTo(LocalDate.of(2026, 11, 29) to LocalDate.of(2027, 1, 2))
 
         val page = CalendarMonth.of(december, emptyList(), today)
 
@@ -156,6 +156,17 @@ class CalendarMonthTest {
         assertThat(page.upcoming).isEmpty()
         assertThat(page.pastNewestFirst).isEmpty()
         assertThat(cell(page, "2026-12-30").href).isEqualTo("/calendar?month=2027-01#d-2027-01-02")
+    }
+
+    @Test
+    fun `여러 날 일정이 오늘 묶음에 보일 때 시각은 끝나는 날이면 끝, 가운데 날이면 하루 종일이고, 메모는 첫 줄만 보인다`() {
+        val shift = event("야간 근무", "2026-12-08 22:00", "2026-12-10 07:00", location = " ").copy(memo = "교대\n짐 챙기기")
+
+        fun row(day: Int) = CalendarMonth.of(december, listOf(shift), LocalDate.of(2026, 12, day)).upcoming.single().rows.single()
+
+        assertThat(row(8)).extracting("time", "sub", "memo", "initial").containsExactly("22:00부터", "12/8–12/10", "교대", "야")
+        assertThat(row(9).time).isEqualTo("하루 종일")
+        assertThat(row(10).time).isEqualTo("07:00까지")
     }
 
     @Test

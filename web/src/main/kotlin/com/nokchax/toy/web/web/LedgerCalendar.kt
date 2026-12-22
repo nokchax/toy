@@ -11,26 +11,34 @@ data class LedgerCalendar(val weekdays: List<String>, val weeks: List<List<Ledge
     companion object {
         fun of(month: YearMonth, transactions: List<TransactionView>, today: LocalDate): LedgerCalendar {
             val byDay = transactions.groupBy { it.paidAt.toLocalDate() }
-            val cells = CalendarMonth.gridDays(month).map { day ->
+            val cells = CalendarGrid.days(month).map { day ->
                 val inMonth = YearMonth.from(day) == month
-                val list = if (inMonth) byDay[day].orEmpty() else emptyList()
-                val spent = list.filter { it.canceledAt == null }.mapNotNull { it.amountKrw }.fold(BigDecimal.ZERO, BigDecimal::add)
                 LedgerDayCell(
                     day = day.dayOfMonth,
                     date = day.toString(),
                     inMonth = inMonth,
                     today = day == today,
-                    weekday = CalendarMonth.weekday(day),
-                    count = list.size,
-                    amount = spent.setScale(0, RoundingMode.HALF_UP).toLong().takeIf { it > 0 }?.let { cellAmount(it) },
+                    weekday = CalendarGrid.weekdayClass(day),
+                    count = if (inMonth) byDay[day].orEmpty().size else 0,
+                    amount = if (inMonth) spentText(byDay[day].orEmpty()) else null,
                 )
             }
-            return LedgerCalendar(CalendarMonth.WEEKDAYS, cells.chunked(7))
+            return LedgerCalendar(CalendarGrid.WEEKDAYS, cells.chunked(CalendarGrid.DAYS_PER_WEEK))
+        }
+
+        fun cellAmount(won: Long): String {
+            val format = DecimalFormat("#,##0")
+            if (won < SHORTEN_FROM) return format.format(won)
+            return "${format.format(won / MAN)}만"
+        }
+
+        private fun spentText(transactions: List<TransactionView>): String? {
+            val spent = transactions.filter { it.canceledAt == null }.mapNotNull { it.amountKrw }.fold(BigDecimal.ZERO, BigDecimal::add)
+            return spent.setScale(0, RoundingMode.HALF_UP).toLong().takeIf { it > 0 }?.let { cellAmount(it) }
         }
 
         private const val MAN = 10_000L
-
-        fun cellAmount(won: Long): String = if (won >= 100 * MAN) "${DecimalFormat("#,##0").format(won / MAN)}만" else DecimalFormat("#,##0").format(won)
+        private const val SHORTEN_FROM = 100 * MAN
     }
 }
 

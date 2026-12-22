@@ -18,8 +18,8 @@
     <div class="field">
       <span class="label">언제</span>
       <div class="segmented">
-        <label><input type="radio" name="mode" value="same" id="mode-same" th:checked="${form.mode == 'same'}">같은 시각</label>
-        <label><input type="radio" name="mode" value="each" id="mode-each" th:checked="${form.mode == 'each'}">요일마다 다른 시각</label>
+        <label><input type="radio" name="mode" value="same" id="mode-same" th:checked="${form.mode.key == 'same'}">같은 시각</label>
+        <label><input type="radio" name="mode" value="each" id="mode-each" th:checked="${form.mode.key == 'each'}">요일마다 다른 시각</label>
       </div>
 
       <div class="mode-same">

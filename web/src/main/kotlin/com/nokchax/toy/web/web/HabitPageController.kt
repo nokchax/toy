@@ -2,8 +2,7 @@ package com.nokchax.toy.web.web
 
 import com.nokchax.toy.common.config.ToyProperties
 import com.nokchax.toy.common.exception.BotException
-import com.nokchax.toy.common.habit.HabitDayStatus
-import com.nokchax.toy.common.habit.HabitScheduleText
+import com.nokchax.toy.common.function.today
 import com.nokchax.toy.common.habit.HabitService
 import com.nokchax.toy.common.habit.HabitView
 import com.nokchax.toy.common.habit.ReminderSetting
@@ -16,8 +15,6 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.servlet.mvc.support.RedirectAttributes
 import java.time.Clock
-import java.time.DayOfWeek
-import java.time.LocalDate
 
 @Controller
 class HabitPageController(
@@ -31,13 +28,13 @@ class HabitPageController(
     @GetMapping("/habits")
     fun habits(model: Model): String {
         calendarEvents.prefetch()
-        val today = LocalDate.now(clock)
+        val today = clock.today()
         val from = HabitService.monday(today).minusWeeks(WEEKS - 1)
         val to = from.plusWeeks(WEEKS).minusDays(1)
         val cards = habitService.histories(chatId, from, to, today).map { HabitCard.of(it, today) }
         model.addAttribute("cards", cards)
-        model.addAttribute("doneToday", cards.count { it.today?.done == true })
-        model.addAttribute("dueToday", cards.count { it.today != null && it.today != HabitDayStatus.OFF && it.today != HabitDayStatus.PAUSED })
+        model.addAttribute("doneToday", cards.count { it.doneToday })
+        model.addAttribute("dueToday", cards.count { it.dueToday })
         return "habits"
     }
 
@@ -51,7 +48,7 @@ class HabitPageController(
     fun create(@RequestParam params: MultiValueMap<String, String>, model: Model, redirect: RedirectAttributes): String {
         val form = HabitForm.from(null, params)
         return save(form, model, redirect) {
-            habitService.add(chatId, form.name, form.slots(), form.reminderMinutes(), LocalDate.now(clock))
+            habitService.add(chatId, form.name, form.slots(), form.reminderMinutes(), clock.today())
         }
     }
 
@@ -81,13 +78,12 @@ class HabitPageController(
 
     private fun form(model: Model, form: HabitForm): String {
         model.addAttribute("form", form)
-        model.addAttribute("days", DAYS)
+        model.addAttribute("days", DayOption.ALL)
         model.addAttribute("reminders", ReminderOption.options(form.reminder))
         return "habit-form"
     }
 
     companion object {
-        const val WEEKS = 53L
-        val DAYS = DayOfWeek.entries.map { DayOption(it.name, HabitScheduleText.dayName(it)) }
+        private const val WEEKS = 53L
     }
 }
