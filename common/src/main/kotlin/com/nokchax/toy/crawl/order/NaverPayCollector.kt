@@ -15,11 +15,17 @@ class NaverPayCollector(
 ) {
     fun recentPayments(session: BrowserSession): List<NaverPayment> = items(session, HISTORY_URL, "결제내역 응답이 없음", "결제내역을 읽지 못함", LIST_SCRIPT).mapNotNull { it.toPayment() }
 
-    fun orderItems(session: BrowserSession, orderNo: String): List<NaverOrderItem> = items(session, "$ORDER_DETAIL_URL$orderNo", "주문 상세 응답이 없음", "주문 상세를 읽지 못함", DETAIL_SCRIPT, orderNo).map {
-        NaverOrderItem(
-            name = it["name"]?.toString().orEmpty(),
-            quantity = (it["quantity"] as? Number)?.toInt() ?: 1,
-            amount = (it["amount"] as? Number)?.let { n -> BigDecimal.valueOf(n.toLong()) },
+    fun orderItems(session: BrowserSession, orderNo: String): List<NaverOrderItem> = items(session, "$ORDER_DETAIL_URL$orderNo", "주문 상세 응답이 없음", "주문 상세를 읽지 못함", DETAIL_SCRIPT, orderNo).map { it.toOrderItem() }
+
+    fun toOrder(payment: NaverPayment, items: List<NaverOrderItem>): CollectedOrder {
+        val lines = items.ifEmpty { listOf(NaverOrderItem(payment.name, 1, payment.amount)) }.joinToString(", ") { it.line() }
+        return CollectedOrder(
+            source = LedgerOrderSource.NAVERPAY,
+            externalId = payment.id,
+            merchant = payment.merchant,
+            amount = payment.amount,
+            paidAt = payment.paidAt,
+            summary = "📦 네이버페이 ${payment.merchant}: $lines",
         )
     }
 
@@ -29,25 +35,6 @@ class NaverPayCollector(
         val result = session.script(script, *args) as? Map<*, *> ?: throw OrderReadException(noResponse)
         result["error"]?.let { throw OrderReadException("$unreadable: $it") }
         return (result["items"] as? List<*>).orEmpty().filterIsInstance<Map<*, *>>()
-    }
-
-    fun toOrder(payment: NaverPayment, items: List<NaverOrderItem>): CollectedOrder {
-        val lines = items.ifEmpty { listOf(NaverOrderItem(payment.name, 1, payment.amount)) }
-            .joinToString(", ") { item ->
-                buildString {
-                    append(item.name)
-                    if (item.quantity > 1) append(" ×${item.quantity}")
-                    item.amount?.let { append(" ${WON.format(it)}원") }
-                }
-            }
-        return CollectedOrder(
-            source = LedgerOrderSource.NAVERPAY,
-            externalId = payment.id,
-            merchant = payment.merchant,
-            amount = payment.amount,
-            paidAt = payment.paidAt,
-            summary = "📦 네이버페이 ${payment.merchant}: $lines",
-        )
     }
 
     private fun Map<*, *>.toPayment(): NaverPayment? {
@@ -63,6 +50,18 @@ class NaverPayCollector(
             paidAt = ZonedDateTime.ofInstant(Instant.ofEpochMilli(millis), clock.zone),
             orderNo = this["orderNo"]?.toString()?.takeIf { it.isNotBlank() },
         )
+    }
+
+    private fun Map<*, *>.toOrderItem() = NaverOrderItem(
+        name = this["name"]?.toString().orEmpty(),
+        quantity = (this["quantity"] as? Number)?.toInt() ?: 1,
+        amount = (this["amount"] as? Number)?.let { BigDecimal.valueOf(it.toLong()) },
+    )
+
+    private fun NaverOrderItem.line(): String = buildString {
+        append(name)
+        if (quantity > 1) append(" ×$quantity")
+        amount?.let { append(" ${WON.format(it)}원") }
     }
 
     companion object {
@@ -123,7 +122,11 @@ data class NaverPayment(
     val paidAt: ZonedDateTime,
     val orderNo: String?,
 ) {
-    val hasItems: Boolean get() = serviceType == "ORDER" && orderNo != null
+    val hasItems: Boolean get() = serviceType == ORDER && orderNo != null
+
+    companion object {
+        private const val ORDER = "ORDER"
+    }
 }
 
 data class NaverOrderItem(
