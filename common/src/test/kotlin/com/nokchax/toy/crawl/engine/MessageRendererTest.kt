@@ -1,5 +1,6 @@
 package com.nokchax.toy.crawl.engine
 
+import com.nokchax.toy.common.domain.crawl.NotifyMode
 import com.nokchax.toy.crawl.extract.ExtractedItem
 import com.nokchax.toy.crawl.extract.snapshot
 import org.assertj.core.api.Assertions.assertThat
@@ -46,5 +47,24 @@ class MessageRendererTest {
 
         assertThat(snapshot.length).isLessThanOrEqualTo(4000)
         assertThat(snapshot.lines().first()).startsWith("항목 1 ")
+    }
+
+    @Test
+    fun `값이 하나면 이전 · 현재 · 변동을, 여럿이면 추가된 것과 사라진 것을 보여 준다`() {
+        assertThat(MessageRenderer.changed("gpu", listOf("1,000원"), listOf(ExtractedItem("1,500원", "https://a.b/1")), 10))
+            .isEqualTo("🔄 [gpu] 값이 바뀌었다옹\n\n이전: 1,000원\n현재: 1,500원\n변동: +500 (+50.0%)\nhttps://a.b/1")
+
+        val current = listOf(ExtractedItem("b", null), ExtractedItem("c", "https://a.b/c"), ExtractedItem("d", null))
+        assertThat(MessageRenderer.changed("t", listOf("a", "b", ""), current, 1))
+            .isEqualTo("🔄 [t] 결과가 바뀌었다옹 (추가 2 · 사라짐 1)\n\n+ c\n  https://a.b/c\n…외 1개\n\n- a")
+    }
+
+    @Test
+    fun `알림 모드마다 제목이 다르고, 항목은 정한 수까지만 보여 준다`() {
+        val items = listOf(ExtractedItem("a", "https://a.b/a"), ExtractedItem("b", null), ExtractedItem("c", null))
+
+        assertThat(MessageRenderer.items("t", NotifyMode.NEW_ITEMS, items, 2)).isEqualTo("🔔 [t] 새 항목 3개\n\n• a\nhttps://a.b/a\n• b\n\n…외 1개")
+        assertThat(MessageRenderer.items("t", NotifyMode.CHANGED, emptyList(), 2)).isEqualTo("🔄 [t] 결과가 바뀌었다옹 (0개)\n(조건에 맞는 항목 없음)")
+        assertThat(MessageRenderer.items("t", NotifyMode.ALWAYS, items.take(1), 2)).isEqualTo("📋 [t] 1개\n\n• a\nhttps://a.b/a")
     }
 }
