@@ -7,8 +7,10 @@ import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransaction
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
+import com.nokchax.toy.common.domain.ledger.findOf
 import com.nokchax.toy.common.domain.ledger.findOrCreate
 import com.nokchax.toy.common.function.ellipsis
+import com.nokchax.toy.common.function.now
 import com.nokchax.toy.common.ledger.order.LedgerOrderService
 import com.nokchax.toy.common.ledger.parse.ParseResult
 import com.nokchax.toy.common.ledger.parse.PaymentKind
@@ -18,7 +20,6 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
 import java.time.Clock
-import java.time.ZonedDateTime
 
 @Component
 class PaymentRecorder(
@@ -57,7 +58,7 @@ class PaymentRecorder(
     ).firstOrNull { it.merchantId == merchant.id || notifiedMerchant(it) == merchant.rawName }
 
     private fun notifiedMerchant(transaction: LedgerTransaction): String? {
-        val raw = transaction.rawMessageId?.let { rawMessageRepository.findById(it).orElse(null) } ?: return null
+        val raw = rawMessageRepository.findOf(transaction) ?: return null
         return reader.payment(raw)?.merchant?.ellipsis(LedgerMerchant.RAW_NAME_LENGTH)
     }
 
@@ -72,7 +73,7 @@ class PaymentRecorder(
         merchant.category?.let { transaction.categorize(it) }
         orderService.scheduleFor(transaction)
         tagService.autoTag(transaction)
-        questionService.createFor(transaction, merchant, ZonedDateTime.now(clock))
+        questionService.createFor(transaction, merchant, clock.now())
     }
 
     private fun newTransaction(raw: LedgerRawMessage, merchant: LedgerMerchant, payment: ParseResult.Payment, amount: BigDecimal) = LedgerTransaction(

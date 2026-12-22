@@ -9,7 +9,9 @@ import com.nokchax.toy.common.domain.ledger.LedgerTemplateProposalStatus
 import com.nokchax.toy.common.domain.ledger.LedgerTransaction
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.function.ellipsis
+import com.nokchax.toy.common.function.now
 import com.nokchax.toy.common.function.sha256
+import com.nokchax.toy.common.function.trimToNull
 import com.nokchax.toy.common.ledger.fx.LedgerFxService
 import com.nokchax.toy.common.ledger.parse.NotificationTemplate
 import com.nokchax.toy.common.ledger.parse.ParseResult
@@ -40,16 +42,15 @@ class LedgerIngestService(
     private val log = KotlinLogging.logger {}
     private val transaction = TransactionTemplate(transactionManager)
 
-    fun ingestNotification(chatId: Long, sender: String?, body: String): IngestResult = store(chatId, sender, body, ZonedDateTime.now(clock)).result
+    fun ingestNotification(chatId: Long, sender: String?, body: String): IngestResult = store(chatId, sender, body, clock.now()).result
 
     fun addRawMessage(chatId: Long, sender: String?, body: String, receivedAt: String?): RawMessageView {
-        val now = ZonedDateTime.now(clock)
-        val at = receivedAt?.let { ReceivedAt.parse(it, now) ?: throw InvalidNotificationException.receivedAt(it) } ?: now
-        val stored = store(chatId, sender, body, at)
+        val now = clock.now()
+        val stored = store(chatId, sender, body, receivedAt?.let { parseReceivedAt(it, now) } ?: now)
         if (stored.result == IngestResult.EMPTY) throw InvalidNotificationException.empty()
         val raw = stored.rawId?.let { rawMessageRepository.findById(it).orElse(null) } ?: throw InvalidNotificationException.duplicate()
         // DB 에서 읽은 시각은 JVM 시간대라 넣은 시간대(한국)로 돌려준다
-        return RawMessageView(raw.id, raw.receivedAt.withZoneSameInstant(now.zone), raw.sender, raw.body, raw.parseStatus, raw.parseError)
+        return RawMessageView.of(raw).copy(receivedAt = raw.receivedAt.withZoneSameInstant(now.zone))
     }
 
     fun reprocess(chatId: Long): ReprocessResult = ReprocessResult.of(rawMessageRepository.findIdsByStatus(chatId, REPROCESS_STATUSES).map { process(it) })
@@ -62,6 +63,8 @@ class LedgerIngestService(
         return transactionRepository.findByRawMessageId(rawMessageId)?.id
     }
 
+    private fun parseReceivedAt(text: String, now: ZonedDateTime): ZonedDateTime = ReceivedAt.parse(text, now) ?: throw InvalidNotificationException.receivedAt(text)
+
     private fun reopenDismissed(chatId: Long, rawMessageId: Long) {
         val raw = rawMessageRepository.findById(rawMessageId).orElse(null)?.takeIf { it.chatId == chatId } ?: throw LedgerNotFoundException.rawMessage(rawMessageId)
         if (raw.parseStatus != LedgerParseStatus.DISMISSED) throw InvalidNotificationException.notDismissed(rawMessageId, raw.parseStatus)
@@ -72,11 +75,20 @@ class LedgerIngestService(
         val text = NotificationTemplate.visible(body)
         if (text.isEmpty()) return Stored(IngestResult.EMPTY)
         if (text.length > LedgerRawMessage.BODY_LENGTH) throw InvalidNotificationException.tooLong(LedgerRawMessage.BODY_LENGTH)
-        val app = sender?.trim()?.ifEmpty { null }?.ellipsis(LedgerRawMessage.SENDER_LENGTH)
-        val raw = saveNew(LedgerRawMessage(chatId, LedgerRawSource.NOTIFICATION, app, text, "${app ?: ""}\n$text".sha256(), receivedAt)) ?: return Stored(IngestResult.DUPLICATE)
+        val app = sender.trimToNull()?.ellipsis(LedgerRawMessage.SENDER_LENGTH)
+        val raw = saveNew(rawMessage(chatId, app, text, receivedAt)) ?: return Stored(IngestResult.DUPLICATE)
         process(raw.id)
         return Stored(IngestResult.SAVED, raw.id)
     }
+
+    private fun rawMessage(chatId: Long, app: String?, text: String, receivedAt: ZonedDateTime) = LedgerRawMessage(
+        chatId = chatId,
+        source = LedgerRawSource.NOTIFICATION,
+        sender = app,
+        body = text,
+        bodyHash = "${app ?: ""}\n$text".sha256(),
+        receivedAt = receivedAt,
+    )
 
     private fun saveNew(raw: LedgerRawMessage): LedgerRawMessage? {
         if (repeated(raw)) {

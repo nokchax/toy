@@ -10,6 +10,7 @@ import com.nokchax.toy.common.domain.ledger.LedgerTransaction
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.domain.ledger.findOrCreate
 import com.nokchax.toy.common.function.ellipsis
+import com.nokchax.toy.common.function.trimToNull
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.stereotype.Service
@@ -65,19 +66,8 @@ class LedgerOrderService(
         val transaction = transactionOf(lookup) ?: return
         transaction.orderFound()
         if (orderRepository.findByTransactionId(transaction.id) != null) return
-        orderRepository.save(
-            LedgerOrder(
-                chatId = transaction.chatId,
-                source = order.source,
-                externalId = order.externalId,
-                merchantName = order.merchant,
-                summary = order.summary,
-                amount = order.amount,
-                paidAt = order.paidAt,
-                transactionId = transaction.id,
-            ),
-        )
-        order.merchant.trim().ifEmpty { null }?.let { transaction.changeMerchant(merchantRepository.findOrCreate(transaction.chatId, it).id) }
+        orderRepository.save(order.toEntity(transaction))
+        order.merchant.trimToNull()?.let { transaction.changeMerchant(merchantRepository.findOrCreate(transaction.chatId, it).id) }
         val question = questionRepository.findByTransactionId(transaction.id)?.takeIf { it.open }
         question?.answer(order.summary, now)
         log.info { "주문내역과 맞춤 (${order.source} ${order.externalId}) → ${if (question != null) "질문 #${question.id} 의 답으로 담" else "답할 질문 없음"}" }
@@ -86,9 +76,14 @@ class LedgerOrderService(
     @Transactional
     fun missed(lookup: OrderLookup, now: ZonedDateTime) {
         val transaction = transactionOf(lookup) ?: return
-        val next = properties.lookupDelays.getOrNull(transaction.orderLookupAttempts + 1)?.let { maxOf(transaction.paidAt.plus(it), now.plusMinutes(1)) }
+        val next = nextLookupAt(transaction, now)
         transaction.orderLookupMissed(next)
         log.info { "주문내역에서 못 찾음 (${transaction.orderLookupAttempts}번째) → ${next?.let { "다음: $it" } ?: "그만 찾음 (질문으로)"}" }
+    }
+
+    private fun nextLookupAt(transaction: LedgerTransaction, now: ZonedDateTime): ZonedDateTime? {
+        val delay = properties.lookupDelays.getOrNull(transaction.orderLookupAttempts + 1) ?: return null
+        return maxOf(transaction.paidAt.plus(delay), now.plusMinutes(1))
     }
 
     private fun transactionOf(lookup: OrderLookup): LedgerTransaction? = transactionRepository.findById(lookup.transactionId).orElse(null)
@@ -109,4 +104,15 @@ data class CollectedOrder(
     val amount: BigDecimal,
     val paidAt: ZonedDateTime,
     val summary: String,
-)
+) {
+    fun toEntity(transaction: LedgerTransaction) = LedgerOrder(
+        chatId = transaction.chatId,
+        source = source,
+        externalId = externalId,
+        merchantName = merchant,
+        summary = summary,
+        amount = amount,
+        paidAt = paidAt,
+        transactionId = transaction.id,
+    )
+}

@@ -55,9 +55,8 @@ class OrderBrowser(
         true
     }
 
-    fun inspect(url: String, maxChars: Int = 4000): PageSnapshot = withDriver("페이지를 열지 못함") { driver ->
-        driver.get(url)
-        Thread.sleep(settings.settle)
+    fun inspect(url: String, maxChars: Int = PAGE_CHARS): PageSnapshot = withDriver("페이지를 열지 못함") { driver ->
+        open(driver, url)
         val text = driver.findElement(By.tagName("body")).text.orEmpty()
         PageSnapshot(
             url = driver.safeUrl() ?: url,
@@ -69,9 +68,8 @@ class OrderBrowser(
         )
     }
 
-    fun get(pageUrl: String, apiUrl: String, maxChars: Int = 8000): ApiResponse = withDriver("데이터 주소를 부르지 못함") { driver ->
-        driver.get(pageUrl)
-        Thread.sleep(settings.settle)
+    fun get(pageUrl: String, apiUrl: String, maxChars: Int = API_CHARS): ApiResponse = withDriver("데이터 주소를 부르지 못함") { driver ->
+        open(driver, pageUrl)
         val result = (driver as JavascriptExecutor).executeAsyncScript(GET_SCRIPT, apiUrl) as? Map<*, *> ?: emptyMap<String, Any?>()
         val body = result["body"]?.toString().orEmpty()
         ApiResponse(
@@ -96,6 +94,11 @@ class OrderBrowser(
                 runCatching { driver.quit() }.onFailure { log.warn(it) { "order browser quit failed" } }
             }
         }
+    }
+
+    private fun open(driver: WebDriver, url: String) {
+        driver.get(url)
+        Thread.sleep(settings.settle)
     }
 
     private fun dataRequests(driver: WebDriver): List<String> = runCatching {
@@ -139,6 +142,8 @@ class OrderBrowser(
     companion object {
         private val KEEP_ALIVE: Duration = Duration.ofSeconds(30)
         private const val MAX_REQUESTS = 100
+        private const val PAGE_CHARS = 4000
+        private const val API_CHARS = 8000
 
         private const val RESOURCES_SCRIPT =
             "return performance.getEntriesByType('resource')" +
@@ -152,39 +157,3 @@ class OrderBrowser(
         """
     }
 }
-
-class BrowserSession(
-    private val driver: WebDriver,
-    private val settle: Duration,
-) {
-    val url: String get() = runCatching { driver.currentUrl }.getOrNull().orEmpty()
-
-    fun open(url: String) {
-        driver.get(url)
-        Thread.sleep(settle)
-    }
-
-    /** 비동기 스크립트: 마지막 인자(콜백)에 결과를 넘긴다 */
-    fun script(asyncScript: String, vararg args: Any): Any? = (driver as JavascriptExecutor).executeAsyncScript(asyncScript, *args)
-}
-
-data class ApiResponse(
-    val status: Int,
-    val contentType: String,
-    val body: String,
-    val bodyLength: Int,
-)
-
-data class LoginStatus(
-    val url: String,
-    val closeAt: Instant,
-)
-
-data class PageSnapshot(
-    val url: String,
-    val title: String,
-    val text: String,
-    val textLength: Int,
-    val cookieNames: List<String>,
-    val dataRequests: List<String> = emptyList(),
-)
