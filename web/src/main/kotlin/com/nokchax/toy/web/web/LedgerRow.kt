@@ -1,5 +1,6 @@
 package com.nokchax.toy.web.web
 
+import com.nokchax.toy.common.domain.ledger.LedgerMerchant
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
 import com.nokchax.toy.common.function.initial
 import com.nokchax.toy.common.function.toKoreanText
@@ -45,7 +46,7 @@ data class LedgerRow(
     companion object {
         fun of(transaction: TransactionView): LedgerRow {
             val canceled = transaction.canceledAt != null
-            val merchant = transaction.merchant ?: UNKNOWN_MERCHANT
+            val merchant = transaction.merchant ?: LedgerMerchant.UNKNOWN_NAME
             val bought = boughtText(transaction)
             val what = whatText(transaction, bought)
             val categoryKey = StatsData.key(transaction.major, transaction.category?.minor)
@@ -103,7 +104,6 @@ data class LedgerRow(
 
         private val TIME = DateTimeFormatter.ofPattern("HH:mm")
         private val WAITING_STATUSES = setOf(LedgerQuestionStatus.WAITING, LedgerQuestionStatus.ASKED)
-        private const val UNKNOWN_MERCHANT = "(가맹점 모름)"
         private const val SHOWN_ITEMS = 2
     }
 }

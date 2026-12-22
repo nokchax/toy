@@ -3,6 +3,7 @@ package com.nokchax.toy.bot.ledger
 import com.nokchax.toy.common.function.now
 import com.nokchax.toy.common.ledger.category.LedgerCategoryService
 import com.nokchax.toy.common.ledger.item.LedgerItemService
+import com.nokchax.toy.common.ledger.item.LedgerPaymentService
 import com.nokchax.toy.common.ledger.query.TransactionView
 import com.nokchax.toy.common.ledger.question.LedgerQuestionService
 import com.nokchax.toy.common.ledger.question.QuestionView
@@ -15,6 +16,7 @@ import java.time.Clock
 class LedgerAnswerActions(
     private val questionService: LedgerQuestionService,
     private val itemService: LedgerItemService,
+    private val paymentService: LedgerPaymentService,
     private val categoryService: LedgerCategoryService,
     private val interpreter: AnswerInterpreter,
     private val clock: Clock,
@@ -74,7 +76,7 @@ class LedgerAnswerActions(
     }
 
     fun record(chatId: Long, expense: ManualExpense, done: String): AnswerOutcome {
-        val result = itemService.createManual(chatId, expense.merchant, expense.amount, expense.items, clock.now())
+        val result = paymentService.createManual(chatId, expense.merchant, expense.amount, expense.items, clock.now())
         return AnswerOutcome("$done\n${LedgerFormats.manual(result)}", buttons = LedgerFormats.itemButtons(result.transactionId))
     }
 

@@ -1,5 +1,6 @@
 package com.nokchax.toy.common.ledger.summary
 
+import com.nokchax.toy.common.domain.ledger.LedgerMerchant
 import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransaction
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
@@ -108,7 +109,7 @@ class LedgerSummaryService(
     private fun topMerchants(list: List<LedgerTransaction>): List<MerchantTotal> {
         val converted = list.filter { it.amountKrw != null }
         val names = merchantRepository.findAllById(converted.mapNotNull { it.merchantId }.toSet()).associate { it.id to it.displayName }
-        return converted.groupBy { it.merchantId?.let { id -> names[id] } ?: UNKNOWN_MERCHANT }
+        return converted.groupBy { it.merchantId?.let { id -> names[id] } ?: LedgerMerchant.UNKNOWN_NAME }
             .map { (name, rows) -> MerchantTotal(name, rows.sumOf { it.amountKrw!! }, rows.size) }
             .sortedByDescending { it.amount }
             .take(TOP_MERCHANTS)
@@ -118,7 +119,6 @@ class LedgerSummaryService(
 
     companion object {
         const val UNCATEGORIZED = "미분류"
-        private const val UNKNOWN_MERCHANT = "(가맹점 모름)"
         private const val TOP_MERCHANTS = 5
     }
 }

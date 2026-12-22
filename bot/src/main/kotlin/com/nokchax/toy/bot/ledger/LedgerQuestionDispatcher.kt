@@ -3,7 +3,7 @@ package com.nokchax.toy.bot.ledger
 import com.nokchax.toy.bot.telegram.SendException
 import com.nokchax.toy.bot.telegram.TelegramSender
 import com.nokchax.toy.common.function.now
-import com.nokchax.toy.common.ledger.item.LedgerItemService
+import com.nokchax.toy.common.ledger.item.LedgerItemHistoryService
 import com.nokchax.toy.common.ledger.item.PaymentItems
 import com.nokchax.toy.common.ledger.question.LedgerQuestionService
 import com.nokchax.toy.common.ledger.question.QuestionView
@@ -21,7 +21,7 @@ import kotlin.concurrent.withLock
 @Component
 class LedgerQuestionDispatcher(
     private val questionService: LedgerQuestionService,
-    private val itemService: LedgerItemService,
+    private val historyService: LedgerItemHistoryService,
     private val sender: TelegramSender,
     private val clock: Clock,
 ) {
@@ -38,7 +38,7 @@ class LedgerQuestionDispatcher(
         return lock.withLock {
             questionService.due(clock.now()).count {
                 withLogFields(LogFields.QUESTION_ID to it.id, LogFields.TRANSACTION_ID to it.transactionId) {
-                    val filled = itemService.fillFromHistory(it.id, clock.now()) ?: return@withLogFields ask(it)
+                    val filled = historyService.fillFromHistory(it.id, clock.now()) ?: return@withLogFields ask(it)
                     announce(it, filled)
                     false
                 }

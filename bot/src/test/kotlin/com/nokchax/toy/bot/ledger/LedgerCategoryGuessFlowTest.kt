@@ -12,7 +12,7 @@ import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.ledger.category.resetTestCategories
 import com.nokchax.toy.common.ledger.ingest.LedgerIngestService
-import com.nokchax.toy.common.ledger.item.LedgerItemService
+import com.nokchax.toy.common.ledger.item.LedgerPaymentService
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -38,7 +38,7 @@ class LedgerCategoryGuessFlowTest(
     @Autowired private val ingestService: LedgerIngestService,
     @Autowired private val questionDispatcher: LedgerQuestionDispatcher,
     @Autowired private val guessJob: LedgerCategoryGuessJob,
-    @Autowired private val itemService: LedgerItemService,
+    @Autowired private val paymentService: LedgerPaymentService,
     @Autowired private val commandDispatcher: CommandDispatcher,
     @Autowired private val itemRepository: LedgerItemRepository,
     @Autowired private val questionRepository: LedgerQuestionRepository,
@@ -93,7 +93,7 @@ class LedgerCategoryGuessFlowTest(
         assertThat(guessJob.guessPending()).isZero()
         verify(interpreter, times(1)).guessCategory(anyString(), anyList())
 
-        itemService.recategorize(chatId, paymentOf(50000).id, Category("교통/차량", "정비"))
+        paymentService.recategorize(chatId, paymentOf(50000).id, Category("교통/차량", "정비"))
         pay("30,000", "12/04 10:00", "풍덕천주유소")
         assertThat(paymentOf(30000).category).isEqualTo(Category("교통/차량", "정비"))
     }

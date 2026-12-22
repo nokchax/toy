@@ -3,6 +3,7 @@ package com.nokchax.toy.bot.ledger
 import com.nokchax.toy.bot.command.Button
 import com.nokchax.toy.bot.command.buttons
 import com.nokchax.toy.bot.ledger.LedgerFormats.money
+import com.nokchax.toy.common.domain.ledger.LedgerMerchant
 import com.nokchax.toy.common.function.ellipsis
 import com.nokchax.toy.common.ledger.query.TransactionView
 import java.time.format.DateTimeFormatter
@@ -38,7 +39,7 @@ object LedgerAnswerFormats {
     }
 
     fun deletePickerButtons(list: List<TransactionView>): List<List<Button>> = buttons(
-        *list.map { listOf(Button("🗑 ${(it.merchant ?: "(가맹점 모름)").ellipsis(PICK_MERCHANT_LENGTH)} ${it.amount.money(it.currency)} · ${it.paidAt.format(DAY)}", "/lg del ${it.id}")) }.toTypedArray(),
+        *list.map { listOf(Button("🗑 ${(it.merchant ?: LedgerMerchant.UNKNOWN_NAME).ellipsis(PICK_MERCHANT_LENGTH)} ${it.amount.money(it.currency)} · ${it.paidAt.format(DAY)}", "/lg del ${it.id}")) }.toTypedArray(),
     )
 
     private val DAY = DateTimeFormatter.ofPattern("MM-dd")

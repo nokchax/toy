@@ -3,6 +3,7 @@ package com.nokchax.toy.bot.ledger
 import com.nokchax.toy.bot.ledger.LedgerFormats.TIME
 import com.nokchax.toy.bot.ledger.LedgerFormats.money
 import com.nokchax.toy.bot.ledger.LedgerFormats.withKrw
+import com.nokchax.toy.common.domain.ledger.LedgerMerchant
 import com.nokchax.toy.common.domain.ledger.LedgerParseStatus
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
 import com.nokchax.toy.common.function.ellipsis
@@ -87,7 +88,7 @@ object LedgerListFormats {
     private fun List<TransactionView>.totalKrw(): String = sumKrw().money("KRW")
 
     private fun transaction(t: TransactionView): String = buildString {
-        append("${t.paidAt.format(TIME)} ${t.merchant ?: "(가맹점 모름)"} ${withKrw(t.amount, t.currency, t.amountKrw)}")
+        append("${t.paidAt.format(TIME)} ${t.merchant ?: LedgerMerchant.UNKNOWN_NAME} ${withKrw(t.amount, t.currency, t.amountKrw)}")
         if (t.canceledAt != null) append(" (취소)")
         append(LedgerTagFormats.labels(t.tags))
         append(bought(t))

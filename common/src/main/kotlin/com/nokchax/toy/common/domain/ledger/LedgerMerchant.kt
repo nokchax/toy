@@ -79,6 +79,9 @@ class LedgerMerchant(
     companion object {
         const val RAW_NAME_LENGTH = 128
         const val DISPLAY_NAME_LENGTH = 64
+
+        /** 가맹점을 모르는 결제에 보여 주는 이름 */
+        const val UNKNOWN_NAME = "(가맹점 모름)"
     }
 }
 
@@ -116,3 +119,5 @@ fun LedgerMerchantRepository.findOrCreate(chatId: Long, name: String): LedgerMer
     val rawName = name.ellipsis(LedgerMerchant.RAW_NAME_LENGTH)
     return findByChatIdAndRawName(chatId, rawName) ?: save(LedgerMerchant(chatId, rawName, rawName.ellipsis(LedgerMerchant.DISPLAY_NAME_LENGTH)))
 }
+
+fun LedgerMerchantRepository.findOf(transaction: LedgerTransaction): LedgerMerchant? = transaction.merchantId?.let { findById(it).orElse(null) }
