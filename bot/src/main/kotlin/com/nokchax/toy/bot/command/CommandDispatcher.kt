@@ -22,22 +22,23 @@ class CommandDispatcher(
             log.warn { "허용되지 않은 채팅의 명령 무시" }
             return null
         }
+        val command = registry.find(request.command) ?: return TextResponse("모르는 명령이다옹. /help 를 봐줘라옹")
+        return run(command, request)
+    }
 
-        val command = registry.find(request.command)
-            ?: return TextResponse("모르는 명령이다옹. /help 를 봐줘라옹")
+    private fun run(command: CommandSpec, request: BotRequest): BotResponse = try {
+        val (subCommand, subRequest) = command.resolve(request)
+        toResponse(subCommand.invoke(subRequest))
+    } catch (e: BotException) {
+        TextResponse(e.message ?: "잘못된 요청이다옹")
+    } catch (e: Exception) {
+        log.error(e) { "명령 실패: /${request.command} (인자 ${request.args.size}개)" }
+        TextResponse("망가졌다옹… (${e.javaClass.simpleName}) 로그를 확인해줘라옹")
+    }
 
-        return try {
-            val (sub, subRequest) = command.resolve(request)
-            when (val result = sub.invoke(subRequest)) {
-                is BotResponse -> result
-                is String -> TextResponse(result)
-                else -> TextResponse("완료다옹")
-            }
-        } catch (e: BotException) {
-            TextResponse(e.message ?: "잘못된 요청이다옹")
-        } catch (e: Exception) {
-            log.error(e) { "명령 실패: /${request.command} (인자 ${request.args.size}개)" }
-            TextResponse("망가졌다옹… (${e.javaClass.simpleName}) 로그를 확인해줘라옹")
-        }
+    private fun toResponse(result: Any?): BotResponse = when (result) {
+        is BotResponse -> result
+        is String -> TextResponse(result)
+        else -> TextResponse("완료다옹")
     }
 }

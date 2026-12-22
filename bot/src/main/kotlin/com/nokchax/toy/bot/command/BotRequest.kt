@@ -28,8 +28,6 @@ data class BotRequest(
     fun shift(): BotRequest = copy(args = args.drop(1))
 
     companion object {
-        private val OPTION = Regex("^-([a-zA-Z][\\w-]*)$")
-
         fun parse(
             text: String,
             chatId: Long,
@@ -37,71 +35,8 @@ data class BotRequest(
             messageId: Int? = null,
             callbackQueryId: String? = null,
         ): BotRequest? {
-            if (!text.startsWith("/")) return null
-            val tokens = tokenize(text)
-            if (tokens.isEmpty()) return null
-
-            val command = tokens.first().raw.removePrefix("/").substringBefore('@').lowercase()
-            if (command.isBlank()) return null
-
-            val args = mutableListOf<String>()
-            val options = linkedMapOf<String, String>()
-            var i = 1
-            while (i < tokens.size) {
-                val token = tokens[i]
-                val option = OPTION.matchEntire(token.raw)?.groupValues?.get(1)?.takeIf { !token.quoted }
-                if (option == null) {
-                    args.add(token.raw)
-                    i += 1
-                    continue
-                }
-
-                val next = tokens.getOrNull(i + 1)
-                if (next != null && (next.quoted || !OPTION.matches(next.raw))) {
-                    options[option.lowercase()] = next.raw
-                    i += 2
-                } else {
-                    options[option.lowercase()] = "true"
-                    i += 1
-                }
-            }
-
-            return BotRequest(chatId, userId, messageId, callbackQueryId, command, args, options)
-        }
-
-        private data class Token(val raw: String, val quoted: Boolean)
-
-        private fun tokenize(text: String): List<Token> {
-            val tokens = mutableListOf<Token>()
-            val current = StringBuilder()
-            var quote: Char? = null
-            var quoted = false
-
-            fun flush() {
-                if (current.isNotEmpty() || quoted) tokens.add(Token(current.toString(), quoted))
-                current.clear()
-                quoted = false
-            }
-
-            for (char in text.trim()) {
-                when {
-                    quote != null && char == quote -> quote = null
-
-                    quote != null -> current.append(char)
-
-                    char == '"' || char == '\'' || char == '“' || char == '”' -> {
-                        quote = if (char == '“') '”' else char
-                        quoted = true
-                    }
-
-                    char.isWhitespace() -> flush()
-
-                    else -> current.append(char)
-                }
-            }
-            flush()
-
-            return tokens
+            val line = CommandLine.parse(text) ?: return null
+            return BotRequest(chatId, userId, messageId, callbackQueryId, line.command, line.args, line.options)
         }
     }
 }
