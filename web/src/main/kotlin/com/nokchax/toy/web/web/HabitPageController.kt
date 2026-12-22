@@ -2,7 +2,9 @@ package com.nokchax.toy.web.web
 
 import com.nokchax.toy.common.config.ToyProperties
 import com.nokchax.toy.common.exception.BotException
+import com.nokchax.toy.common.function.monday
 import com.nokchax.toy.common.function.today
+import com.nokchax.toy.common.habit.HabitQueryService
 import com.nokchax.toy.common.habit.HabitService
 import com.nokchax.toy.common.habit.HabitView
 import com.nokchax.toy.common.habit.ReminderSetting
@@ -19,6 +21,7 @@ import java.time.Clock
 @Controller
 class HabitPageController(
     private val habitService: HabitService,
+    private val habitQueryService: HabitQueryService,
     private val calendarEvents: CalendarEvents,
     private val clock: Clock,
     toyProperties: ToyProperties,
@@ -29,9 +32,9 @@ class HabitPageController(
     fun habits(model: Model): String {
         calendarEvents.prefetch()
         val today = clock.today()
-        val from = HabitService.monday(today).minusWeeks(WEEKS - 1)
+        val from = today.monday().minusWeeks(WEEKS - 1)
         val to = from.plusWeeks(WEEKS).minusDays(1)
-        val cards = habitService.histories(chatId, from, to, today).map { HabitCard.of(it, today) }
+        val cards = habitQueryService.histories(chatId, from, to, today).map { HabitCard.of(it, today) }
         model.addAttribute("cards", cards)
         model.addAttribute("doneToday", cards.count { it.doneToday })
         model.addAttribute("dueToday", cards.count { it.dueToday })

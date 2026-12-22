@@ -2,11 +2,13 @@ package com.nokchax.toy.common.function
 
 import com.nokchax.toy.common.exception.botError
 import java.time.Clock
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZonedDateTime
 import java.time.format.DateTimeParseException
 import java.time.format.TextStyle
+import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
 fun Clock.now(): ZonedDateTime = ZonedDateTime.now(this)
@@ -24,6 +26,12 @@ fun String.toIsoDate(): LocalDate = try {
 }
 
 fun String.toYearMonthOrNull(): YearMonth? = runCatching { YearMonth.parse(this) }.getOrNull()
+
+/** 그 날이 든 주의 월요일 */
+fun LocalDate.monday(): LocalDate = with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+
+/** 이 날부터 [last] 까지 하루씩. [last] 가 앞이면 비어 있다 */
+fun LocalDate.daysUntil(last: LocalDate): List<LocalDate> = generateSequence(this) { it.plusDays(1) }.takeWhile { !it.isAfter(last) }.toList()
 
 /** 2026년 12월 */
 fun YearMonth.toKoreanText(): String = "${year}년 ${monthValue}월"

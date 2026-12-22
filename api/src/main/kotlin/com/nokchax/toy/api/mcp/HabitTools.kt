@@ -1,11 +1,14 @@
 package com.nokchax.toy.api.mcp
 
 import com.nokchax.toy.common.config.ToyProperties
+import com.nokchax.toy.common.function.monday
 import com.nokchax.toy.common.function.now
 import com.nokchax.toy.common.function.toIsoDate
 import com.nokchax.toy.common.function.today
 import com.nokchax.toy.common.habit.CheckResult
+import com.nokchax.toy.common.habit.HabitCheckService
 import com.nokchax.toy.common.habit.HabitHistory
+import com.nokchax.toy.common.habit.HabitQueryService
 import com.nokchax.toy.common.habit.HabitScheduleText
 import com.nokchax.toy.common.habit.HabitService
 import com.nokchax.toy.common.habit.HabitView
@@ -20,6 +23,8 @@ import java.time.LocalDate
 @Component
 class HabitTools(
     private val habitService: HabitService,
+    private val habitQueryService: HabitQueryService,
+    private val checkService: HabitCheckService,
     private val clock: Clock,
     toyProperties: ToyProperties,
 ) {
@@ -32,7 +37,7 @@ class HabitTools(
         name = "habit_today",
         description = "오늘 해야 하는 습관(시각 순)과 상태(DONE · MADE_UP · SKIPPED · PENDING), 이번 주에 놓쳐서 오늘 하면 채울 수 있는 날(fillable)",
     )
-    fun today(): TodayHabits = habitService.today(chatId, clock.today())
+    fun today(): TodayHabits = habitQueryService.today(chatId, clock.today())
 
     @McpTool(
         name = "habit_history",
@@ -47,7 +52,7 @@ class HabitTools(
         val today = clock.today()
         val start = from?.toIsoDate() ?: defaultHistoryStart(today)
         val end = to?.toIsoDate() ?: today
-        return habitService.history(chatId, habit, start, end, today)
+        return habitQueryService.history(chatId, habit, start, end, today)
     }
 
     @McpTool(name = "habit_add", description = "습관 등록. 알림은 기본 제시간. 등록한 습관을 돌려준다")
@@ -111,10 +116,10 @@ class HabitTools(
         @McpToolParam(description = "코멘트 (사람이 한 말 그대로, 500자까지)", required = false) comment: String?,
     ): CheckResult {
         val request = HabitCheckRequest(chatId, habit, date?.toIsoDate() ?: clock.today(), comment, clock.now())
-        return HabitCheckAction.from(action).record(habitService, request)
+        return HabitCheckAction.from(action).record(checkService, request)
     }
 
-    private fun defaultHistoryStart(today: LocalDate): LocalDate = HabitService.monday(today).minusWeeks(3)
+    private fun defaultHistoryStart(today: LocalDate): LocalDate = today.monday().minusWeeks(3)
 
     companion object {
         private const val ON_TIME_MINUTES = 0

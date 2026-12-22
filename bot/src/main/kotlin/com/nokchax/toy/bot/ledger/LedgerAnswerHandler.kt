@@ -3,14 +3,14 @@ package com.nokchax.toy.bot.ledger
 import com.nokchax.toy.bot.habit.HabitFormats
 import com.nokchax.toy.common.exception.BotException
 import com.nokchax.toy.common.function.now
-import com.nokchax.toy.common.habit.HabitService
+import com.nokchax.toy.common.habit.HabitCheckService
 import org.springframework.stereotype.Component
 import java.time.Clock
 
 /** 명령이 아닌 글과 사진에 답한다. 글은 습관 알림의 답장 → claude-agent → Claude 가 고른 방법 → 규칙 순서로 맡긴다 */
 @Component
 class LedgerAnswerHandler(
-    private val habitService: HabitService,
+    private val checkService: HabitCheckService,
     private val agentAnswerer: AgentAnswerer,
     private val routedAnswerer: RoutedAnswerer,
     private val ruleAnswerer: RuleAnswerer,
@@ -30,7 +30,7 @@ class LedgerAnswerHandler(
 
     private fun habitReply(chatId: Long, replyToMessageId: Int?, text: String): AnswerOutcome? {
         if (replyToMessageId == null) return null
-        val checked = habitService.replyToReminder(chatId, replyToMessageId, text, clock.now()) ?: return null
+        val checked = checkService.replyToReminder(chatId, replyToMessageId, text, clock.now()) ?: return null
         return AnswerOutcome(HabitFormats.checked(checked))
     }
 }

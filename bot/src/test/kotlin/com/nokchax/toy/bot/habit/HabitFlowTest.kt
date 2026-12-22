@@ -12,7 +12,10 @@ import com.nokchax.toy.common.domain.habit.HabitRecapRepository
 import com.nokchax.toy.common.domain.habit.HabitRepository
 import com.nokchax.toy.common.domain.habit.HabitScheduleRepository
 import com.nokchax.toy.common.exception.BotException
+import com.nokchax.toy.common.habit.HabitCheckService
 import com.nokchax.toy.common.habit.HabitDayStatus
+import com.nokchax.toy.common.habit.HabitQueryService
+import com.nokchax.toy.common.habit.HabitReminderService
 import com.nokchax.toy.common.habit.HabitScheduleText
 import com.nokchax.toy.common.habit.HabitService
 import com.nokchax.toy.common.habit.ReminderSetting
@@ -33,6 +36,9 @@ import java.time.ZonedDateTime
 @ActiveProfiles("test")
 class HabitFlowTest(
     @Autowired private val habitService: HabitService,
+    @Autowired private val reminderService: HabitReminderService,
+    @Autowired private val habitQueryService: HabitQueryService,
+    @Autowired private val checkService: HabitCheckService,
     @Autowired private val dispatcher: CommandDispatcher,
     @Autowired private val answerHandler: LedgerAnswerHandler,
     @Autowired private val habitRepository: HabitRepository,
@@ -69,15 +75,15 @@ class HabitFlowTest(
     fun `매일이 아닌 습관은 놓친 날을 그 주 남은 날에 채우고, 할 시각 전에도 완료할 수 있다`() {
         habitService.add(chatId, "독서", HabitScheduleText.parse("월수금 21:00"), 0, mon)
 
-        val filled = habitService.done(chatId, "독서", tue, "30쪽", at(tue, "22:00"))
+        val filled = checkService.done(chatId, "독서", tue, "30쪽", at(tue, "22:00"))
         assertThat(filled.dueOn).isEqualTo(mon)
         assertThat(filled.madeUp).isTrue()
         assertThat(HabitFormats.checked(filled)).contains("11/30(월) 몫을 12/1(화) 에 채웠다옹", "💬 30쪽")
-        assertThatThrownBy { habitService.done(chatId, "독서", tue, null, at(tue, "22:10")) }.isInstanceOf(BotException::class.java).hasMessageContaining("이번 주에 채울 날도 없다옹")
+        assertThatThrownBy { checkService.done(chatId, "독서", tue, null, at(tue, "22:10")) }.isInstanceOf(BotException::class.java).hasMessageContaining("이번 주에 채울 날도 없다옹")
 
-        assertThat(habitService.done(chatId, "독", wed, null, at(wed, "07:00")).dueOn).isEqualTo(wed)
+        assertThat(checkService.done(chatId, "독", wed, null, at(wed, "07:00")).dueOn).isEqualTo(wed)
 
-        val history = habitService.history(chatId, "독서", mon, mon.plusDays(6), wed)
+        val history = habitQueryService.history(chatId, "독서", mon, mon.plusDays(6), wed)
         assertThat(history.days.map { it.status }).containsExactly(
             HabitDayStatus.MADE_UP,
             HabitDayStatus.OFF,
@@ -89,29 +95,29 @@ class HabitFlowTest(
         )
         assertThat(history).extracting("done", "counted", "rate", "streak").containsExactly(2, 2, 100, 2)
 
-        assertThat(habitService.today(chatId, fri.plusDays(3)).fillable).isEmpty()
+        assertThat(habitQueryService.today(chatId, fri.plusDays(3)).fillable).isEmpty()
     }
 
     @Test
     fun `매일 하는 습관은 채우지 않고, 쉼 · 되돌리기 · 코멘트를 남긴다`() {
         habitService.add(chatId, "약", HabitScheduleText.parse("08:00"), 0, mon)
 
-        habitService.done(chatId, "약", tue, null, at(tue, "08:05"))
-        assertThatThrownBy { habitService.done(chatId, "약", tue, null, at(tue, "09:00")) }.hasMessageContaining("이미 남겼다옹")
-        assertThat(habitService.undo(chatId, "약", tue).status).isEqualTo(HabitCheckStatus.PENDING)
-        assertThat(habitService.skip(chatId, "약", tue, at(tue, "09:00")).status).isEqualTo(HabitCheckStatus.SKIPPED)
-        assertThat(habitService.comment(chatId, "약", tue, "감기").comment).isEqualTo("감기")
+        checkService.done(chatId, "약", tue, null, at(tue, "08:05"))
+        assertThatThrownBy { checkService.done(chatId, "약", tue, null, at(tue, "09:00")) }.hasMessageContaining("이미 남겼다옹")
+        assertThat(checkService.undo(chatId, "약", tue).status).isEqualTo(HabitCheckStatus.PENDING)
+        assertThat(checkService.skip(chatId, "약", tue, at(tue, "09:00")).status).isEqualTo(HabitCheckStatus.SKIPPED)
+        assertThat(checkService.comment(chatId, "약", tue, "감기").comment).isEqualTo("감기")
 
-        val history = habitService.history(chatId, "약", mon, wed, wed)
+        val history = habitQueryService.history(chatId, "약", mon, wed, wed)
         assertThat(history.days.map { it.status }).containsExactly(HabitDayStatus.MISSED, HabitDayStatus.SKIPPED, HabitDayStatus.PENDING)
         assertThat(history.rate).isZero()
-        assertThat(habitService.today(chatId, wed).fillable).isEmpty()
+        assertThat(habitQueryService.today(chatId, wed).fillable).isEmpty()
     }
 
     @Test
     fun `이미 완료한 기록에 쉼 버튼을 눌러도 완료 버튼처럼 기록을 그대로 두고 완료로 답한다`() {
         val habit = habitService.add(chatId, "운동", HabitScheduleText.parse("월수금 19:00"), 0, mon)
-        val checkId = habitService.checkIdOf(habit.id, mon)
+        val checkId = reminderService.checkIdOf(habit.id, mon)
 
         val done = send("/hb ok $checkId").text
         val rest = send("/hb rest $checkId").text
@@ -124,14 +130,14 @@ class HabitFlowTest(
     fun `알림은 그 시각에 한 번, 미리 완료하면 보내지 않고, 답장은 코멘트 · 완료가 된다`() {
         habitService.add(chatId, "운동", HabitScheduleText.parse("월수금 19:00"), 10, mon)
         habitService.add(chatId, "약", HabitScheduleText.parse("08:00"), 0, mon)
-        habitService.done(chatId, "약", wed, null, at(wed, "07:30"))
+        checkService.done(chatId, "약", wed, null, at(wed, "07:30"))
 
-        assertThat(habitService.dueReminders(at(wed, "18:49"))).isEmpty()
-        val due = habitService.dueReminders(at(wed, "18:50")).single()
+        assertThat(reminderService.dueReminders(at(wed, "18:49"))).isEmpty()
+        val due = reminderService.dueReminders(at(wed, "18:50")).single()
         assertThat(due.name).isEqualTo("운동")
-        habitService.reminded(due.habitId, due.dueOn, 901, at(wed, "18:50"))
-        assertThat(habitService.dueReminders(at(wed, "18:51"))).isEmpty()
-        assertThat(habitService.dueReminders(at(fri, "21:00"))).isEmpty()
+        reminderService.reminded(due.habitId, due.dueOn, 901, at(wed, "18:50"))
+        assertThat(reminderService.dueReminders(at(wed, "18:51"))).isEmpty()
+        assertThat(reminderService.dueReminders(at(fri, "21:00"))).isEmpty()
 
         val reply = answerHandler.handle(chatId, 901, "스쿼트 50개")
         assertThat(reply.reply).contains("✅ 운동", "💬 스쿼트 50개")
@@ -144,40 +150,40 @@ class HabitFlowTest(
         habitService.add(chatId, "독서", HabitScheduleText.parse("금 21:00"), 0, mon)
         val now = at(fri, "19:00")
 
-        assertThat(habitService.recapChats(at(fri, "18:59"), LocalTime.of(19, 0))).isEmpty()
-        assertThat(habitService.recapChats(now, LocalTime.of(19, 0))).containsExactly(chatId)
-        val recap = habitService.recap(chatId, now)
+        assertThat(reminderService.recapChats(at(fri, "18:59"), LocalTime.of(19, 0))).isEmpty()
+        assertThat(reminderService.recapChats(now, LocalTime.of(19, 0))).containsExactly(chatId)
+        val recap = reminderService.recap(chatId, now)
         assertThat(recap.due.map { it.habit.name }).containsExactly("운동")
         assertThat(recap.fillable.map { it.dueOn }).containsExactly(mon, wed)
         assertThat(HabitFormats.recap(recap)).contains("🌙 오늘 아직 안 한 습관", "07:00 운동", "📅 이번 주에 놓친 습관", "운동 (11/30(월))")
         assertThat(HabitFormats.todayButtons(recap).flatten().map { it.callback }).containsExactly("/hb done ${recap.due.single().habit.id}")
 
-        habitService.recapped(chatId, fri)
-        assertThat(habitService.recapChats(at(fri, "20:00"), LocalTime.of(19, 0))).isEmpty()
+        reminderService.recapped(chatId, fri)
+        assertThat(reminderService.recapChats(at(fri, "20:00"), LocalTime.of(19, 0))).isEmpty()
     }
 
     @Test
     fun `쉬는 동안은 알림 · 오늘 습관 · 못한 날 · 달성률에서 빠지고, 연속은 이어지며, 여러 번 쉬고 다시 할 수 있다`() {
         habitService.add(chatId, "영어", HabitScheduleText.parse("평일 20:00"), 0, mon)
-        habitService.done(chatId, "영어", mon, null, at(mon, "20:10"))
+        checkService.done(chatId, "영어", mon, null, at(mon, "20:10"))
 
         val paused = habitService.pause(chatId, "영어", tue, tue)
         assertThat(paused).extracting("pausedOn", "paused").containsExactly(tue, true)
         assertThat(HabitFormats.list(habitService.list(chatId))).contains("영어 · 평일 20:00 · 제시간 알림 · ⏸️ 12/1(화) 부터 쉬는 중")
-        assertThat(habitService.today(chatId, wed).due).isEmpty()
-        assertThat(habitService.dueReminders(at(wed, "20:00"))).isEmpty()
+        assertThat(habitQueryService.today(chatId, wed).due).isEmpty()
+        assertThat(reminderService.dueReminders(at(wed, "20:00"))).isEmpty()
         assertThatThrownBy { habitService.pause(chatId, "영어", wed, wed) }.hasMessageContaining("12/1(화) 부터 쉬는 중이다옹")
-        assertThatThrownBy { habitService.done(chatId, "영어", wed, null, at(wed, "20:00")) }.hasMessageContaining("쉬는 기간이다옹")
-        assertThatThrownBy { habitService.skip(chatId, "영어", wed, at(wed, "20:00")) }.hasMessageContaining("쉬는 기간이다옹")
+        assertThatThrownBy { checkService.done(chatId, "영어", wed, null, at(wed, "20:00")) }.hasMessageContaining("쉬는 기간이다옹")
+        assertThatThrownBy { checkService.skip(chatId, "영어", wed, at(wed, "20:00")) }.hasMessageContaining("쉬는 기간이다옹")
 
         assertThat(habitService.resume(chatId, "영어", fri).paused).isFalse()
         assertThatThrownBy { habitService.resume(chatId, "영어", fri) }.hasMessageContaining("쉬는 중이 아니다옹")
         assertThatThrownBy { habitService.pause(chatId, "영어", wed, fri) }.hasMessageContaining("12/4(금) 에 다시 시작했다옹")
-        assertThat(habitService.today(chatId, fri).due.map { it.habit.name }).containsExactly("영어")
-        assertThat(habitService.dueReminders(at(fri, "20:00")).map { it.name }).containsExactly("영어")
-        habitService.done(chatId, "영어", fri, null, at(fri, "20:10"))
+        assertThat(habitQueryService.today(chatId, fri).due.map { it.habit.name }).containsExactly("영어")
+        assertThat(reminderService.dueReminders(at(fri, "20:00")).map { it.name }).containsExactly("영어")
+        checkService.done(chatId, "영어", fri, null, at(fri, "20:10"))
 
-        val history = habitService.history(chatId, "영어", mon, mon.plusDays(6), fri)
+        val history = habitQueryService.history(chatId, "영어", mon, mon.plusDays(6), fri)
         assertThat(history.days.map { it.status }).containsExactly(
             HabitDayStatus.DONE,
             HabitDayStatus.PAUSED,
@@ -193,20 +199,20 @@ class HabitFlowTest(
         habitService.pause(chatId, "영어", nextMon, nextMon)
         assertThat(habitService.resume(chatId, "영어", nextMon.plusDays(2)).paused).isFalse()
         assertThat(pauseRepository.findAll().map { it.pausedOn to it.resumedOn }).containsExactly(tue to fri, nextMon to nextMon.plusDays(2))
-        assertThat(habitService.history(chatId, "영어", nextMon, nextMon.plusDays(2), nextMon.plusDays(2)).days.map { it.status })
+        assertThat(habitQueryService.history(chatId, "영어", nextMon, nextMon.plusDays(2), nextMon.plusDays(2)).days.map { it.status })
             .containsExactly(HabitDayStatus.PAUSED, HabitDayStatus.PAUSED, HabitDayStatus.PENDING)
     }
 
     @Test
     fun `지난 날부터 쉬면 못한 날만 쉬는 기간이 되고 남긴 기록은 그대로, 오늘 쉬고 바로 다시 하면 쉰 기록이 남지 않는다`() {
         habitService.add(chatId, "약", HabitScheduleText.parse("08:00"), 0, mon)
-        habitService.done(chatId, "약", mon, null, at(mon, "08:00"))
-        habitService.done(chatId, "약", wed, "늦게", at(wed, "23:00"))
+        checkService.done(chatId, "약", mon, null, at(mon, "08:00"))
+        checkService.done(chatId, "약", wed, "늦게", at(wed, "23:00"))
 
         assertThatThrownBy { habitService.pause(chatId, "약", fri, wed.plusDays(1)) }.hasMessageContaining("오늘이나 지난 날만")
         habitService.pause(chatId, "약", tue, wed.plusDays(1))
 
-        val history = habitService.history(chatId, "약", mon, wed.plusDays(1), wed.plusDays(1))
+        val history = habitQueryService.history(chatId, "약", mon, wed.plusDays(1), wed.plusDays(1))
         assertThat(history.days.map { it.status }).containsExactly(HabitDayStatus.DONE, HabitDayStatus.PAUSED, HabitDayStatus.DONE, HabitDayStatus.PAUSED)
         assertThat(history.days[2].comment).isEqualTo("늦게")
         assertThat(history).extracting("rate", "streak").containsExactly(100, 2)
@@ -215,7 +221,7 @@ class HabitFlowTest(
         habitService.pause(chatId, "운동", wed, wed)
         assertThat(habitService.resume(chatId, "운동", wed).paused).isFalse()
         assertThat(pauseRepository.findAll().map { it.habitId }).doesNotContain(other.id)
-        assertThat(habitService.today(chatId, wed).due.map { it.habit.name }).containsExactly("운동")
+        assertThat(habitQueryService.today(chatId, wed).due.map { it.habit.name }).containsExactly("운동")
     }
 
     @Test
@@ -309,17 +315,17 @@ class HabitFlowTest(
         val habit = habitService.add(chatId, "독서", HabitScheduleText.parse("월수금 21:00"), 0, mon)
         val now = at(mon, "21:00")
 
-        assertThatThrownBy { habitService.undo(chatId, "독서", mon) }.hasMessage("11/30(월) 에 남긴 독서 기록이 없다옹")
-        assertThatThrownBy { habitService.comment(chatId, "독서", mon, "글") }.hasMessageContaining("먼저 완료해줘라옹")
-        assertThatThrownBy { habitService.skip(chatId, "독서", tue, now) }.hasMessage("12/1(화) 은 독서 하는 날이 아니다옹")
-        val checkId = habitService.done(chatId, "독서", mon, null, now).checkId
-        assertThatThrownBy { habitService.skip(chatId, "독서", mon, now) }.hasMessage("11/30(월) 독서 은 이미 했다옹 (되돌리려면 undo)")
+        assertThatThrownBy { checkService.undo(chatId, "독서", mon) }.hasMessage("11/30(월) 에 남긴 독서 기록이 없다옹")
+        assertThatThrownBy { checkService.comment(chatId, "독서", mon, "글") }.hasMessageContaining("먼저 완료해줘라옹")
+        assertThatThrownBy { checkService.skip(chatId, "독서", tue, now) }.hasMessage("12/1(화) 은 독서 하는 날이 아니다옹")
+        val checkId = checkService.done(chatId, "독서", mon, null, now).checkId
+        assertThatThrownBy { checkService.skip(chatId, "독서", mon, now) }.hasMessage("11/30(월) 독서 은 이미 했다옹 (되돌리려면 undo)")
 
-        val again = habitService.doneByCheck(chatId, checkId, now.plusHours(1))
+        val again = checkService.doneByCheck(chatId, checkId, now.plusHours(1))
         assertThat(again.doneAt!!.toInstant()).isEqualTo(now.toInstant())
-        assertThat(habitService.skipByCheck(chatId, checkId, now).status).isEqualTo(HabitCheckStatus.DONE)
-        assertThatThrownBy { habitService.doneByCheck(999L, checkId, now) }.hasMessage("없는 습관 기록이다옹: #$checkId")
-        assertThat(habitService.replyToReminder(chatId, 12345, "글", now)).isNull()
+        assertThat(checkService.skipByCheck(chatId, checkId, now).status).isEqualTo(HabitCheckStatus.DONE)
+        assertThatThrownBy { checkService.doneByCheck(999L, checkId, now) }.hasMessage("없는 습관 기록이다옹: #$checkId")
+        assertThat(checkService.replyToReminder(chatId, 12345, "글", now)).isNull()
 
         habitService.delete(chatId, "${habit.id}")
         assertThat(checkRepository.count() + scheduleRepository.count()).isZero()
@@ -328,11 +334,11 @@ class HabitFlowTest(
     @Test
     fun `기록은 기간이 거꾸로거나 400일을 넘으면 거절하고, 최장 연속은 보여 주는 기간 전부터 센다`() {
         habitService.add(chatId, "약", HabitScheduleText.parse("08:00"), 0, mon)
-        listOf(0L, 1L, 3L).forEach { habitService.done(chatId, "약", mon.plusDays(it), null, at(mon.plusDays(it), "08:00")) }
+        listOf(0L, 1L, 3L).forEach { checkService.done(chatId, "약", mon.plusDays(it), null, at(mon.plusDays(it), "08:00")) }
 
-        assertThatThrownBy { habitService.history(chatId, "약", tue, mon, tue) }.hasMessage("끝 날짜(2026-11-30)가 시작 날짜(2026-12-01)보다 앞이다옹")
-        assertThatThrownBy { habitService.history(chatId, "약", mon.minusDays(401), mon, mon) }.hasMessage("기록은 한 번에 400일까지 볼 수 있다옹")
-        assertThat(habitService.history(chatId, "약", wed, fri, fri)).extracting("done", "counted", "rate", "streak", "bestStreak").containsExactly(1, 2, 50, 1, 2)
-        assertThat(habitService.histories(chatId, mon, tue, fri).single().rate).isEqualTo(100)
+        assertThatThrownBy { habitQueryService.history(chatId, "약", tue, mon, tue) }.hasMessage("끝 날짜(2026-11-30)가 시작 날짜(2026-12-01)보다 앞이다옹")
+        assertThatThrownBy { habitQueryService.history(chatId, "약", mon.minusDays(401), mon, mon) }.hasMessage("기록은 한 번에 400일까지 볼 수 있다옹")
+        assertThat(habitQueryService.history(chatId, "약", wed, fri, fri)).extracting("done", "counted", "rate", "streak", "bestStreak").containsExactly(1, 2, 50, 1, 2)
+        assertThat(habitQueryService.histories(chatId, mon, tue, fri).single().rate).isEqualTo(100)
     }
 }
