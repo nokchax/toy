@@ -41,7 +41,12 @@ import java.time.format.DateTimeParseException
 @SpringBootTest
 @ActiveProfiles("test")
 class LedgerToolsTest(
-    @Autowired private val tools: LedgerTools,
+    @Autowired private val paymentTools: LedgerPaymentTools,
+    @Autowired private val questionTools: LedgerQuestionTools,
+    @Autowired private val categoryTools: LedgerCategoryTools,
+    @Autowired private val tagTools: LedgerTagTools,
+    @Autowired private val templateTools: LedgerTemplateTools,
+    @Autowired private val reportTools: LedgerReportTools,
     @Autowired private val merchantRepository: LedgerMerchantRepository,
     @Autowired private val transactionRepository: LedgerTransactionRepository,
     @Autowired private val itemRepository: LedgerItemRepository,
@@ -69,13 +74,13 @@ class LedgerToolsTest(
         val saved = transactionRepository.save(payment)
         itemRepository.save(LedgerItem(saved.id, "볼펜 0.7", 2, null, "문화생활", null, null, LedgerItemSource.ANSWER))
 
-        assertThat(tools.categories()).contains("생활용품 > 필기구", "보험").doesNotContain("생활용품")
+        assertThat(categoryTools.categories()).contains("생활용품 > 필기구", "보험").doesNotContain("생활용품")
 
-        val changed = tools.recategorize(saved.id, "생활용품 > 필기구")
+        val changed = paymentTools.recategorize(saved.id, "생활용품 > 필기구")
 
         assertThat(changed.category).isEqualTo(Category("생활용품", "필기구"))
         assertThat(itemRepository.findAll().single().category).isEqualTo(Category("생활용품", "필기구"))
-        assertThatThrownBy { tools.recategorize(saved.id, "없는 분류") }.isInstanceOf(BotException::class.java).hasMessageContaining("없는 분류")
+        assertThatThrownBy { paymentTools.recategorize(saved.id, "없는 분류") }.isInstanceOf(BotException::class.java).hasMessageContaining("없는 분류")
 
         itemRepository.deleteAll()
         transactionRepository.deleteAll()
@@ -85,16 +90,16 @@ class LedgerToolsTest(
     @Test
     fun `품목을 통째로 바꾸고, 이름 · 개당 금액이 같은 품목은 한 줄로 합친다`() {
         val saved = payment()
-        val pen = LedgerTools.ItemInput("볼펜 0.7", null, BigDecimal("2100"), "생활용품 > 필기구", null)
-        val discounted = LedgerTools.ItemInput("유니볼 원", 1, BigDecimal("750"), "생활용품 > 필기구", null)
+        val pen = ItemInput("볼펜 0.7", null, BigDecimal("2100"), "생활용품 > 필기구", null)
+        val discounted = ItemInput("유니볼 원", 1, BigDecimal("750"), "생활용품 > 필기구", null)
 
-        val changed = tools.updateItems(
+        val changed = paymentTools.updateItems(
             saved.id,
             listOf(
                 pen,
-                LedgerTools.ItemInput("유니볼 원", 1, BigDecimal("1800"), "생활용품 > 필기구", null),
+                ItemInput("유니볼 원", 1, BigDecimal("1800"), "생활용품 > 필기구", null),
                 pen,
-                LedgerTools.ItemInput("유니볼 원", 2, BigDecimal("3600"), "생활용품 > 필기구", null),
+                ItemInput("유니볼 원", 2, BigDecimal("3600"), "생활용품 > 필기구", null),
                 discounted,
                 discounted,
             ),
@@ -106,8 +111,8 @@ class LedgerToolsTest(
             Triple("유니볼 원", 2, 1500),
         )
         assertThat(changed.category).isEqualTo(Category("생활용품", "필기구"))
-        assertThatThrownBy { tools.updateItems(saved.id, listOf(pen.copy(category = "없는 분류"))) }.hasMessageContaining("없는 분류")
-        assertThatThrownBy { tools.updateItems(saved.id, emptyList()) }.isInstanceOf(BotException::class.java)
+        assertThatThrownBy { paymentTools.updateItems(saved.id, listOf(pen.copy(category = "없는 분류"))) }.hasMessageContaining("없는 분류")
+        assertThatThrownBy { paymentTools.updateItems(saved.id, emptyList()) }.isInstanceOf(BotException::class.java)
         cleanUp()
     }
 
@@ -116,14 +121,14 @@ class LedgerToolsTest(
         val saved = payment()
         val question = questionRepository.save(LedgerQuestion(100L, saved.id, ZonedDateTime.now()))
 
-        assertThat(tools.cancelTransaction(saved.id).canceledAt).isNotNull()
+        assertThat(paymentTools.cancelTransaction(saved.id).canceledAt).isNotNull()
         assertThat(questionRepository.findById(question.id).orElseThrow().status).isEqualTo(LedgerQuestionStatus.CANCELED)
-        assertThatThrownBy { tools.cancelTransaction(saved.id) }.hasMessageContaining("이미 취소된")
-        assertThatThrownBy { tools.reask(saved.id) }.hasMessageContaining("취소된 결제")
+        assertThatThrownBy { paymentTools.cancelTransaction(saved.id) }.hasMessageContaining("이미 취소된")
+        assertThatThrownBy { questionTools.reask(saved.id) }.hasMessageContaining("취소된 결제")
 
-        assertThat(tools.restoreTransaction(saved.id).canceledAt).isNull()
-        assertThat(tools.reask(saved.id).status).isEqualTo(LedgerQuestionStatus.WAITING)
-        assertThatThrownBy { tools.reask(saved.id) }.hasMessageContaining("답을 기다리는")
+        assertThat(paymentTools.restoreTransaction(saved.id).canceledAt).isNull()
+        assertThat(questionTools.reask(saved.id).status).isEqualTo(LedgerQuestionStatus.WAITING)
+        assertThatThrownBy { questionTools.reask(saved.id) }.hasMessageContaining("답을 기다리는")
         cleanUp()
     }
 
@@ -133,15 +138,15 @@ class LedgerToolsTest(
         itemRepository.save(LedgerItem(saved.id, "볼펜", 1, null, "생활용품", "필기구", null, LedgerItemSource.MANUAL))
         questionRepository.save(LedgerQuestion(100L, saved.id, ZonedDateTime.now()))
 
-        val deleted = tools.deleteTransaction(saved.id)
+        val deleted = paymentTools.deleteTransaction(saved.id)
 
         assertThat(deleted.rawMessageId).isNull()
         assertThat(deleted.payment.payment.merchant).isEqualTo("맥스 스토어")
         assertThat(transactionRepository.findAll()).isEmpty()
         assertThat(itemRepository.findAll()).isEmpty()
         assertThat(questionRepository.findAll()).isEmpty()
-        assertThatThrownBy { tools.deleteTransaction(saved.id) }.hasMessageContaining("없는 결제")
-        assertThatThrownBy { tools.restoreDeleted(999) }.hasMessageContaining("없는 원문")
+        assertThatThrownBy { paymentTools.deleteTransaction(saved.id) }.hasMessageContaining("없는 결제")
+        assertThatThrownBy { paymentTools.restoreDeleted(999) }.hasMessageContaining("없는 원문")
         cleanUp()
     }
 
@@ -149,7 +154,7 @@ class LedgerToolsTest(
     fun `요약은 트랜잭션 프록시를 거쳐 불러도 된다 (예전에는 clock 이 null 이라 실패)`() {
         payment()
 
-        assertThat(tools.summary().month.amount).isEqualByComparingTo("18100")
+        assertThat(reportTools.summary().month.amount).isEqualByComparingTo("18100")
         cleanUp()
     }
 
@@ -158,14 +163,14 @@ class LedgerToolsTest(
         val saved = payment()
         val question = questionRepository.save(LedgerQuestion(100L, saved.id, ZonedDateTime.now()))
 
-        assertThat(tools.answerQuestion(question.id, "볼펜 두 자루").status).isEqualTo(LedgerQuestionStatus.ANSWERED)
+        assertThat(questionTools.answerQuestion(question.id, "볼펜 두 자루").status).isEqualTo(LedgerQuestionStatus.ANSWERED)
         assertThat(questionRepository.findById(question.id).orElseThrow().answerText).isEqualTo("볼펜 두 자루")
 
-        val manual = tools.addManual("김밥천국", BigDecimal("9000"), listOf(LedgerTools.ItemInput("김치찌개", null, BigDecimal("9000"), "식비 > 외식", null)))
+        val manual = paymentTools.addManual("김밥천국", BigDecimal("9000"), listOf(ItemInput("김치찌개", null, BigDecimal("9000"), "식비 > 외식", null)))
         assertThat(manual.payment.merchant).isEqualTo("김밥천국")
         assertThat(manual.items.single().category).isEqualTo(Category("식비", "외식"))
-        assertThatThrownBy { tools.addManual("x", BigDecimal.ZERO, emptyList()) }.hasMessageContaining("금액")
-        assertThatThrownBy { tools.addManual("x", BigDecimal.ONE, listOf(LedgerTools.ItemInput("y", null, null, "없는 분류", null))) }.hasMessageContaining("없는 분류")
+        assertThatThrownBy { paymentTools.addManual("x", BigDecimal.ZERO, emptyList()) }.hasMessageContaining("금액")
+        assertThatThrownBy { paymentTools.addManual("x", BigDecimal.ONE, listOf(ItemInput("y", null, null, "없는 분류", null))) }.hasMessageContaining("없는 분류")
         cleanUp()
     }
 
@@ -173,21 +178,21 @@ class LedgerToolsTest(
     fun `질문이 없던 결제도 다시 물을 수 있다`() {
         val saved = payment()
 
-        assertThat(tools.reask(saved.id).status).isEqualTo(LedgerQuestionStatus.WAITING)
+        assertThat(questionTools.reask(saved.id).status).isEqualTo(LedgerQuestionStatus.WAITING)
         assertThat(questionRepository.findByTransactionId(saved.id)).isNotNull()
         cleanUp()
     }
 
     @Test
     fun `분류를 더하고 지우면 품목은 옮기고, 다시 물은 질문은 건너뛸 수 있다`() {
-        assertThat(tools.addCategory("취미", "보드게임")).contains("취미", "취미 > 보드게임")
-        assertThat(tools.deleteCategory("취미", "보드게임")).isEqualTo("취미")
-        assertThat(tools.deleteCategory("취미", null)).isEqualTo("기타")
-        assertThatThrownBy { tools.deleteCategory("취미", null) }.isInstanceOf(BotException::class.java)
+        assertThat(categoryTools.addCategory("취미", "보드게임")).contains("취미", "취미 > 보드게임")
+        assertThat(categoryTools.deleteCategory("취미", "보드게임")).isEqualTo("취미")
+        assertThat(categoryTools.deleteCategory("취미", null)).isEqualTo("기타")
+        assertThatThrownBy { categoryTools.deleteCategory("취미", null) }.isInstanceOf(BotException::class.java)
 
         val saved = payment()
-        val question = tools.reask(saved.id)
-        assertThat(tools.skipQuestion(question.id).status).isEqualTo(LedgerQuestionStatus.SKIPPED)
+        val question = questionTools.reask(saved.id)
+        assertThat(questionTools.skipQuestion(question.id).status).isEqualTo(LedgerQuestionStatus.SKIPPED)
         cleanUp()
     }
 
@@ -196,29 +201,29 @@ class LedgerToolsTest(
         val saved = payment()
         val today = LocalDate.now(clock)
 
-        val tag = tools.createTag("#공주여행", today.minusDays(1).toString(), today.plusDays(1).toString())
+        val tag = tagTools.createTag("#공주여행", today.minusDays(1).toString(), today.plusDays(1).toString())
         assertThat(tag.name).isEqualTo("공주여행")
         assertThat(tag.added).isEqualTo(1)
 
-        val manual = tools.addManual("공산성 매점", BigDecimal("3000"), listOf(LedgerTools.ItemInput("생수", null, BigDecimal("3000"), "식비 > 외식", null)))
+        val manual = paymentTools.addManual("공산성 매점", BigDecimal("3000"), listOf(ItemInput("생수", null, BigDecimal("3000"), "식비 > 외식", null)))
         assertThat(manual.tags).containsExactly("공주여행")
 
-        val report = tools.tagReport("공주여행")
+        val report = tagTools.tagReport("공주여행")
         assertThat(report.total.amount).isEqualByComparingTo("21100")
         assertThat(report.payments.map { it.merchant }).containsExactly("맥스 스토어", "공산성 매점")
         assertThat(report.categories.map { it.major }).containsExactly("미분류", "식비")
-        assertThat(tools.transactions(7).map { it.tags }).containsOnly(listOf("공주여행"))
+        assertThat(paymentTools.transactions(7).map { it.tags }).containsOnly(listOf("공주여행"))
 
-        tools.untagTransaction(saved.id, "공주여행")
-        assertThat(tools.tagReport("공주여행").total.amount).isEqualByComparingTo("3000")
-        assertThatThrownBy { tools.untagTransaction(saved.id, "공주여행") }.hasMessageContaining("태그가 없다")
-        assertThat(tools.tagTransaction(saved.id, "출장").added).isEqualTo(1)
-        assertThat(tools.tags().map { it.name to it.total.amount.toInt() }).containsExactly("출장" to 18100, "공주여행" to 3000)
-        assertThatThrownBy { tools.createTag("공주 여행", null, null) }.hasMessageContaining("띄어쓰기")
+        tagTools.untagTransaction(saved.id, "공주여행")
+        assertThat(tagTools.tagReport("공주여행").total.amount).isEqualByComparingTo("3000")
+        assertThatThrownBy { tagTools.untagTransaction(saved.id, "공주여행") }.hasMessageContaining("태그가 없다")
+        assertThat(tagTools.tagTransaction(saved.id, "출장").added).isEqualTo(1)
+        assertThat(tagTools.tags().map { it.name to it.total.amount.toInt() }).containsExactly("출장" to 18100, "공주여행" to 3000)
+        assertThatThrownBy { tagTools.createTag("공주 여행", null, null) }.hasMessageContaining("띄어쓰기")
 
-        assertThat(tools.deleteTag("공주여행")).isEqualTo(1)
-        tools.deleteTransaction(saved.id)
-        assertThat(tools.tags().single().total.count).isZero()
+        assertThat(tagTools.deleteTag("공주여행")).isEqualTo(1)
+        paymentTools.deleteTransaction(saved.id)
+        assertThat(tagTools.tags().single().total.count).isZero()
         assertThat(transactionTagRepository.findAll()).isEmpty()
         assertThat(transactionRepository.findAll().map { it.amount.toInt() }).containsExactly(3000)
         cleanUp()
@@ -229,34 +234,34 @@ class LedgerToolsTest(
         val saved = payment()
         val station = merchantRepository.save(LedgerMerchant(100L, "풍덕천주유소", "풍덕천주유소").apply { remember(Category("교통/차량", "주유")) })
 
-        val changed = tools.editPayment(saved.id, " 풍덕천주유소 ", "현금")
+        val changed = paymentTools.editPayment(saved.id, " 풍덕천주유소 ", "현금")
 
         assertThat(changed.payment.merchant).isEqualTo("풍덕천주유소")
         assertThat(changed.payment.paymentMethod).isEqualTo("현금")
         assertThat(changed.category).isEqualTo(Category("교통/차량", "주유"))
         assertThat(transactionRepository.findById(saved.id).orElseThrow().merchantId).isEqualTo(station.id)
 
-        assertThat(tools.editPayment(saved.id, null, "").payment.paymentMethod).isNull()
-        assertThat(tools.editPayment(saved.id, "손세차장", null).payment.merchant).isEqualTo("손세차장")
+        assertThat(paymentTools.editPayment(saved.id, null, "").payment.paymentMethod).isNull()
+        assertThat(paymentTools.editPayment(saved.id, "손세차장", null).payment.merchant).isEqualTo("손세차장")
         assertThat(merchantRepository.findAll().map { it.rawName }).contains("손세차장")
-        assertThatThrownBy { tools.editPayment(saved.id, null, null) }.isInstanceOf(BotException::class.java).hasMessageContaining("바꿀 가게나 결제수단")
-        assertThatThrownBy { tools.editPayment(saved.id, null, "가".repeat(33)) }.isInstanceOf(BotException::class.java).hasMessageContaining("32자")
+        assertThatThrownBy { paymentTools.editPayment(saved.id, null, null) }.isInstanceOf(BotException::class.java).hasMessageContaining("바꿀 가게나 결제수단")
+        assertThatThrownBy { paymentTools.editPayment(saved.id, null, "가".repeat(33)) }.isInstanceOf(BotException::class.java).hasMessageContaining("32자")
         cleanUp()
     }
 
     @Test
     fun `새 형식 초안을 승인하면 approved 만, 거절하면 rejected 만 돌려준다`() {
-        val approved = tools.answerTemplate(proposal("새카드 {amount}원 {merchant}", "새카드 100원 가게").id, true)
+        val approved = templateTools.answerTemplate(proposal("새카드 {amount}원 {merchant}", "새카드 100원 가게").id, true)
         assertThat(approved.approved?.template?.pattern).isEqualTo("새카드 {amount}원 {merchant}")
         assertThat(approved.rejected).isNull()
 
         val waiting = proposal("헌카드 {amount}원 {merchant}", "헌카드 100원 가게")
-        assertThat(tools.templates().openProposals.map { it.id }).containsExactly(waiting.id)
-        val rejected = tools.answerTemplate(waiting.id, false)
+        assertThat(templateTools.templates().openProposals.map { it.id }).containsExactly(waiting.id)
+        val rejected = templateTools.answerTemplate(waiting.id, false)
         assertThat(rejected.approved).isNull()
         assertThat(rejected.rejected?.status).isEqualTo(LedgerTemplateProposalStatus.REJECTED)
 
-        approved.approved?.template?.let { tools.deleteTemplate(it.id) }
+        approved.approved?.template?.let { templateTools.deleteTemplate(it.id) }
         cleanUp()
         proposalRepository.deleteAll()
         rawMessageRepository.deleteAll()
@@ -264,9 +269,9 @@ class LedgerToolsTest(
 
     @Test
     fun `한 달 결산은 달이 없으면 이번 달, 있으면 그 달을 본다`() {
-        assertThat(tools.monthReport(null).month).isEqualTo(YearMonth.now(clock))
-        assertThat(tools.monthReport("2026-11").month).isEqualTo(YearMonth.of(2026, 11))
-        assertThatThrownBy { tools.monthReport("11월") }.isInstanceOf(DateTimeParseException::class.java)
+        assertThat(reportTools.monthReport(null).month).isEqualTo(YearMonth.now(clock))
+        assertThat(reportTools.monthReport("2026-11").month).isEqualTo(YearMonth.of(2026, 11))
+        assertThatThrownBy { reportTools.monthReport("11월") }.isInstanceOf(DateTimeParseException::class.java)
     }
 
     private fun proposal(pattern: String, body: String): LedgerTemplateProposal {
