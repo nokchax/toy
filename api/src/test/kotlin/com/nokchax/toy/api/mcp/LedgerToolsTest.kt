@@ -10,12 +10,19 @@ import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
 import com.nokchax.toy.common.domain.ledger.LedgerQuestion
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
+import com.nokchax.toy.common.domain.ledger.LedgerRawMessage
+import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
+import com.nokchax.toy.common.domain.ledger.LedgerRawSource
 import com.nokchax.toy.common.domain.ledger.LedgerTagRepository
+import com.nokchax.toy.common.domain.ledger.LedgerTemplateProposal
+import com.nokchax.toy.common.domain.ledger.LedgerTemplateProposalRepository
+import com.nokchax.toy.common.domain.ledger.LedgerTemplateProposalStatus
 import com.nokchax.toy.common.domain.ledger.LedgerTransaction
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionTagRepository
 import com.nokchax.toy.common.exception.BotException
+import com.nokchax.toy.common.function.sha256
 import com.nokchax.toy.common.ledger.category.resetTestCategories
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -27,7 +34,9 @@ import org.springframework.test.context.ActiveProfiles
 import java.math.BigDecimal
 import java.time.Clock
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZonedDateTime
+import java.time.format.DateTimeParseException
 
 @SpringBootTest
 @ActiveProfiles("test")
@@ -41,6 +50,8 @@ class LedgerToolsTest(
     @Autowired private val transactionTagRepository: LedgerTransactionTagRepository,
     @Autowired private val clock: Clock,
     @Autowired private val categoryRepository: LedgerCategoryRepository,
+    @Autowired private val proposalRepository: LedgerTemplateProposalRepository,
+    @Autowired private val rawMessageRepository: LedgerRawMessageRepository,
 ) {
     @BeforeEach
     fun categories() {
@@ -231,6 +242,36 @@ class LedgerToolsTest(
         assertThatThrownBy { tools.editPayment(saved.id, null, null) }.isInstanceOf(BotException::class.java).hasMessageContaining("바꿀 가게나 결제수단")
         assertThatThrownBy { tools.editPayment(saved.id, null, "가".repeat(33)) }.isInstanceOf(BotException::class.java).hasMessageContaining("32자")
         cleanUp()
+    }
+
+    @Test
+    fun `새 형식 초안을 승인하면 approved 만, 거절하면 rejected 만 돌려준다`() {
+        val approved = tools.answerTemplate(proposal("새카드 {amount}원 {merchant}", "새카드 100원 가게").id, true)
+        assertThat(approved.approved?.template?.pattern).isEqualTo("새카드 {amount}원 {merchant}")
+        assertThat(approved.rejected).isNull()
+
+        val waiting = proposal("헌카드 {amount}원 {merchant}", "헌카드 100원 가게")
+        assertThat(tools.templates().openProposals.map { it.id }).containsExactly(waiting.id)
+        val rejected = tools.answerTemplate(waiting.id, false)
+        assertThat(rejected.approved).isNull()
+        assertThat(rejected.rejected?.status).isEqualTo(LedgerTemplateProposalStatus.REJECTED)
+
+        approved.approved?.template?.let { tools.deleteTemplate(it.id) }
+        cleanUp()
+        proposalRepository.deleteAll()
+        rawMessageRepository.deleteAll()
+    }
+
+    @Test
+    fun `한 달 결산은 달이 없으면 이번 달, 있으면 그 달을 본다`() {
+        assertThat(tools.monthReport(null).month).isEqualTo(YearMonth.now(clock))
+        assertThat(tools.monthReport("2026-11").month).isEqualTo(YearMonth.of(2026, 11))
+        assertThatThrownBy { tools.monthReport("11월") }.isInstanceOf(DateTimeParseException::class.java)
+    }
+
+    private fun proposal(pattern: String, body: String): LedgerTemplateProposal {
+        val raw = rawMessageRepository.save(LedgerRawMessage(100L, LedgerRawSource.entries.first(), null, body, body.sha256(), ZonedDateTime.now(clock)))
+        return proposalRepository.save(LedgerTemplateProposal(100L, raw.id, "새 형식", pattern, null, true))
     }
 
     private fun payment(): LedgerTransaction {
