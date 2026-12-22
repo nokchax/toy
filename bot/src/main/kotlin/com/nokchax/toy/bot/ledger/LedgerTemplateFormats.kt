@@ -14,9 +14,6 @@ import com.nokchax.toy.common.ledger.template.TemplatePreview
 import com.nokchax.toy.common.ledger.template.TemplateView
 
 object LedgerTemplateFormats {
-    private const val BODY_LENGTH = 400
-    private const val LIST_PATTERN_LENGTH = 80
-
     fun proposal(p: ProposalView): String = buildString {
         appendLine("🆕 새 알림 형식이다옹. 이 템플릿을 추가할까옹?")
         appendLine()
@@ -36,37 +33,16 @@ object LedgerTemplateFormats {
 
     fun preview(preview: TemplatePreview?): String = when {
         preview == null -> "👀 읽은 결과 없음"
-
         !preview.payment -> "👀 결제가 아닌 알림으로 보고 무시한다옹"
-
-        else -> buildString {
-            append("👀 이렇게 읽는다옹: ")
-            append(
-                when {
-                    preview.withdrawal -> "출금"
-                    preview.kind == PaymentKind.CANCEL -> "결제 취소"
-                    else -> "결제"
-                },
-            )
-            append(" · ${preview.merchant} ${preview.amount?.money(preview.currency ?: "KRW")}")
-            preview.paymentMethod?.let { append(" · $it") }
-            preview.paidAt?.let { append(" · ${it.format(TIME)}") }
-            preview.installmentMonths?.takeIf { it > 0 }?.let { append(" · ${it}개월") }
-        }
+        else -> "👀 이렇게 읽는다옹: ${readAs(preview)}"
     }
 
     fun failed(p: ProposalView): String = "⚠️ 새 알림 형식인데 템플릿 초안을 만들지 못했다옹 (원문 #${p.rawMessageId} · FAILED)\n" +
         "${p.error.orEmpty()}\n\n${p.body.orEmpty().ellipsis(BODY_LENGTH)}\n\nMCP ledger_add_template 로 넣고 reprocess_ledger 로 다시 처리하면 된다옹"
 
     fun approved(a: ApprovedTemplate): String = buildString {
-        append("✅ 템플릿 #${a.template.id} ${a.template.name} 를 추가했다옹\n")
-        append(
-            when {
-                a.transactionId != null -> "📨 원문 #${a.proposal.rawMessageId} → 결제 #${a.transactionId} 로 넣었다옹"
-                a.rawStatus == LedgerParseStatus.PARSED -> "📨 원문 #${a.proposal.rawMessageId} → 처리했다옹 (취소 등)"
-                else -> "📨 원문 #${a.proposal.rawMessageId} → ${a.rawStatus}${a.rawError?.let { " ($it)" } ?: ""}"
-            },
-        )
+        append("✅ 템플릿 #${a.template.id} ${a.template.name} 를 추가했다옹")
+        append("\n📨 원문 #${a.proposal.rawMessageId} → ${processed(a)}")
         if (a.otherProcessed > 0) append("\n같은 형식을 기다리던 원문 ${a.otherProcessed}건도 처리했다옹")
     }
 
@@ -90,4 +66,27 @@ object LedgerTemplateFormats {
     }
 
     fun filter(type: String, filter: FilterView?): String = filter?.let { "🚦 $type 필터: ${it.values.joinToString(", ")}" } ?: "🚦 $type 필터를 지웠다옹"
+
+    private fun readAs(preview: TemplatePreview): String = listOfNotNull(
+        kind(preview),
+        "${preview.merchant} ${preview.amount?.money(preview.currency ?: "KRW")}",
+        preview.paymentMethod,
+        preview.paidAt?.format(TIME),
+        preview.installmentMonths?.takeIf { it > 0 }?.let { "${it}개월" },
+    ).joinToString(" · ")
+
+    private fun kind(preview: TemplatePreview): String = when {
+        preview.withdrawal -> "출금"
+        preview.kind == PaymentKind.CANCEL -> "결제 취소"
+        else -> "결제"
+    }
+
+    private fun processed(a: ApprovedTemplate): String = when {
+        a.transactionId != null -> "결제 #${a.transactionId} 로 넣었다옹"
+        a.rawStatus == LedgerParseStatus.PARSED -> "처리했다옹 (취소 등)"
+        else -> "${a.rawStatus}${a.rawError?.let { " ($it)" } ?: ""}"
+    }
+
+    private const val BODY_LENGTH = 400
+    private const val LIST_PATTERN_LENGTH = 80
 }
