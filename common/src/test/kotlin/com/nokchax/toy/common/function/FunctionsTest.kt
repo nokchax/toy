@@ -37,4 +37,23 @@ class FunctionsTest {
         assertThat("  ".trimToNull()).isNull()
         assertThat(null.trimToNull()).isNull()
     }
+
+    @Test
+    fun `yyyy-MM 이 아닌 달은 null 이다`() {
+        assertThat("2026-12".toYearMonthOrNull()).isEqualTo(YearMonth.of(2026, 12))
+        assertThat("2026-13".toYearMonthOrNull()).isNull()
+        assertThat("".toYearMonthOrNull()).isNull()
+    }
+
+    @Test
+    fun `달과 날짜를 한국어로 적는다`() {
+        assertThat(YearMonth.of(2026, 12).toKoreanText()).isEqualTo("2026년 12월")
+        assertThat(LocalDate.of(2026, 12, 25).toKoreanText()).isEqualTo("12월 25일 금요일")
+    }
+
+    @Test
+    fun `첫 글자는 앞 공백을 빼고, 글자가 없으면 물음표다`() {
+        assertThat(" 치과".initial()).isEqualTo("치")
+        assertThat(" ".initial()).isEqualTo("?")
+    }
 }
