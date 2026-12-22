@@ -3,6 +3,7 @@ package com.nokchax.toy.bot.ledger
 import com.nokchax.toy.bot.ledger.LedgerFormats.TIME
 import com.nokchax.toy.bot.ledger.LedgerFormats.money
 import com.nokchax.toy.common.domain.ledger.ChatDirection
+import com.nokchax.toy.common.domain.ledger.LedgerMerchant
 import com.nokchax.toy.common.function.ellipsis
 import com.nokchax.toy.common.ledger.chat.ChatLine
 import com.nokchax.toy.common.ledger.item.ItemView
@@ -36,7 +37,7 @@ class ClaudeMessageRouter(
     private fun payment(t: TransactionView): String = listOfNotNull(
         "결제 #${t.id}",
         t.paidAt.format(TIME),
-        "${t.merchant ?: "(가맹점 모름)"} ${t.amount.money(t.currency)}",
+        "${t.merchant ?: LedgerMerchant.UNKNOWN_NAME} ${t.amount.money(t.currency)}",
         t.category?.let { "분류 ${it.label}" },
         items(t.items),
         t.tags.takeIf { it.isNotEmpty() }?.let { tags -> "태그 ${tags.joinToString(" ") { "#$it" }}" },

@@ -9,7 +9,7 @@ import com.nokchax.toy.common.function.thisMonth
 import com.nokchax.toy.common.function.today
 import com.nokchax.toy.common.ledger.ingest.LedgerIngestService
 import com.nokchax.toy.common.ledger.ingest.ReprocessResult
-import com.nokchax.toy.common.ledger.item.LedgerItemService
+import com.nokchax.toy.common.ledger.item.LedgerPaymentService
 import com.nokchax.toy.common.ledger.item.PaymentItems
 import com.nokchax.toy.common.ledger.query.LedgerQueryService
 import com.nokchax.toy.common.ledger.query.RawMessageView
@@ -37,7 +37,7 @@ class LedgerApiController(
     private val ingestService: LedgerIngestService,
     private val questionService: LedgerQuestionService,
     private val summaryService: LedgerSummaryService,
-    private val itemService: LedgerItemService,
+    private val paymentService: LedgerPaymentService,
     private val clock: Clock,
     toyProperties: ToyProperties,
 ) {
@@ -62,7 +62,7 @@ class LedgerApiController(
     fun reprocess(): ReprocessResult = ingestService.reprocess(chatId)
 
     @PatchMapping("/transactions/{id}")
-    fun editTransaction(@PathVariable id: Long, @RequestBody request: EditPaymentRequest): PaymentItems = itemService.editPayment(chatId, id, request.merchant, request.paymentMethod)
+    fun editTransaction(@PathVariable id: Long, @RequestBody request: EditPaymentRequest): PaymentItems = paymentService.editPayment(chatId, id, request.merchant, request.paymentMethod)
 }
 
 data class EditPaymentRequest(

@@ -17,7 +17,7 @@ import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.ledger.category.resetTestCategories
 import com.nokchax.toy.common.ledger.ingest.LedgerIngestService
-import com.nokchax.toy.common.ledger.item.LedgerItemService
+import com.nokchax.toy.common.ledger.item.LedgerPaymentService
 import com.nokchax.toy.common.ledger.item.NewItem
 import com.nokchax.toy.common.ledger.item.PaymentInfo
 import com.nokchax.toy.common.ledger.order.CollectedOrder
@@ -56,7 +56,7 @@ class LedgerOrderFlowTest(
     @Autowired private val rawMessageRepository: LedgerRawMessageRepository,
     @Autowired private val categoryRepository: LedgerCategoryRepository,
     @Autowired private val itemRepository: LedgerItemRepository,
-    @Autowired private val itemService: LedgerItemService,
+    @Autowired private val paymentService: LedgerPaymentService,
 ) {
     @MockitoBean
     private lateinit var sender: TelegramSender
@@ -199,7 +199,7 @@ class LedgerOrderFlowTest(
     fun `찾아보는 사이 결제가 지워졌으면 오류 없이 경고만 남기고 건너뛴다`() {
         val paidAt = pay()
         val lookup = orderService.due(chatId, paidAt.plusMinutes(1)).single()
-        itemService.delete(chatId, lookup.transactionId)
+        paymentService.delete(chatId, lookup.transactionId)
         val events = ListAppender<ILoggingEvent>().apply { start() }
         val logger = LoggerFactory.getLogger(LedgerOrderService::class.java) as Logger
         logger.addAppender(events)

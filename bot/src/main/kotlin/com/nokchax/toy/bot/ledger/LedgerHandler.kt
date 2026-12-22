@@ -17,6 +17,7 @@ import com.nokchax.toy.common.function.today
 import com.nokchax.toy.common.ledger.category.LedgerCategoryService
 import com.nokchax.toy.common.ledger.ingest.LedgerIngestService
 import com.nokchax.toy.common.ledger.item.LedgerItemService
+import com.nokchax.toy.common.ledger.item.LedgerPaymentService
 import com.nokchax.toy.common.ledger.item.PaymentItems
 import com.nokchax.toy.common.ledger.query.LedgerQueryService
 import com.nokchax.toy.common.ledger.question.LedgerQuestionService
@@ -38,6 +39,7 @@ class LedgerHandler(
     private val queryService: LedgerQueryService,
     private val categoryService: LedgerCategoryService,
     private val itemService: LedgerItemService,
+    private val paymentService: LedgerPaymentService,
     private val summaryService: LedgerSummaryService,
     private val ingestService: LedgerIngestService,
     private val answerActions: LedgerAnswerActions,
@@ -117,7 +119,7 @@ class LedgerHandler(
         val transactionId = request.longArg(0, SET_CATEGORY_USAGE)
         val number = request.arg(1, SET_CATEGORY_USAGE)
         val category = categoryService.choices(request.chatId).numbered(number, SET_CATEGORY_USAGE)
-        return paymentReply(itemService.recategorize(request.chatId, transactionId, category), "🏷 분류를 바꿨다옹")
+        return paymentReply(paymentService.recategorize(request.chatId, transactionId, category), "🏷 분류를 바꿨다옹")
     }
 
     @SubCommand("edit", aliases = ["e"], usage = EDIT_USAGE, description = "결제의 가게 · 결제수단 고치기 (결제수단 - 는 지우기)")
@@ -125,7 +127,7 @@ class LedgerHandler(
         val transactionId = request.longArg(0, EDIT_USAGE)
         val value = request.rest(2, EDIT_USAGE)
         val field = PaymentField.from(request.arg(1, EDIT_USAGE)) ?: botError(EDIT_USAGE)
-        val edited = field.edit(itemService, request.chatId, transactionId, value)
+        val edited = field.edit(paymentService, request.chatId, transactionId, value)
         return paymentReply(edited, "✏️ ${field.changed(edited)}")
     }
 
@@ -143,7 +145,7 @@ class LedgerHandler(
 
     @SubCommand("delok", usage = DELETE_OK_USAGE, description = "결제 지우기 확인 (버튼)")
     fun deleteConfirmed(request: BotRequest): TextResponse {
-        val deleted = itemService.delete(request.chatId, request.longArg(0, DELETE_OK_USAGE))
+        val deleted = paymentService.delete(request.chatId, request.longArg(0, DELETE_OK_USAGE))
         return TextResponse(LedgerFormats.deleted(deleted), LedgerFormats.deletedButtons(deleted))
     }
 
@@ -164,14 +166,14 @@ class LedgerHandler(
     @SubCommand("cancel", usage = CANCEL_USAGE, description = "취소로 표시 (합계에서 빠짐. 카드 취소 문자가 안 왔을 때)")
     fun cancel(request: BotRequest): TextResponse {
         val transactionId = request.longArg(0, CANCEL_USAGE)
-        val payment = itemService.cancel(request.chatId, transactionId, clock.now())
+        val payment = paymentService.cancel(request.chatId, transactionId, clock.now())
         return paymentReply(payment, "🚫 취소로 표시했다옹", LedgerFormats.canceledButtons(transactionId))
     }
 
     @SubCommand("uncancel", usage = UNCANCEL_USAGE, description = "취소 표시 되돌리기")
     fun uncancel(request: BotRequest): TextResponse {
         val transactionId = request.longArg(0, UNCANCEL_USAGE)
-        val payment = itemService.restore(request.chatId, transactionId)
+        val payment = paymentService.restore(request.chatId, transactionId)
         return paymentReply(payment, "↩️ 취소를 되돌렸다옹 (다시 물으려면 /lg reask $transactionId)")
     }
 

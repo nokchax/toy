@@ -9,6 +9,7 @@ import com.nokchax.toy.common.ledger.category.LedgerCategoryService
 import com.nokchax.toy.common.ledger.ingest.LedgerIngestService
 import com.nokchax.toy.common.ledger.item.DeletedPayment
 import com.nokchax.toy.common.ledger.item.LedgerItemService
+import com.nokchax.toy.common.ledger.item.LedgerPaymentService
 import com.nokchax.toy.common.ledger.item.NewItem
 import com.nokchax.toy.common.ledger.item.PaymentItems
 import com.nokchax.toy.common.ledger.query.LedgerQueryService
@@ -23,6 +24,7 @@ import java.time.Clock
 class LedgerPaymentTools(
     private val queryService: LedgerQueryService,
     private val itemService: LedgerItemService,
+    private val paymentService: LedgerPaymentService,
     private val categoryService: LedgerCategoryService,
     private val ingestService: LedgerIngestService,
     private val clock: Clock,
@@ -45,7 +47,7 @@ class LedgerPaymentTools(
         @McpToolParam(description = "품목 목록 (하나 이상)") items: List<ItemInput>,
     ): PaymentItems {
         if (amount.signum() <= 0) botError("금액은 0보다 커야 한다옹")
-        val created = itemService.createManual(chatId, merchant, amount, newItems(items), clock.now())
+        val created = paymentService.createManual(chatId, merchant, amount, newItems(items), clock.now())
         return itemService.paymentItems(chatId, created.transactionId)
     }
 
@@ -56,7 +58,7 @@ class LedgerPaymentTools(
     fun recategorize(
         @McpToolParam(description = "결제 id (ledger_transactions 의 id)") transactionId: Long,
         @McpToolParam(description = "ledger_categories 의 이름 하나 (예: \"생활용품 > 필기구\", \"보험\")") category: String,
-    ): PaymentItems = itemService.recategorize(chatId, transactionId, chosenCategory(category, categoryService.choices(chatId)))
+    ): PaymentItems = paymentService.recategorize(chatId, transactionId, chosenCategory(category, categoryService.choices(chatId)))
 
     @McpTool(
         name = "ledger_edit_payment",
@@ -67,7 +69,7 @@ class LedgerPaymentTools(
         @McpToolParam(description = "결제 id (ledger_transactions 의 id)") transactionId: Long,
         @McpToolParam(description = "새 가게 이름 (예: \"풍덕천주유소\"). 안 바꾸면 비운다", required = false) merchant: String?,
         @McpToolParam(description = "새 결제수단 (예: \"현금\", \"신한카드(1234)\", 32자까지). 안 바꾸면 비우고, \"\" 를 주면 지운다", required = false) paymentMethod: String?,
-    ): PaymentItems = itemService.editPayment(chatId, transactionId, merchant, paymentMethod)
+    ): PaymentItems = paymentService.editPayment(chatId, transactionId, merchant, paymentMethod)
 
     @McpTool(
         name = "ledger_update_items",
@@ -85,12 +87,12 @@ class LedgerPaymentTools(
     )
     fun cancelTransaction(
         @McpToolParam(description = "결제 id (ledger_transactions 의 id)") transactionId: Long,
-    ): PaymentItems = itemService.cancel(chatId, transactionId, clock.now())
+    ): PaymentItems = paymentService.cancel(chatId, transactionId, clock.now())
 
     @McpTool(name = "ledger_restore_transaction", description = "ledger_cancel_transaction 으로 잘못 취소한 결제를 되살린다. 닫힌 질문은 그대로라 필요하면 ledger_reask 를 부른다")
     fun restoreTransaction(
         @McpToolParam(description = "결제 id (ledger_transactions 의 id)") transactionId: Long,
-    ): PaymentItems = itemService.restore(chatId, transactionId)
+    ): PaymentItems = paymentService.restore(chatId, transactionId)
 
     @McpTool(
         name = "ledger_delete_transaction",
@@ -100,7 +102,7 @@ class LedgerPaymentTools(
     )
     fun deleteTransaction(
         @McpToolParam(description = "결제 id (ledger_transactions 의 id)") transactionId: Long,
-    ): DeletedPayment = itemService.delete(chatId, transactionId)
+    ): DeletedPayment = paymentService.delete(chatId, transactionId)
 
     @McpTool(name = "ledger_restore_deleted", description = "ledger_delete_transaction 으로 지운 결제를 알림 원문을 다시 처리해 되살린다 (새 결제 id, 질문도 다시 나간다)")
     fun restoreDeleted(

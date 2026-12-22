@@ -160,7 +160,7 @@ class LedgerQuestionService(
             chatId = question.chatId,
             telegramMessageId = question.telegramMessageId,
             status = question.status,
-            merchant = merchant?.displayName ?: "(가맹점 모름)",
+            merchant = merchant?.displayName ?: LedgerMerchant.UNKNOWN_NAME,
             amount = transaction.amount,
             currency = transaction.currency,
             paidAt = transaction.paidAt,
