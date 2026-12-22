@@ -30,7 +30,7 @@ class CrawlScheduler(
     private val running = ConcurrentHashMap.newKeySet<Long>()
 
     @Scheduled(cron = "\${toy.crawl.tick-cron:0 * * * * *}")
-    fun tick() = inJob("crawl") {
+    fun tick() = inJob(JOB) {
         val ids = claimer.claimDue(clock.now())
         if (ids.isNotEmpty()) log.info { "실행할 크롤: $ids" }
 
@@ -38,17 +38,7 @@ class CrawlScheduler(
         val runId = MDC.get(LogFields.RUN_ID)
         ids.filter { running.add(it) }.forEach { id ->
             executor.submit {
-                withLogFields(LogFields.JOB to "crawl", LogFields.RUN_ID to runId, LogFields.CRAWL_ID to id) {
-                    permits.acquire()
-                    try {
-                        runner.run(id)
-                    } catch (e: Exception) {
-                        log.error(e) { "크롤 실행이 죽음" }
-                    } finally {
-                        permits.release()
-                        running.remove(id)
-                    }
-                }
+                withLogFields(LogFields.JOB to JOB, LogFields.RUN_ID to runId, LogFields.CRAWL_ID to id) { run(id) }
             }
         }
     }
@@ -56,5 +46,21 @@ class CrawlScheduler(
     @PreDestroy
     fun shutdown() {
         executor.shutdown()
+    }
+
+    private fun run(crawlId: Long) {
+        permits.acquire()
+        try {
+            runner.run(crawlId)
+        } catch (e: Exception) {
+            log.error(e) { "크롤 실행이 죽음" }
+        } finally {
+            permits.release()
+            running.remove(crawlId)
+        }
+    }
+
+    companion object {
+        private const val JOB = "crawl"
     }
 }
