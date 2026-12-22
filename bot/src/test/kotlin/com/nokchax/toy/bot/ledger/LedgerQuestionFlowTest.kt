@@ -26,6 +26,9 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.bean.override.mockito.MockitoBean
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 @SpringBootTest
 @ActiveProfiles("test")
@@ -46,7 +49,9 @@ class LedgerQuestionFlowTest(
     private var nextMessageId = 500
     private val sentTexts = mutableListOf<String>()
 
-    private fun pay(amount: String, merchant: String = "스타벅스강남점", time: String = "12:34") = ingestService.ingestNotification(chatId, "card", "신한카드(1234)승인 홍*동 ${amount}원 11/29 $time $merchant")
+    private val yesterday = LocalDate.now(ZoneId.of("Asia/Seoul")).minusDays(1).format(DateTimeFormatter.ofPattern("MM/dd"))
+
+    private fun pay(amount: String, merchant: String = "스타벅스강남점", time: String = "12:34") = ingestService.ingestNotification(chatId, "card", "신한카드(1234)승인 홍*동 ${amount}원 $yesterday $time $merchant")
 
     private fun questions() = questionRepository.findAll().sortedBy { it.id }
 
@@ -184,7 +189,7 @@ class LedgerQuestionFlowTest(
     @Test
     fun `결제가 취소되면 질문을 닫는다`() {
         pay("12,500")
-        ingestService.ingestNotification(chatId, "card", "신한카드(1234)승인취소 홍*동 12,500원 11/29 13:00 스타벅스강남점")
+        ingestService.ingestNotification(chatId, "card", "신한카드(1234)승인취소 홍*동 12,500원 $yesterday 13:00 스타벅스강남점")
 
         assertThat(questions().single().status).isEqualTo(LedgerQuestionStatus.CANCELED)
         assertThat(questionDispatcher.sendDue()).isZero()
@@ -213,7 +218,7 @@ class LedgerQuestionFlowTest(
         pay("3,000", merchant = "편의점", time = "12:50")
         questionDispatcher.sendDue()
         answerHandler.handle(chatId, questions().first().telegramMessageId, "아아랑 샌드위치")
-        ingestService.ingestNotification(chatId, "card", "신한카드(1234)승인취소 홍*동 3,000원 11/29 13:00 편의점")
+        ingestService.ingestNotification(chatId, "card", "신한카드(1234)승인취소 홍*동 3,000원 $yesterday 13:00 편의점")
 
         val text = command("/lg list 30").text
 

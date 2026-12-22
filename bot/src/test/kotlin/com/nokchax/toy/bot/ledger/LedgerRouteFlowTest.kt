@@ -25,7 +25,10 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.bean.override.mockito.MockitoBean
+import java.time.LocalDate
+import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 
 @SpringBootTest
 @ActiveProfiles("test")
@@ -53,7 +56,9 @@ class LedgerRouteFlowTest(
     private var nextMessageId = 700
     private var seen: RouteContext? = null
 
-    private fun pay(amount: String, merchant: String, time: String) = ingestService.ingestNotification(chatId, "card", "신한카드(1234)승인 홍*동 ${amount}원 11/30 $time $merchant")
+    private val yesterday = LocalDate.now(ZoneId.of("Asia/Seoul")).minusDays(1).format(DateTimeFormatter.ofPattern("MM/dd"))
+
+    private fun pay(amount: String, merchant: String, time: String) = ingestService.ingestNotification(chatId, "card", "신한카드(1234)승인 홍*동 ${amount}원 $yesterday $time $merchant")
 
     private fun transactionOf(merchant: String) = transactionRepository.findAll().single { merchantRepository.findById(it.merchantId!!).orElseThrow().rawName == merchant }
 

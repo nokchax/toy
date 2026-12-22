@@ -91,7 +91,7 @@ class LedgerFxFlowTest(
         assertThat(krw.amountKrw).isEqualByComparingTo("21000")
         assertThat(foreign.amountKrw).isEqualByComparingTo("7342")
         assertThat(foreign.fxRate).isEqualByComparingTo("1334.9")
-        assertThat(command("/lg list 30").text).contains("합계 28,342원 (외화 환산 포함)", "ANTHROPIC 5.5 USD (≈7,342원)")
+        assertThat(command("/lg list 3650").text).contains("합계 28,342원 (외화 환산 포함)", "ANTHROPIC 5.5 USD (≈7,342원)")
 
         assertThat(fxJob.retryPending()).isZero()
     }
@@ -111,7 +111,7 @@ class LedgerFxFlowTest(
         usd("5.50")
 
         assertThat(transactionRepository.findAll().single().amountKrw).isNull()
-        assertThat(command("/lg list 30").text).contains("합계 0원", "+ 5.5 USD (환산 전)")
+        assertThat(command("/lg list 3650").text).contains("합계 0원", "+ 5.5 USD (환산 전)")
 
         rates.fail = false
         assertThat(fxJob.retryPending()).isEqualTo(1)
