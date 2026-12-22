@@ -1,5 +1,6 @@
 package com.nokchax.toy.bot.ledger
 
+import com.nokchax.toy.common.function.now
 import com.nokchax.toy.common.ledger.category.GuessTask
 import com.nokchax.toy.common.ledger.category.LedgerCategoryGuessService
 import com.nokchax.toy.common.ledger.category.LedgerCategoryService
@@ -8,7 +9,6 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 import java.time.Clock
-import java.time.ZonedDateTime
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
@@ -34,7 +34,7 @@ class LedgerCategoryGuessJob(
 
     private fun guess(task: GuessTask): SweepResult = try {
         val label = interpreter.guessCategory(task.merchant, categoryService.choices(task.chatId))
-        val categorized = guessService.save(task.merchantId, label, ZonedDateTime.now(clock))
+        val categorized = guessService.save(task.merchantId, label, clock.now())
         if (categorized > 0) SweepResult.DONE else SweepResult.SKIPPED
     } catch (e: InterpretException) {
         if (e.retryLater) {
@@ -42,7 +42,7 @@ class LedgerCategoryGuessJob(
             SweepResult.STOP
         } else {
             log.warn { "가게 분류 추정 포기 (${task.merchant}): ${e.message}" }
-            guessService.save(task.merchantId, null, ZonedDateTime.now(clock))
+            guessService.save(task.merchantId, null, clock.now())
             SweepResult.SKIPPED
         }
     }

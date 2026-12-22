@@ -9,12 +9,6 @@ import java.math.BigDecimal
 import kotlin.math.roundToInt
 
 object LedgerSummaryFormats {
-    private const val BAR_WIDTH = 10
-
-    private fun BigDecimal.won() = money("KRW")
-
-    private fun Total.line() = "${amount.won()} (${count}건)"
-
     fun headline(o: Overview): String = "📊 오늘 ${o.today.amount.won()} · 이번 주 ${o.week.amount.won()} · 이번 달 ${o.month.amount.won()}"
 
     fun overview(o: Overview): String = buildString {
@@ -45,17 +39,6 @@ object LedgerSummaryFormats {
         unconverted(r.total.unconverted)
     }
 
-    private fun compare(current: BigDecimal, previous: BigDecimal): String {
-        if (previous.signum() <= 0) return ""
-        val diff = current - previous
-        val percent = (diff.toDouble() / previous.toDouble() * 100).roundToInt()
-        return when {
-            diff.signum() > 0 -> " → +$percent% (${diff.won()} 더)"
-            diff.signum() < 0 -> " → $percent% (${diff.negate().won()} 덜)"
-            else -> " → 같다옹"
-        }
-    }
-
     fun categories(title: String, shares: List<CategoryShare>): String = buildString {
         if (shares.isEmpty()) return@buildString
         append("\n\n$title")
@@ -67,7 +50,24 @@ object LedgerSummaryFormats {
         }
     }
 
+    private fun BigDecimal.won() = money("KRW")
+
+    private fun Total.line() = "${amount.won()} (${count}건)"
+
+    private fun compare(current: BigDecimal, previous: BigDecimal): String {
+        if (previous.signum() <= 0) return ""
+        val diff = current - previous
+        val percent = (diff.toDouble() / previous.toDouble() * 100).roundToInt()
+        return when {
+            diff.signum() > 0 -> " → +$percent% (${diff.won()} 더)"
+            diff.signum() < 0 -> " → $percent% (${diff.negate().won()} 덜)"
+            else -> " → 같다옹"
+        }
+    }
+
     private fun StringBuilder.unconverted(count: Int) {
         if (count > 0) append("\n\n환산 전 외화 결제 ${count}건은 합계에서 빠졌다옹")
     }
+
+    private const val BAR_WIDTH = 10
 }

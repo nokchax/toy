@@ -2,6 +2,7 @@ package com.nokchax.toy.bot.ledger
 
 import com.nokchax.toy.bot.telegram.SendException
 import com.nokchax.toy.bot.telegram.TelegramSender
+import com.nokchax.toy.common.function.now
 import com.nokchax.toy.common.ledger.category.LedgerCategoryService
 import com.nokchax.toy.common.ledger.item.InterpretTask
 import com.nokchax.toy.common.ledger.item.LedgerItemService
@@ -15,7 +16,6 @@ import org.springframework.stereotype.Component
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
-import java.time.ZonedDateTime
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
@@ -30,15 +30,13 @@ class LedgerInterpretJob(
 ) {
     private val log = KotlinLogging.logger {}
     private val lock = ReentrantLock()
+    private var pausedUntil: Instant? = null
+    private var configErrorNotified = false
 
     @Scheduled(fixedDelayString = "\${toy.ledger.interpret-interval:10s}")
     fun sweep() {
         inJob("ledger-interpret") { interpretPending() }
     }
-
-    private var pausedUntil: Instant? = null
-
-    private var configErrorNotified = false
 
     internal fun resume() = lock.withLock {
         pausedUntil = null
@@ -57,23 +55,34 @@ class LedgerInterpretJob(
 
     private fun interpret(task: InterpretTask): SweepResult = try {
         val interpreted = interpreter.interpret(task.payment, task.answer, categoryService.choices(task.chatId))
-        val items = itemService.saveInterpretation(task.questionId, interpreted, ZonedDateTime.now(clock))
-        val text = LedgerFormats.paymentItems(itemService.paymentItems(task.chatId, task.transactionId))
-        task.telegramMessageId?.let { showItems(task, it, text) } ?: announce(task, text)
+        val items = itemService.saveInterpretation(task.questionId, interpreted, clock.now())
+        show(task)
         log.info { "답을 품목 ${items.size}개로 바꿈 (대표 분류는 금액이 가장 큰 품목)" }
         configErrorNotified = false
         SweepResult.DONE
     } catch (e: InterpretException) {
-        if (e.configError) {
-            log.warn { "해석 ${CONFIG_ERROR_PAUSE.toMinutes()}분 쉼 (설정 오류): ${e.message}" }
-            pausedUntil = clock.instant().plus(CONFIG_ERROR_PAUSE)
-            notifyConfigError(task.chatId, e.message ?: "")
-            SweepResult.STOP
-        } else {
-            log.warn { "해석 실패 (다시 시도=${e.retryable}): ${e.message} ${e.cause?.javaClass?.simpleName ?: ""}" }
-            itemService.interpretFailed(task.questionId, e.message ?: "", giveUp = !e.retryable)
-            SweepResult.SKIPPED
-        }
+        if (e.configError) pause(task, e) else fail(task, e)
+    }
+
+    /** 키 · 권한 · 크레딧 오류는 다른 답도 같이 실패하므로 답을 포기하지 않고 쉰다 */
+    private fun pause(task: InterpretTask, e: InterpretException): SweepResult {
+        log.warn { "해석 ${CONFIG_ERROR_PAUSE.toMinutes()}분 쉼 (설정 오류): ${e.message}" }
+        pausedUntil = clock.instant().plus(CONFIG_ERROR_PAUSE)
+        notifyConfigError(task.chatId, e.message ?: "")
+        return SweepResult.STOP
+    }
+
+    private fun fail(task: InterpretTask, e: InterpretException): SweepResult {
+        log.warn { "해석 실패 (다시 시도=${e.retryable}): ${e.message} ${e.cause?.javaClass?.simpleName ?: ""}" }
+        itemService.interpretFailed(task.questionId, e.message ?: "", giveUp = !e.retryable)
+        return SweepResult.SKIPPED
+    }
+
+    /** 질문을 보냈으면 그 메시지를 품목으로 바꾸고, 묻지 않고 주문내역으로 채웠으면 새로 알린다 */
+    private fun show(task: InterpretTask) {
+        val text = LedgerFormats.paymentItems(itemService.paymentItems(task.chatId, task.transactionId))
+        val messageId = task.telegramMessageId
+        if (messageId == null) announce(task, text) else showItems(task, messageId, text)
     }
 
     private fun notifyConfigError(chatId: Long, message: String) {

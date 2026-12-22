@@ -11,26 +11,12 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 object LedgerTagFormats {
-    private val DAY = DateTimeFormatter.ofPattern("MM-dd(E)", Locale.KOREAN)
-    private val PERIOD = DateTimeFormatter.ofPattern("M/d")
-
-    /** 텔레그램 메시지 한도(4096자) 안에 들어가게 보여 줄 결제 수 */
-    private const val MAX_PAYMENTS = 40
-
     const val HELP = "보기: /lg tag 공주여행\n" +
         "기간: /lg tag 공주여행 12/5~12/7 (그 기간 결제에 붙고, 새로 들어오는 결제에도 붙는다)\n" +
         "붙이기 · 떼기: /lg tag add <결제 id> 공주여행 · /lg tag rm <결제 id> 공주여행\n" +
         "지우기: /lg tag del 공주여행 (결제는 그대로)"
 
     fun labels(tags: List<String>): String = tags.joinToString("") { " 🔖$it" }
-
-    private fun period(startsOn: LocalDate?, endsOn: LocalDate?): String = when {
-        startsOn == null || endsOn == null -> ""
-        startsOn == endsOn -> " (${startsOn.format(PERIOD)})"
-        else -> " (${startsOn.format(PERIOD)}~${endsOn.format(PERIOD)})"
-    }
-
-    private fun Total.line() = "${amount.money("KRW")} (${count}건)" + if (unconverted > 0) " + 환산 전 외화 ${unconverted}건" else ""
 
     fun list(tags: List<TagSummary>): String = buildString {
         if (tags.isEmpty()) {
@@ -66,4 +52,18 @@ object LedgerTagFormats {
         if (r.payments.size > MAX_PAYMENTS) append("\n… 외 ${r.payments.size - MAX_PAYMENTS}건")
         append("\n\n상관없는 결제 떼기: /lg tag rm <결제 id> ${r.name}")
     }
+
+    private fun period(startsOn: LocalDate?, endsOn: LocalDate?): String = when {
+        startsOn == null || endsOn == null -> ""
+        startsOn == endsOn -> " (${startsOn.format(PERIOD)})"
+        else -> " (${startsOn.format(PERIOD)}~${endsOn.format(PERIOD)})"
+    }
+
+    private fun Total.line() = "${amount.money("KRW")} (${count}건)" + if (unconverted > 0) " + 환산 전 외화 ${unconverted}건" else ""
+
+    private val DAY = DateTimeFormatter.ofPattern("MM-dd(E)", Locale.KOREAN)
+    private val PERIOD = DateTimeFormatter.ofPattern("M/d")
+
+    /** 텔레그램 메시지 한도(4096자) 안에 들어가게 보여 줄 결제 수 */
+    private const val MAX_PAYMENTS = 40
 }

@@ -2,6 +2,7 @@ package com.nokchax.toy.bot.ledger
 
 import com.nokchax.toy.bot.telegram.SendException
 import com.nokchax.toy.bot.telegram.TelegramSender
+import com.nokchax.toy.common.function.now
 import com.nokchax.toy.common.ledger.item.LedgerItemService
 import com.nokchax.toy.common.ledger.item.PaymentItems
 import com.nokchax.toy.common.ledger.question.LedgerQuestionService
@@ -14,7 +15,6 @@ import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 import java.time.Clock
 import java.time.Duration
-import java.time.ZonedDateTime
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
@@ -36,9 +36,9 @@ class LedgerQuestionDispatcher(
     fun sendDue(): Int {
         if (!sender.enabled) return 0
         return lock.withLock {
-            questionService.due(ZonedDateTime.now(clock)).count {
+            questionService.due(clock.now()).count {
                 withLogFields(LogFields.QUESTION_ID to it.id, LogFields.TRANSACTION_ID to it.transactionId) {
-                    val filled = itemService.fillFromHistory(it.id, ZonedDateTime.now(clock)) ?: return@withLogFields ask(it)
+                    val filled = itemService.fillFromHistory(it.id, clock.now()) ?: return@withLogFields ask(it)
                     announce(it, filled)
                     false
                 }
@@ -58,7 +58,7 @@ class LedgerQuestionDispatcher(
 
     private fun ask(question: QuestionView): Boolean = try {
         val messageId = sender.send(question.chatId, LedgerFormats.question(question), LedgerFormats.questionButtons(question))
-        questionService.markAsked(question.id, messageId, ZonedDateTime.now(clock))
+        questionService.markAsked(question.id, messageId, clock.now())
         log.info { "질문 보냄 (message=$messageId)" }
         true
     } catch (e: SendException) {
@@ -66,7 +66,7 @@ class LedgerQuestionDispatcher(
         if (e.permanent) {
             questionService.giveUp(question.id)
         } else {
-            questionService.retryLater(question.id, ZonedDateTime.now(clock), e.retryAfter ?: RETRY_DELAY)
+            questionService.retryLater(question.id, clock.now(), e.retryAfter ?: RETRY_DELAY)
         }
         false
     }

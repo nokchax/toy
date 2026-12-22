@@ -5,6 +5,7 @@ import com.nokchax.toy.bot.telegram.TelegramSender
 import com.nokchax.toy.common.domain.ledger.LedgerTemplateProposalStatus
 import com.nokchax.toy.common.ledger.template.DraftTarget
 import com.nokchax.toy.common.ledger.template.LedgerTemplateService
+import com.nokchax.toy.common.ledger.template.ProposalView
 import com.nokchax.toy.common.logging.LogFields
 import com.nokchax.toy.common.logging.inJob
 import com.nokchax.toy.common.logging.withLogFields
@@ -38,6 +39,11 @@ class LedgerTemplateDraftJob(
         }
     }
 
+    fun askDrafted(): Int {
+        if (!sender.enabled) return 0
+        return lock.withLock { templateService.toAsk().count { ask(it) } }
+    }
+
     private fun draft(target: DraftTarget): SweepResult {
         val proposal = try {
             templateService.saveDraft(target.rawMessageId, interpreter.draftTemplate(target.body, target.sender))
@@ -54,21 +60,14 @@ class LedgerTemplateDraftJob(
         return SweepResult.DONE
     }
 
-    fun askDrafted(): Int {
-        if (!sender.enabled) return 0
-        return lock.withLock {
-            templateService.toAsk().count { proposal ->
-                try {
-                    val messageId = sender.send(proposal.chatId, LedgerTemplateFormats.proposal(proposal), LedgerTemplateFormats.proposalButtons(proposal))
-                    templateService.markAsked(proposal.id, messageId)
-                    log.info { "새 형식 템플릿 초안 #${proposal.id} 를 물음 (message=$messageId)" }
-                    true
-                } catch (e: SendException) {
-                    log.warn { "템플릿 초안 #${proposal.id} 묻기 실패, 다음에 다시: ${e.message}" }
-                    false
-                }
-            }
-        }
+    private fun ask(proposal: ProposalView): Boolean = try {
+        val messageId = sender.send(proposal.chatId, LedgerTemplateFormats.proposal(proposal), LedgerTemplateFormats.proposalButtons(proposal))
+        templateService.markAsked(proposal.id, messageId)
+        log.info { "새 형식 템플릿 초안 #${proposal.id} 를 물음 (message=$messageId)" }
+        true
+    } catch (e: SendException) {
+        log.warn { "템플릿 초안 #${proposal.id} 묻기 실패, 다음에 다시: ${e.message}" }
+        false
     }
 
     private fun notify(chatId: Long, text: String) {
