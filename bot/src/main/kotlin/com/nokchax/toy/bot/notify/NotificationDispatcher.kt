@@ -6,6 +6,7 @@ import com.nokchax.toy.common.domain.notification.Notification
 import com.nokchax.toy.common.domain.notification.NotificationMessage
 import com.nokchax.toy.common.domain.notification.NotificationRepository
 import com.nokchax.toy.common.domain.notification.NotificationStatus
+import com.nokchax.toy.common.function.now
 import com.nokchax.toy.common.logging.LogFields
 import com.nokchax.toy.common.logging.inJob
 import com.nokchax.toy.common.logging.withLogFields
@@ -15,7 +16,6 @@ import org.springframework.kafka.annotation.KafkaListener
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 import java.time.Clock
-import java.time.ZonedDateTime
 
 @Component
 class NotificationDispatcher(
@@ -32,7 +32,7 @@ class NotificationDispatcher(
     @KafkaListener(topics = [Notification.TOPIC], groupId = "toy-bot", autoStartup = Notification.KAFKA_ENABLED)
     fun onPublished(record: ConsumerRecord<String, String>) = inJob("notification") {
         val notification = Notification.from(record) ?: return@inJob log.info { "알림이 아닌 레코드는 넘긴다: ${record.value()}" }
-        val message = notification.toMessage(ZonedDateTime.now(clock))
+        val message = notification.toMessage(clock.now())
         try {
             if (sender.enabled) deliver(message) else repository.save(message)
         } catch (e: Exception) {
@@ -46,23 +46,29 @@ class NotificationDispatcher(
     fun dispatchPending(): Int {
         if (!sender.enabled) return 0
 
-        return repository.findTop50ByStatusAndNextAttemptAtLessThanEqualOrderById(NotificationStatus.PENDING, ZonedDateTime.now(clock))
+        return repository.findTop50ByStatusAndNextAttemptAtLessThanEqualOrderById(NotificationStatus.PENDING, clock.now())
             .count { withLogFields(LogFields.NOTIFICATION_ID to it.id) { deliver(it) } }
     }
 
     private fun deliver(message: NotificationMessage): Boolean {
-        val sent = try {
-            sender.send(message.chatId, message.body, preview = true)
-            message.markSent(ZonedDateTime.now(clock))
-            log.info { "알림 보냄" }
-            true
-        } catch (e: SendException) {
-            log.warn { "알림 발송 실패 (다시 안 보냄=${e.permanent}): ${e.message}" }
-            if (e.permanent) message.markFailed(e.message ?: "") else message.markRetry(ZonedDateTime.now(clock), e.message ?: "", e.retryAfter)
-            false
-        }
-
+        val sent = send(message)
         repository.save(message)
         return sent
+    }
+
+    private fun send(message: NotificationMessage): Boolean = try {
+        sender.send(message.chatId, message.body, preview = true)
+        message.markSent(clock.now())
+        log.info { "알림 보냄" }
+        true
+    } catch (e: SendException) {
+        log.warn { "알림 발송 실패 (다시 안 보냄=${e.permanent}): ${e.message}" }
+        recordFailure(message, e)
+        false
+    }
+
+    private fun recordFailure(message: NotificationMessage, e: SendException) {
+        val reason = e.message ?: ""
+        if (e.permanent) message.markFailed(reason) else message.markRetry(clock.now(), reason, e.retryAfter)
     }
 }

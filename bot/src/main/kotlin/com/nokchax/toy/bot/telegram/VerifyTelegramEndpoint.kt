@@ -55,32 +55,47 @@ class VerifyTelegramEndpoint(
 
     fun replies(update: JsonNode): List<Map<String, Any?>> {
         val query = update.get("callback_query")
-        if (query != null && !query.isNull) {
-            val message = query.get("message") ?: return emptyList()
-            val chatId = message.path("chat").path("id").asLong()
-            val messageId = message.path("message_id").asInt()
-            val request = BotRequest.parse(query.path("data").asString(), chatId, query.path("from").path("id").asLong(), messageId, query.path("id").asString("cb")) ?: return emptyList()
-            val response = dispatcher.dispatch(request) as? TextResponse ?: return emptyList()
-            return listOf(reply("editMessageText", chatId, messageId, response.text, response.buttons))
-        }
+        if (query != null && !query.isNull) return buttonReplies(query)
 
         val message = update.get("message") ?: return emptyList()
-        val chatId = message.path("chat").path("id").asLong()
-        val text = message.path("text").asString("")
-        if (text.trimStart().startsWith("/")) {
-            val request = BotRequest.parse(text, chatId, message.path("from").path("id").asLong(), message.path("message_id").asInt()) ?: return emptyList()
-            val response = dispatcher.dispatch(request) as? TextResponse ?: return emptyList()
-            return listOf(reply("sendMessage", chatId, null, response.text, response.buttons))
-        }
+        if (message.text().trimStart().startsWith("/")) return commandReplies(message)
+        return answerReplies(message)
+    }
 
+    private fun buttonReplies(query: JsonNode): List<Map<String, Any?>> {
+        val message = query.get("message") ?: return emptyList()
+        val chatId = message.chatId()
+        val messageId = message.messageId()
+        val request = BotRequest.parse(query.path("data").asString(), chatId, query.userId(), messageId, query.path("id").asString("cb")) ?: return emptyList()
+        val response = dispatcher.dispatch(request) as? TextResponse ?: return emptyList()
+        return listOf(reply("editMessageText", chatId, messageId, response.text, response.buttons))
+    }
+
+    private fun commandReplies(message: JsonNode): List<Map<String, Any?>> {
+        val request = BotRequest.parse(message.text(), message.chatId(), message.userId(), message.messageId()) ?: return emptyList()
+        val response = dispatcher.dispatch(request) as? TextResponse ?: return emptyList()
+        return listOf(reply("sendMessage", request.chatId, null, response.text, response.buttons))
+    }
+
+    private fun answerReplies(message: JsonNode): List<Map<String, Any?>> {
+        val chatId = message.chatId()
+        val text = message.text()
         if (!dispatcher.isAllowed(chatId) || text.isBlank()) return emptyList()
-        val replyTo = message.path("reply_to_message").path("message_id").asInt(0).takeIf { it != 0 }
+        val replyTo = message.path("reply_to_message").messageId().takeIf { it != 0 }
         val outcome = answerHandler.handle(chatId, replyTo, text)
         return listOfNotNull(
             outcome.answered?.telegramMessageId?.let { reply("editMessageText", chatId, it, outcome.answeredText ?: LedgerFormats.closed(outcome.answered), outcome.answeredButtons) },
             reply("sendMessage", chatId, null, outcome.reply, outcome.buttons),
         )
     }
+
+    private fun JsonNode.chatId(): Long = path("chat").path("id").asLong()
+
+    private fun JsonNode.userId(): Long = path("from").path("id").asLong()
+
+    private fun JsonNode.messageId(): Int = path("message_id").asInt(0)
+
+    private fun JsonNode.text(): String = path("text").asString("")
 
     private fun reply(method: String, chatId: Long, messageId: Int?, text: String, buttons: List<List<Button>>?) = mapOf(
         "method" to method,

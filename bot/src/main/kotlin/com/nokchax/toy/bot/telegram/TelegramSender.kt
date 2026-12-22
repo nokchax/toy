@@ -46,20 +46,7 @@ class TelegramSender(
                 .disableWebPagePreview(!preview)
                 .apply { if (buttons.isNotEmpty()) replyMarkup(buttons.toMarkup()) }
                 .build(),
-        ).messageId.also { logSent("보냄", chatId, it, text, buttons) }
-    }
-
-    private fun logSent(action: String, chatId: Long, messageId: Int, text: String, buttons: List<List<Button>>) = withLogFields(LogFields.CHAT_ID to chatId) {
-        log.atInfo {
-            message = "텔레그램 $action"
-            payload = mapOf(
-                "telegramMessageId" to messageId,
-                "telegramText" to clipForLog(text.toByteArray()),
-                "telegramButtons" to buttons.flatten().joinToString(" | ") { "${it.text} → ${it.callback}" },
-            )
-        }
-        val transactionId = MDC.get(LogFields.TRANSACTION_ID)?.toLongOrNull() ?: buttons.flatten().firstNotNullOfOrNull { TRANSACTION_BUTTON.find(it.callback)?.groupValues?.get(1)?.toLongOrNull() }
-        chatService.record(chatId, ChatDirection.OUT, if (action == "보냄") text else "(메시지 고침) $text", telegramMessageId = messageId, transactionId = transactionId)
+        ).messageId.also { logSent(SentAction.SENT, chatId, it, text, buttons) }
     }
 
     fun download(fileId: String): ByteArray = try {
@@ -81,7 +68,7 @@ class TelegramSender(
                     .build(),
             )
         }
-        logSent("고침", chatId, messageId, text, buttons)
+        logSent(SentAction.EDITED, chatId, messageId, text, buttons)
     }
 
     /** 버튼을 누른 뒤 도는 로딩 표시를 끈다. */
@@ -104,6 +91,22 @@ class TelegramSender(
             log.warn { "setMyCommands failed: ${e.message}" }
         }
     }
+
+    private fun logSent(action: SentAction, chatId: Long, messageId: Int, text: String, buttons: List<List<Button>>) = withLogFields(LogFields.CHAT_ID to chatId) {
+        log.atInfo {
+            message = "텔레그램 ${action.label}"
+            payload = mapOf(
+                "telegramMessageId" to messageId,
+                "telegramText" to clipForLog(text.toByteArray()),
+                "telegramButtons" to buttons.flatten().joinToString(" | ") { "${it.text} → ${it.callback}" },
+            )
+        }
+        chatService.record(chatId, ChatDirection.OUT, action.chatPrefix + text, telegramMessageId = messageId, transactionId = transactionIdOf(buttons))
+    }
+
+    /** 로그 문맥에 결제가 없으면 버튼 명령에서 찾는다 */
+    private fun transactionIdOf(buttons: List<List<Button>>): Long? = MDC.get(LogFields.TRANSACTION_ID)?.toLongOrNull()
+        ?: buttons.flatten().firstNotNullOfOrNull { TRANSACTION_BUTTON.find(it.callback)?.groupValues?.get(1)?.toLongOrNull() }
 
     private fun <T> throttled(chatId: Long, block: () -> T): T {
         synchronized(locks.computeIfAbsent(chatId) { Any() }) {
@@ -137,17 +140,14 @@ class TelegramSender(
         },
     )
 
+    private enum class SentAction(val label: String, val chatPrefix: String) {
+        SENT("보냄", ""),
+        EDITED("고침", "(메시지 고침) "),
+    }
+
     companion object {
         // 텔레그램 전송 한도(같은 채팅 초당 1건)
         private const val MIN_INTERVAL_MS = 1_000L
         private val TRANSACTION_BUTTON = Regex("""^/lg (?:del|delok|items|recat|setcat) (\d+)""")
     }
 }
-
-class SendException(
-    message: String,
-    val permanent: Boolean,
-    val retryAfter: Duration? = null,
-    val ignorable: Boolean = false,
-    cause: Throwable? = null,
-) : RuntimeException(message, cause)
