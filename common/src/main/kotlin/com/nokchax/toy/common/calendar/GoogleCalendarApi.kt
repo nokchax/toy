@@ -10,6 +10,7 @@ import org.springframework.web.service.annotation.GetExchange
 import org.springframework.web.service.annotation.HttpExchange
 import org.springframework.web.service.annotation.PatchExchange
 import org.springframework.web.service.annotation.PostExchange
+import java.time.LocalDate
 
 @HttpExchange(accept = ["application/json"])
 interface GoogleCalendarApi {
@@ -62,3 +63,20 @@ data class GoogleEventTime(
     val dateTime: String? = null,
     val timeZone: String? = null,
 )
+
+private const val MAX_RESULTS = 250
+
+/** [from] 부터 [until] 전날까지의 일정. 반복 일정은 회차마다 펼친다 */
+internal fun GoogleCalendarApi.events(calendarId: String, from: LocalDate, until: LocalDate, query: String?): List<GoogleEvent> = list(
+    calendarId = calendarId,
+    timeMin = startOfDayUtc(from),
+    timeMax = startOfDayUtc(until),
+    q = query,
+    singleEvents = true,
+    orderBy = "startTime",
+    maxResults = MAX_RESULTS,
+    timeZone = CALENDAR_ZONE.id,
+).items.filter { !it.cancelled }
+
+/** 주소(쿼리)에 넣는 시각은 UTC "Z" 로: "+09:00" 의 + 가 인코딩되지 않아 공백으로 읽힌다 */
+private fun startOfDayUtc(date: LocalDate): String = date.atStartOfDay(CALENDAR_ZONE).toInstant().toString()
