@@ -12,15 +12,24 @@ import java.net.InetAddress
 
 class VerifyOwnerFilter : OncePerRequestFilter() {
     override fun doFilterInternal(request: HttpServletRequest, response: HttpServletResponse, chain: FilterChain) {
-        val current = SecurityContextHolder.getContext().authentication
-        if ((current == null || current is AnonymousAuthenticationToken) && isLoopback(request.remoteAddr)) {
-            val owner = UsernamePasswordAuthenticationToken(OWNER, null, listOf(SimpleGrantedAuthority("ROLE_OWNER")))
-            SecurityContextHolder.getContext().authentication = owner
-        }
+        if (notLoggedIn() && isLoopback(request.remoteAddr)) logInAsOwner()
         chain.doFilter(request, response)
     }
 
-    private fun isLoopback(address: String?): Boolean = address != null && runCatching { InetAddress.getByName(address).isLoopbackAddress }.getOrDefault(false)
+    private fun notLoggedIn(): Boolean {
+        val current = SecurityContextHolder.getContext().authentication
+        return current == null || current is AnonymousAuthenticationToken
+    }
+
+    private fun isLoopback(address: String?): Boolean {
+        if (address == null) return false
+        return runCatching { InetAddress.getByName(address).isLoopbackAddress }.getOrDefault(false)
+    }
+
+    private fun logInAsOwner() {
+        val authorities = listOf(SimpleGrantedAuthority(NaverUserService.OWNER_ROLE))
+        SecurityContextHolder.getContext().authentication = UsernamePasswordAuthenticationToken(OWNER, null, authorities)
+    }
 
     companion object {
         const val OWNER = "verify-owner"

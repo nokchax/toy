@@ -2,6 +2,7 @@ package com.nokchax.toy.web.config
 
 import com.nokchax.toy.common.config.ToyProperties
 import com.nokchax.toy.common.domain.notification.Notifier
+import com.nokchax.toy.common.function.now
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.beans.factory.annotation.Value
@@ -27,7 +28,7 @@ class LoginSuccessHandler(
 
     override fun onAuthenticationSuccess(request: HttpServletRequest, response: HttpServletResponse, authentication: Authentication) {
         request.session.maxInactiveInterval = loginDuration.toSeconds().toInt()
-        val now = ZonedDateTime.now(clock)
+        val now = clock.now()
         notifier.send(toyProperties.ownerChatId, message(now, request))
         super.onAuthenticationSuccess(request, response, authentication)
     }
