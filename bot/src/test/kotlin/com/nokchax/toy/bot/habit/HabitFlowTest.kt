@@ -15,6 +15,7 @@ import com.nokchax.toy.common.exception.BotException
 import com.nokchax.toy.common.habit.HabitDayStatus
 import com.nokchax.toy.common.habit.HabitScheduleText
 import com.nokchax.toy.common.habit.HabitService
+import com.nokchax.toy.common.habit.ReminderSetting
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
@@ -271,5 +272,67 @@ class HabitFlowTest(
         assertThat(send("/hb memo 비타민").text).isEqualTo("/hb memo <습관> <코멘트>")
         assertThat(send("/hb stat 비타민 셋").text).isEqualTo("/hb stat <습관> [주 수]")
         assertThat(send("/hb stat 비타민 2 3").text).isEqualTo("/hb stat <습관> [주 수]")
+    }
+
+    @Test
+    fun `이름 · 번호 · 이름 일부로 습관을 찾고, 못 찾거나 여럿이면 거절한다`() {
+        val morning = habitService.add(chatId, " 아침   운동 ", HabitScheduleText.parse("07:00"), 0, mon)
+        habitService.add(chatId, "저녁 운동", HabitScheduleText.parse("19:00"), 0, mon)
+
+        assertThat(morning.name).isEqualTo("아침 운동")
+        assertThat(listOf("${morning.id}", "#${morning.id}", "아침  운동", "아침").map { habitService.get(chatId, it).id }).containsOnly(morning.id)
+        assertThatThrownBy { habitService.get(chatId, "운동") }.hasMessage("[운동] 이 든 습관이 여럿이다옹: 아침 운동, 저녁 운동")
+        assertThatThrownBy { habitService.get(chatId, "독서") }.hasMessage("없는 습관이다옹: 독서")
+        assertThatThrownBy { habitService.get(999L, "${morning.id}") }.hasMessage("없는 습관이다옹: ${morning.id}")
+    }
+
+    @Test
+    fun `쓸 수 없는 이름 · 알림 · 겹치는 일정은 거절하고, 바꾸면 넘긴 것만 바뀐다`() {
+        val daily = HabitScheduleText.parse("08:00")
+        habitService.add(chatId, "약", daily, 0, mon)
+        habitService.add(chatId, "물", daily, 0, mon)
+
+        assertThatThrownBy { habitService.add(chatId, " ", daily, 0, mon) }.hasMessage("습관 이름이 비었다옹")
+        assertThatThrownBy { habitService.add(chatId, "가".repeat(33), daily, 0, mon) }.hasMessage("습관 이름은 32자까지다옹")
+        assertThatThrownBy { habitService.add(chatId, "12", daily, 0, mon) }.hasMessageContaining("숫자만으로 된 이름은 쓸 수 없다옹")
+        assertThatThrownBy { habitService.add(chatId, "약", daily, 0, mon) }.hasMessage("이미 있는 습관이다옹: 약")
+        assertThatThrownBy { habitService.add(chatId, "독서", daily, -1, mon) }.hasMessage("알림은 0분 ~ 하루 전까지만 된다옹")
+        assertThatThrownBy { habitService.add(chatId, "독서", daily + daily, 0, mon) }.hasMessageContaining("같은 요일이 두 번 들어갔다옹")
+        assertThatThrownBy { habitService.update(chatId, "약", "물", null, null) }.hasMessage("이미 있는 습관이다옹: 물")
+
+        assertThat(habitService.update(chatId, "약", "비타민", null, null)).extracting("name", "schedule", "reminder").containsExactly("비타민", "매일 08:00", "제시간 알림")
+        assertThat(habitService.update(chatId, "비타민", "비타민", HabitScheduleText.parse("주말 10:00"), ReminderSetting(null))).extracting("name", "schedule", "reminder").containsExactly("비타민", "주말 10:00", "알림 없음")
+    }
+
+    @Test
+    fun `기록이 없거나 이미 한 날은 되돌리기 · 코멘트 · 쉼을 거절하고, 버튼은 다시 눌러도 그대로다`() {
+        val habit = habitService.add(chatId, "독서", HabitScheduleText.parse("월수금 21:00"), 0, mon)
+        val now = at(mon, "21:00")
+
+        assertThatThrownBy { habitService.undo(chatId, "독서", mon) }.hasMessage("11/30(월) 에 남긴 독서 기록이 없다옹")
+        assertThatThrownBy { habitService.comment(chatId, "독서", mon, "글") }.hasMessageContaining("먼저 완료해줘라옹")
+        assertThatThrownBy { habitService.skip(chatId, "독서", tue, now) }.hasMessage("12/1(화) 은 독서 하는 날이 아니다옹")
+        val checkId = habitService.done(chatId, "독서", mon, null, now).checkId
+        assertThatThrownBy { habitService.skip(chatId, "독서", mon, now) }.hasMessage("11/30(월) 독서 은 이미 했다옹 (되돌리려면 undo)")
+
+        val again = habitService.doneByCheck(chatId, checkId, now.plusHours(1))
+        assertThat(again.doneAt!!.toInstant()).isEqualTo(now.toInstant())
+        assertThat(habitService.skipByCheck(chatId, checkId, now).status).isEqualTo(HabitCheckStatus.DONE)
+        assertThatThrownBy { habitService.doneByCheck(999L, checkId, now) }.hasMessage("없는 습관 기록이다옹: #$checkId")
+        assertThat(habitService.replyToReminder(chatId, 12345, "글", now)).isNull()
+
+        habitService.delete(chatId, "${habit.id}")
+        assertThat(checkRepository.count() + scheduleRepository.count()).isZero()
+    }
+
+    @Test
+    fun `기록은 기간이 거꾸로거나 400일을 넘으면 거절하고, 최장 연속은 보여 주는 기간 전부터 센다`() {
+        habitService.add(chatId, "약", HabitScheduleText.parse("08:00"), 0, mon)
+        listOf(0L, 1L, 3L).forEach { habitService.done(chatId, "약", mon.plusDays(it), null, at(mon.plusDays(it), "08:00")) }
+
+        assertThatThrownBy { habitService.history(chatId, "약", tue, mon, tue) }.hasMessage("끝 날짜(2026-11-30)가 시작 날짜(2026-12-01)보다 앞이다옹")
+        assertThatThrownBy { habitService.history(chatId, "약", mon.minusDays(401), mon, mon) }.hasMessage("기록은 한 번에 400일까지 볼 수 있다옹")
+        assertThat(habitService.history(chatId, "약", wed, fri, fri)).extracting("done", "counted", "rate", "streak", "bestStreak").containsExactly(1, 2, 50, 1, 2)
+        assertThat(habitService.histories(chatId, mon, tue, fri).single().rate).isEqualTo(100)
     }
 }

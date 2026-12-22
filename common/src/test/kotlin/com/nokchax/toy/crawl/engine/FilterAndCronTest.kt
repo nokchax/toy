@@ -78,4 +78,14 @@ class FilterAndCronTest {
     fun invalidCron(input: String) {
         assertThatThrownBy { CronSchedule.normalize(input) }.isInstanceOf(BotException::class.java)
     }
+
+    @Test
+    fun `필터 조건마다 대소문자를 가리지 않고 맞춰 본다`() {
+        fun matching(value: String) = FilterOp.entries.filter { it.matches(value, "abc") }
+
+        assertThat(matching("ABC")).containsExactly(FilterOp.CONTAINS, FilterOp.EQUALS, FilterOp.STARTS_WITH, FilterOp.ENDS_WITH, FilterOp.REGEX)
+        assertThat(matching("abcd")).containsExactly(FilterOp.CONTAINS, FilterOp.NOT_EQUALS, FilterOp.STARTS_WITH, FilterOp.REGEX)
+        assertThat(matching("xabc")).containsExactly(FilterOp.CONTAINS, FilterOp.NOT_EQUALS, FilterOp.ENDS_WITH, FilterOp.REGEX)
+        assertThat(matching("다름")).containsExactly(FilterOp.NOT_CONTAINS, FilterOp.NOT_EQUALS)
+    }
 }
