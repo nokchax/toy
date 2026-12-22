@@ -1,5 +1,6 @@
 package com.nokchax.toy.api.mcp
 
+import com.nokchax.toy.api.api.DEFAULT_CRON
 import com.nokchax.toy.api.api.RegisterResponse
 import com.nokchax.toy.common.config.ToyProperties
 import com.nokchax.toy.common.domain.crawl.FetchMethod
@@ -7,6 +8,7 @@ import com.nokchax.toy.common.domain.crawl.FilterField
 import com.nokchax.toy.common.domain.crawl.FilterOp
 import com.nokchax.toy.common.domain.crawl.NotifyMode
 import com.nokchax.toy.common.domain.crawl.SelectorType
+import com.nokchax.toy.common.function.daysAgo
 import com.nokchax.toy.crawl.engine.CrawlRunResult
 import com.nokchax.toy.crawl.service.CrawlService
 import com.nokchax.toy.crawl.service.CrawlView
@@ -19,7 +21,6 @@ import org.springframework.ai.mcp.annotation.McpTool
 import org.springframework.ai.mcp.annotation.McpToolParam
 import org.springframework.stereotype.Component
 import java.time.Clock
-import java.time.ZonedDateTime
 
 @Component
 class CrawlTools(
@@ -56,19 +57,17 @@ class CrawlTools(
         @McpToolParam(description = "알림 모드 NEW_ITEMS(새 항목) / CHANGED(결과가 바뀌면) / ALWAYS. 기본 NEW_ITEMS", required = false) notifyMode: NotifyMode?,
         @McpToolParam(description = "가져오는 방법 HTTP(기본, HTML 만) / BROWSER(브라우저로 열어 JS 가 그린 내용까지, 느림)", required = false) fetchMethod: FetchMethod?,
     ): RegisterResponse {
-        val (crawl, preview) = crawlService.register(
-            RegisterCrawl(
-                chatId = chatId,
-                name = name,
-                url = url,
-                selector = selector,
-                selectorType = selectorType ?: SelectorType.CSS,
-                cron = cron ?: "10m",
-                notifyMode = notifyMode ?: NotifyMode.NEW_ITEMS,
-                fetchMethod = fetchMethod ?: FetchMethod.HTTP,
-            ),
+        val command = RegisterCrawl(
+            chatId = chatId,
+            name = name,
+            url = url,
+            selector = selector,
+            selectorType = selectorType ?: SelectorType.CSS,
+            cron = cron ?: DEFAULT_CRON,
+            notifyMode = notifyMode ?: NotifyMode.NEW_ITEMS,
+            fetchMethod = fetchMethod ?: FetchMethod.HTTP,
         )
-        return RegisterResponse(crawl, preview)
+        return RegisterResponse.of(crawlService.register(command))
     }
 
     @McpTool(name = "run_crawl", description = "크롤을 지금 한 번 실행한다. 새 항목 알림은 텔레그램 봇이 보낸다")
@@ -105,7 +104,7 @@ class CrawlTools(
     fun crawlValues(
         @McpToolParam(description = "크롤 id") id: Long,
         @McpToolParam(description = "최근 며칠. 없으면 전체", required = false) days: Long?,
-    ): List<ValueView> = crawlService.values(chatId, id, days?.let { ZonedDateTime.now(clock).minusDays(it) })
+    ): List<ValueView> = crawlService.values(chatId, id, days?.let { clock.daysAgo(it) })
 
     @McpTool(name = "add_crawl_filter", description = "필터 추가. 필터는 모두 통과해야 알린다 (AND)")
     fun addCrawlFilter(
