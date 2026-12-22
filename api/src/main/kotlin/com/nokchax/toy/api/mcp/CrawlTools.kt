@@ -8,6 +8,7 @@ import com.nokchax.toy.common.domain.crawl.FilterField
 import com.nokchax.toy.common.domain.crawl.FilterOp
 import com.nokchax.toy.common.domain.crawl.NotifyMode
 import com.nokchax.toy.common.domain.crawl.SelectorType
+import com.nokchax.toy.common.function.daysAgo
 import com.nokchax.toy.crawl.engine.CrawlRunResult
 import com.nokchax.toy.crawl.service.CrawlService
 import com.nokchax.toy.crawl.service.CrawlView
@@ -20,7 +21,6 @@ import org.springframework.ai.mcp.annotation.McpTool
 import org.springframework.ai.mcp.annotation.McpToolParam
 import org.springframework.stereotype.Component
 import java.time.Clock
-import java.time.ZonedDateTime
 
 @Component
 class CrawlTools(
@@ -104,7 +104,7 @@ class CrawlTools(
     fun crawlValues(
         @McpToolParam(description = "크롤 id") id: Long,
         @McpToolParam(description = "최근 며칠. 없으면 전체", required = false) days: Long?,
-    ): List<ValueView> = crawlService.values(chatId, id, days?.let { daysAgo(it) })
+    ): List<ValueView> = crawlService.values(chatId, id, days?.let { clock.daysAgo(it) })
 
     @McpTool(name = "add_crawl_filter", description = "필터 추가. 필터는 모두 통과해야 알린다 (AND)")
     fun addCrawlFilter(
@@ -128,6 +128,4 @@ class CrawlTools(
 
     @McpTool(name = "delete_crawl", description = "크롤을 지운다 (실행 기록 · 본 항목 · 값 추이까지). 되돌릴 수 없다. 사람이 지워 달라고 했을 때만 부른다")
     fun deleteCrawl(@McpToolParam(description = "크롤 id") id: Long): String = "${crawlService.delete(chatId, id)} 을(를) 지웠다옹"
-
-    private fun daysAgo(days: Long): ZonedDateTime = ZonedDateTime.now(clock).minusDays(days)
 }

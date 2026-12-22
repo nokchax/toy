@@ -1,5 +1,7 @@
 package com.nokchax.toy.api.logs
 
+import com.nokchax.toy.common.function.trimToNull
+
 /** 검색 조건을 OpenSearch `_search` 본문으로 바꾼다 */
 object LogQuery {
     private const val APP_PREFIX = "toy-"
@@ -13,13 +15,13 @@ object LogQuery {
 
     private fun filters(condition: LogCondition): List<Map<String, Any>> = listOfNotNull(
         since(condition.searchMinutes),
-        condition.app.trimmedOrNull()?.let { term("service.name", serviceName(it)) },
-        condition.level.trimmedOrNull()?.let { terms("log.level", LogLevel.namesAtOrAbove(it)) },
+        condition.app.trimToNull()?.let { term("service.name", serviceName(it)) },
+        condition.level.trimToNull()?.let { terms("log.level", LogLevel.namesAtOrAbove(it)) },
         condition.transactionId?.let { term("transactionId", it.toString()) },
-        condition.requestId.trimmedOrNull()?.let { term("requestId", it) },
+        condition.requestId.trimToNull()?.let { term("requestId", it) },
     )
 
-    private fun textMatches(condition: LogCondition): List<Map<String, Any>> = listOfNotNull(condition.query.trimmedOrNull()?.let { queryString(it) })
+    private fun textMatches(condition: LogCondition): List<Map<String, Any>> = listOfNotNull(condition.query.trimToNull()?.let { queryString(it) })
 
     private fun since(minutes: Long) = mapOf("range" to mapOf("@timestamp" to mapOf("gte" to "now-${minutes}m")))
 
@@ -30,6 +32,4 @@ object LogQuery {
     private fun queryString(text: String) = mapOf("query_string" to mapOf("query" to text, "default_operator" to "AND", "lenient" to true))
 
     private fun serviceName(app: String): String = APP_PREFIX + app.lowercase().removePrefix(APP_PREFIX)
-
-    private fun String?.trimmedOrNull(): String? = this?.trim()?.ifEmpty { null }
 }

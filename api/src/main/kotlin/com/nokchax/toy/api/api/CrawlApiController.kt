@@ -2,6 +2,7 @@ package com.nokchax.toy.api.api
 
 import com.nokchax.toy.common.config.ToyProperties
 import com.nokchax.toy.common.domain.crawl.FilterOp
+import com.nokchax.toy.common.function.daysAgo
 import com.nokchax.toy.crawl.engine.CrawlRunResult
 import com.nokchax.toy.crawl.service.CrawlService
 import com.nokchax.toy.crawl.service.CrawlView
@@ -21,7 +22,6 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import java.time.Clock
-import java.time.ZonedDateTime
 
 @RestController
 @RequestMapping("/api/crawls")
@@ -42,7 +42,7 @@ class CrawlApiController(
     fun history(@PathVariable id: Long): List<HistoryView> = crawlService.history(chatId, id)
 
     @GetMapping("/{id}/values")
-    fun values(@PathVariable id: Long, @RequestParam(required = false) days: Long?): List<ValueView> = crawlService.values(chatId, id, days?.let { daysAgo(it) })
+    fun values(@PathVariable id: Long, @RequestParam(required = false) days: Long?): List<ValueView> = crawlService.values(chatId, id, days?.let { clock.daysAgo(it) })
 
     @PostMapping("/preview")
     fun preview(@RequestBody request: PreviewRequest): Preview = crawlService.preview(request.url, request.selector, request.selectorType, request.fetchMethod)
@@ -77,6 +77,4 @@ class CrawlApiController(
 
     @DeleteMapping("/{id}")
     fun delete(@PathVariable id: Long): Map<String, String> = mapOf("deleted" to crawlService.delete(chatId, id))
-
-    private fun daysAgo(days: Long): ZonedDateTime = ZonedDateTime.now(clock).minusDays(days)
 }
