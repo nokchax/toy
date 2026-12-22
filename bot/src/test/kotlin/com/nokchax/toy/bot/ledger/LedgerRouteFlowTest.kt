@@ -25,7 +25,10 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.bean.override.mockito.MockitoBean
+import java.time.LocalDate
+import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 
 @SpringBootTest
 @ActiveProfiles("test")
@@ -53,7 +56,9 @@ class LedgerRouteFlowTest(
     private var nextMessageId = 700
     private var seen: RouteContext? = null
 
-    private fun pay(amount: String, merchant: String, time: String) = ingestService.ingestNotification(chatId, "card", "신한카드(1234)승인 홍*동 ${amount}원 11/30 $time $merchant")
+    private val yesterday = LocalDate.now(ZoneId.of("Asia/Seoul")).minusDays(1).format(DateTimeFormatter.ofPattern("MM/dd"))
+
+    private fun pay(amount: String, merchant: String, time: String) = ingestService.ingestNotification(chatId, "card", "신한카드(1234)승인 홍*동 ${amount}원 $yesterday $time $merchant")
 
     private fun transactionOf(merchant: String) = transactionRepository.findAll().single { merchantRepository.findById(it.merchantId!!).orElseThrow().rawName == merchant }
 
@@ -163,5 +168,36 @@ class LedgerRouteFlowTest(
 
         assertThat(outcome.answered).isNotNull()
         assertThat(questionRepository.findAll().single().answerText).isEqualTo("아아")
+    }
+
+    @Test
+    fun `지울 결제를 찾아 달라면 가게 이름으로 골라 보여 주고, 없으면 그 이유를 말한다`() {
+        pay("4,500", "스타벅스강남점", "15:31")
+        pay("2,026", "정산서법인카", "15:06")
+        fun findDelete(merchant: String?) = doAnswer { RouteDecision(RouteAction.FIND_DELETE, null, null, merchant, 90, "테스트") }.`when`(router).route(any(RouteContext::class.java) ?: dummy)
+
+        findDelete("스타벅스")
+        val found = answerHandler.handle(chatId, null, "스타벅스 지워줘")
+        assertThat(found.reply).isEqualTo("🗑 어떤 결제를 지울까옹? (누르면 한 번 더 묻는다옹)")
+        assertThat(found.buttons.flatten().map { it.callback }).containsExactly("/lg del ${transactionOf("스타벅스강남점").id}")
+
+        findDelete("편의점")
+        assertThat(answerHandler.handle(chatId, null, "편의점 지워줘").reply).contains("(최근 90일 결제 중 가게 이름에 \"편의점\" 이(가) 든 결제가 없음)")
+
+        findDelete(null)
+        assertThat(answerHandler.handle(chatId, null, "그거 지워줘").reply).contains("(찾을 가게 이름이 없음)")
+    }
+
+    @Test
+    fun `답할 질문 · 고칠 결제를 정하지 못하거나 지출로 읽지 못하면 이유를 말하고, 합계는 요약을 보낸다`() {
+        fun reply(action: RouteAction, questionId: Long? = null): String {
+            routeTo(action, questionId = questionId)
+            return answerHandler.handle(chatId, null, "글").reply
+        }
+
+        assertThat(reply(RouteAction.ANSWER, 99)).contains("(답할 질문 #99을(를) 답을 기다리는 질문에서 찾지 못함)")
+        assertThat(reply(RouteAction.REVISE)).contains("(고칠 결제를 정하지 못함)")
+        assertThat(reply(RouteAction.MANUAL)).contains("(지출로 읽지 못함 (금액이나 가게를 찾지 못함))")
+        assertThat(reply(RouteAction.SUMMARY)).startsWith("📊 가계부 요약")
     }
 }

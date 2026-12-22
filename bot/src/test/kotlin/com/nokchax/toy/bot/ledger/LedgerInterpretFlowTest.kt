@@ -112,7 +112,7 @@ class LedgerInterpretFlowTest(
         assertThat(edits.last()).contains("✅ 쿠팡이츠 21,000원", "→ 치킨 18,000원 (식비 > 배달)", "→ 콜라 ×2 3,000원 (식비 > 간식/카페) · 동료 것")
 
         assertThat(interpretJob.interpretPending()).isZero()
-        assertThat(command("/lg list 30").text).contains("쿠팡이츠 21,000원 → 콜라, 치킨 (식비 > 배달)", "식비 21,000원 (배달 21,000원)")
+        assertThat(command("/lg list 3650").text).contains("쿠팡이츠 21,000원 → 콜라, 치킨 (식비 > 배달)", "식비 21,000원 (배달 21,000원)")
     }
 
     @Test

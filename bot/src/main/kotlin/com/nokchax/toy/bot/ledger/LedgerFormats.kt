@@ -21,11 +21,6 @@ import java.time.format.DateTimeFormatter
 
 object LedgerFormats {
     internal val TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm")
-    private val DAY = DateTimeFormatter.ofPattern("MM-dd")
-    private const val PICK_MERCHANT_LENGTH = 18
-    private const val UNHANDLED_TEXT_LENGTH = 100
-    private const val UNHANDLED_REPLY_LENGTH = 40
-    private const val CHOICE_LENGTH = 24
 
     fun BigDecimal.money(currency: String): String = DecimalFormat("#,##0.##").format(this) + if (currency == "KRW") "원" else " $currency"
 
@@ -60,14 +55,6 @@ object LedgerFormats {
         else -> question(q)
     }
 
-    private fun item(item: ItemView): String = buildString {
-        append("→ ${item.name}")
-        if (item.quantity > 1) append(" ×${item.quantity}")
-        item.amount?.let { append(" ${it.money("KRW")}") }
-        append(" (${item.category.label})")
-        item.memo?.let { append(" · $it") }
-    }
-
     fun interpreted(payment: PaymentInfo, answer: String, items: List<ItemView>): String = buildString {
         append("✅ ${payment.merchant} ${payment.amount.money(payment.currency)}")
         if (items.isEmpty()) append("\n→ $answer") else items.forEach { append("\n${item(it)}") }
@@ -94,179 +81,21 @@ object LedgerFormats {
 
     fun deletedButtons(d: DeletedPayment): List<List<Button>> = d.rawMessageId?.let { buttons(listOf(Button("↩️ 되돌리기", "/lg undel $it"))) } ?: emptyList()
 
-    fun agentConfirm(tool: String, target: String): String = buildString {
-        appendLine("🔐 이렇게 할까옹?")
-        appendLine("- 작업: ${AGENT_TOOL_LABELS[tool] ?: tool}")
-        if (target.isNotBlank()) appendLine("- 대상: $target")
-        append("(10분 안에 고르지 않으면 하지 않는다옹)")
-    }
-
-    fun agentConfirmButtons(confirmId: String): List<List<Button>> = buttons(
-        listOf(Button("▶ 실행", "/lg agentok $confirmId"), Button("✋ 그만", "/lg agentno $confirmId")),
-    )
-
-    private val AGENT_TOOL_LABELS = mapOf(
-        "ledger_delete_transaction" to "결제 아예 지우기",
-        "ledger_cancel_transaction" to "결제를 취소로 표시",
-        "reprocess_ledger" to "알림 원문 다시 처리",
-        "register_crawl" to "크롤 등록",
-        "run_crawl" to "크롤 지금 실행",
-        "set_crawl_active" to "크롤 켜기 · 끄기",
-        "change_crawl_cron" to "크롤 주기 바꾸기",
-        "change_crawl_fetch_method" to "크롤 가져오는 방법 바꾸기",
-        "set_crawl_track_value" to "크롤 값 추이 저장 켜기 · 끄기",
-        "add_crawl_filter" to "크롤 필터 추가",
-        "remove_crawl_filter" to "크롤 필터 빼기",
-        "order_browser_login" to "주문내역 브라우저 로그인 창 열기",
-        "order_browser_close" to "주문내역 브라우저 로그인 창 닫기",
-        "order_browser_open" to "주문내역 브라우저로 페이지 열기",
-        "order_browser_get" to "주문내역 브라우저로 데이터 읽기",
-    )
-
-    fun unhandled(context: RouteContext, decision: RouteDecision, failure: String?): String = buildString {
-        appendLine("🤔 처리하지 못했다옹")
-        append("• 요청: \"${context.text.ellipsis(UNHANDLED_TEXT_LENGTH)}\"")
-        context.replyTo?.let { append(" (답장: ${it.text.replace("\n", " ").ellipsis(UNHANDLED_REPLY_LENGTH)})") }
-        appendLine()
-        appendLine("• 살펴본 것: 답을 기다리는 질문 ${context.openQuestions.size}개 · 최근 결제 ${context.recentPayments.size}개 · 최근 대화 ${context.conversation.size}개")
-        appendLine("• 판단: ${decision.action.label} — ${decision.reason.ifBlank { "이유 없음" }}")
-        appendLine("• 결과: 아무것도 바꾸지 않았다옹${failure?.let { " ($it)" } ?: ""}")
-        append("• 이렇게 해 보라옹: 그 결제 메시지에 답장해서 다시 말하거나, /lg list 로 찾아 버튼을 눌러줘라옹. 명령어는 /help")
-    }
-
-    fun deletePicker(words: List<String>, matched: Boolean): String = if (matched) {
-        "🗑 어떤 결제를 지울까옹? (누르면 한 번 더 묻는다옹)"
-    } else {
-        "🗑 ${words.joinToString(" ") { "\"$it\"" }.ifEmpty { "그 말" }} 이(가) 들어간 결제를 못 찾았다옹. 최근 결제 중에서 골라줘라옹"
-    }
-
-    fun deletePickerButtons(list: List<TransactionView>): List<List<Button>> = buttons(
-        *list.map { listOf(Button("🗑 ${(it.merchant ?: "(가맹점 모름)").ellipsis(PICK_MERCHANT_LENGTH)} ${it.amount.money(it.currency)} · ${it.paidAt.format(DAY)}", "/lg del ${it.id}")) }.toTypedArray(),
-    )
-
-    fun categoryPicker(p: PaymentItems): String = "${paymentItems(p)}\n\n🏷 어떤 분류로 바꿀까옹? 품목이 여럿이면 모두 바꾼다옹"
-
-    /** 콜백 64바이트 제한이라 이름 대신 순번을 보낸다 (대분류 순번 · choices 순번) */
-    fun majorButtons(transactionId: Long, choices: List<Category>, current: Category?): List<List<Button>> = buttons(
-        *majors(choices).mapIndexed { i, major ->
-            val label = if (major == current?.major) "✔ $major" else major
-            val leaf = choices.indexOf(Category(major))
-            Button(label, if (leaf >= 0) "/lg setcat $transactionId ${leaf + 1}" else "/lg recat $transactionId ${i + 1}")
-        }.chunked(3).toTypedArray(),
-        listOf(Button("↩️ 그대로", "/lg items $transactionId")),
-    )
-
-    fun minorButtons(transactionId: Long, major: String, choices: List<Category>, current: Category?): List<List<Button>> = buttons(
-        *choices.mapIndexedNotNull { i, category ->
-            category.takeIf { it.major == major }?.let {
-                Button(if (it == current) "✔ ${it.minor}" else it.minor ?: it.major, "/lg setcat $transactionId ${i + 1}")
-            }
-        }.chunked(3).toTypedArray(),
-        listOf(Button("← 대분류", "/lg recat $transactionId"), Button("↩️ 그대로", "/lg items $transactionId")),
-    )
-
-    fun majors(choices: List<Category>): List<String> = choices.map { it.major }.distinct()
-
     fun manual(result: ManualResult): String = buildString {
         append("${result.merchant} ${result.amount.money("KRW")}")
         result.items.forEach { append("\n${item(it)}") }
         if (result.tags.isNotEmpty()) append("\n${LedgerTagFormats.labels(result.tags).trim()} 태그를 붙였다옹")
     }
 
-    /** 텔레그램 메시지 한도(4096자) 안에 들어가게 보여 줄 결제 수 */
-    private const val MAX_LIST = 40
-
-    fun transactions(title: String, list: List<TransactionView>): String = buildString {
-        if (list.isEmpty()) {
-            append("🧾 $title 결제가 없다옹")
-            return@buildString
-        }
-        val live = list.filter { it.canceledAt == null }
-        val inKrw = live.filter { it.amountKrw != null }
-        append("🧾 $title 결제 ${live.size}건 · 합계 ${inKrw.sumOf { it.amountKrw!! }.money("KRW")}")
-        if (inKrw.any { it.currency != "KRW" }) append(" (외화 환산 포함)")
-        live.filter { it.amountKrw == null }.groupBy { it.currency }.forEach { (currency, items) -> append(" + ${items.sumOf { it.amount }.money(currency)} (환산 전)") }
-        append(subtotals(inKrw))
-        appendLine()
-
-        list.take(MAX_LIST).forEach {
-            append("\n${it.paidAt.format(TIME)} ${it.merchant ?: "(가맹점 모름)"} ${withKrw(it.amount, it.currency, it.amountKrw)}")
-            if (it.canceledAt != null) append(" (취소)")
-            append(LedgerTagFormats.labels(it.tags))
-            when {
-                it.items.isNotEmpty() -> append(" → ${it.items.joinToString(", ") { item -> item.name }.ellipsis(30)} (${it.category?.label ?: "-"})")
-                it.questionStatus == LedgerQuestionStatus.ANSWERED -> append(" → ${it.answer?.ellipsis(30)}")
-                it.questionStatus?.open == true -> append(" → ❔")
-            }
-        }
-        if (list.size > MAX_LIST) append("\n… 외 ${list.size - MAX_LIST}건")
-    }
-
-    private fun subtotals(inKrw: List<TransactionView>): String {
-        if (inKrw.none { it.category != null }) return ""
-        fun List<TransactionView>.total() = sumOf { it.amountKrw!! }
-        val byMajor = inKrw.groupBy { it.category?.major ?: UNCATEGORIZED }.entries.sortedByDescending { (_, list) -> list.total() }
-        return byMajor.joinToString(" · ", "\n") { (major, list) ->
-            val minors = list.filter { it.category?.minor != null }.groupBy { it.category!!.minor!! }
-                .entries.sortedByDescending { (_, items) -> items.total() }
-                .joinToString(", ") { (minor, items) -> "$minor ${items.total().money("KRW")}" }
-            "$major ${list.total().money("KRW")}" + if (minors.isEmpty()) "" else " ($minors)"
-        }
-    }
-
-    private const val UNCATEGORIZED = "미분류"
-
-    fun categories(list: List<Category>): String = buildString {
-        append("🏷 분류")
-        list.groupBy { it.major }.forEach { (major, rows) ->
-            val minors = rows.mapNotNull { it.minor }
-            append("\n$major")
-            if (minors.isNotEmpty()) append(" > ${minors.joinToString(" · ")}")
-        }
-        append("\n\n추가: /lg cat add 식비 야식 · /lg cat add 반려동물")
-        append("\n삭제: /lg cat del 식비 야식 (그 분류 품목은 식비 > 기타로)")
-    }
-
-    fun openList(questions: List<QuestionView>): String = buildString {
-        if (questions.isEmpty()) {
-            append("답을 기다리는 질문이 없다옹")
-            return@buildString
-        }
-        append("🧾 답을 기다리는 결제 ${questions.size}건")
-        questions.forEach { append("\n#${it.id} ${it.paidAt.format(TIME)} ${payment(it)}") }
-        append("\n\n질문 메시지에 답장하면 그 결제에 기록한다옹\n결제 목록은 /lg list")
-    }
-
-    fun questionList(questions: List<QuestionView>, status: LedgerQuestionStatus?, limit: Int): String = buildString {
-        append("❓ 질문${status?.let { " ($it)" } ?: ""} 최근 ${minOf(limit, questions.size)}건")
-        if (questions.isEmpty()) append("\n없다옹")
-        questions.take(limit).forEach { q ->
-            append("\n#${q.id} ${q.paidAt.format(TIME)} ${payment(q)} · ${q.status}")
-            q.answer?.let { append("\n   └ ").append(it.ellipsis(CHOICE_LENGTH * 2)) }
-        }
-    }
-
-    fun rawMessages(list: List<RawMessageView>, status: LedgerParseStatus?, limit: Int): String = buildString {
-        append("📨 알림 원문${status?.let { " ($it)" } ?: ""} 최근 ${minOf(limit, list.size)}건")
-        if (list.isEmpty()) append("\n없다옹")
-        list.take(limit).forEach { append("\n\n").append(rawMessage(it)) }
-    }
-
-    fun rawMessage(m: RawMessageView): String = buildString {
-        append("#${m.id} ${m.receivedAt.format(TIME)} ${m.sender ?: "-"} · ${m.parseStatus}")
-        m.parseError?.let { append(" (").append(it.ellipsis(CHOICE_LENGTH * 2)).append(')') }
-        append("\n").append(m.body.replace('\n', ' ').ellipsis(RAW_BODY_LENGTH))
-    }
-
-    fun withdrawals(list: List<WithdrawalTarget>, usage: String): String = if (list.isEmpty()) {
-        "🏦 출금을 결제로 넣는 상대가 없다옹\n$usage"
-    } else {
-        "🏦 출금을 결제로 넣는 상대\n" + list.joinToString("\n") { "· ${it.counterparty} → ${it.name} (${it.category ?: "분류 없음"})" }
-    }
-
-    fun withdrawalAdded(target: WithdrawalTarget): String = "🏦 다음 출금부터 ${target.counterparty} 로 나가는 돈을 ${target.name} (${target.category}) 로 넣는다옹"
-
     fun canceledButtons(transactionId: Long): List<List<Button>> = buttons(listOf(Button("↩️ 취소 되돌리기", "/lg uncancel $transactionId")))
 
-    private const val RAW_BODY_LENGTH = 120
+    private fun item(item: ItemView): String = buildString {
+        append("→ ${item.name}")
+        if (item.quantity > 1) append(" ×${item.quantity}")
+        item.amount?.let { append(" ${it.money("KRW")}") }
+        append(" (${item.category.label})")
+        item.memo?.let { append(" · $it") }
+    }
+
+    private const val CHOICE_LENGTH = 24
 }

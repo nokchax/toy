@@ -33,6 +33,7 @@ class LedgerAgentFlowTest(
     @Autowired private val ingestService: LedgerIngestService,
     @Autowired private val questionDispatcher: LedgerQuestionDispatcher,
     @Autowired private val answerHandler: LedgerAnswerHandler,
+    @Autowired private val agentAnswerer: AgentAnswerer,
     @Autowired private val commandDispatcher: CommandDispatcher,
     @Autowired private val chatMessageRepository: LedgerChatMessageRepository,
     @Autowired private val questionRepository: LedgerQuestionRepository,
@@ -76,10 +77,10 @@ class LedgerAgentFlowTest(
         val outcome = answerHandler.handle(chatId, question.telegramMessageId, "아아")
 
         assertThat(outcome.reply).isEqualTo("스타벅스 질문에 답을 달았다옹")
-        val message = answerHandler.agentMessage(chatId, question.telegramMessageId, "아아")
+        val message = agentAnswerer.message(chatId, question.telegramMessageId, "아아")
         assertThat(message).containsPattern("\\[지금] \\d{4}-\\d{2}-\\d{2}\\([월화수목금토일]\\) \\d{2}:\\d{2}").contains("[답장한 봇 메시지] (질문 #${question.id} · 결제 #${question.transactionId})", "스타벅스강남점", "[글] 아아")
         assertThat(message).doesNotContain("[답을 기다리는 질문]")
-        assertThat(answerHandler.agentMessage(chatId, null, "아아"))
+        assertThat(agentAnswerer.message(chatId, null, "아아"))
             .contains("[답을 기다리는 질문] 질문 #${question.id} · 결제 #${question.transactionId} · 11-30 15:31 스타벅스강남점 4,500원", "[글] 아아")
         assertThat(questionRepository.findAll().single().answerText).isNull()
     }

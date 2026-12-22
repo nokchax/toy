@@ -157,4 +157,44 @@ class LedgerCommandTest(
         assertThat(send("/lg add 점심 김치찌개 9000원").text).contains("Anthropic API 키가 필요하다옹")
         assertThat(send("/lg add").text).startsWith("/ledger add <글>")
     }
+
+    @Test
+    fun `틀린 인자에는 그 명령의 사용법을 말한다`() {
+        val id = payment()
+        val usages = listOf(
+            "/lg cat 모름" to "/ledger cat add <대분류> [소분류]\n/ledger cat del <대분류> [소분류]",
+            "/lg cat add" to "/ledger cat add <대분류> [소분류]\n/ledger cat del <대분류> [소분류]",
+            "/lg month 어제" to "/ledger month [last|2026-11|11]",
+            "/lg pick 1 둘" to "/ledger pick <질문 id> <번호>",
+            "/lg skip" to "/ledger skip <질문 id>",
+            "/lg never" to "/ledger never <질문 id>",
+            "/lg recat $id 하나" to "/ledger recat <결제 id> [대분류 번호]",
+            "/lg setcat $id" to "/ledger setcat <결제 id> <번호>",
+            "/lg items" to "/ledger items <결제 id>",
+            "/lg del 모름" to "/ledger del <결제 id>",
+            "/lg delok" to "/ledger delok <결제 id>",
+            "/lg undel" to "/ledger undel <원문 id>",
+            "/lg cancel" to "/ledger cancel <결제 id>",
+            "/lg uncancel" to "/ledger uncancel <결제 id>",
+            "/lg reask" to "/ledger reask <결제 id>",
+            "/lg raw 모름" to "/ledger raw [FAILED|IGNORED|PARSED|PENDING|DISMISSED]",
+            "/lg tag add $id" to "/ledger tag add <결제 id> <태그>\n/ledger tag rm <결제 id> <태그>",
+            "/lg tag rm" to "/ledger tag add <결제 id> <태그>\n/ledger tag rm <결제 id> <태그>",
+            "/lg tag del" to "/ledger tag del <태그>",
+            "/lg tpl 모름" to "/ledger tpl [del <템플릿 id>]",
+            "/lg tplok" to "/ledger tplok <초안 id>",
+            "/lg tplno" to "/ledger tplno <초안 id>",
+            "/lg agentno" to "/ledger agentok <확인 id>",
+        )
+
+        assertThat(usages.map { (command, _) -> command to send(command).text }).isEqualTo(usages)
+    }
+
+    @Test
+    fun `이미 붙은 태그를 다시 붙이면 그렇다고 말한다`() {
+        val id = payment()
+        send("/lg tag 공주여행 오늘")
+
+        assertThat(send("/lg tag add $id 공주여행").text).contains("이미 붙어 있다옹")
+    }
 }
