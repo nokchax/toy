@@ -1,6 +1,5 @@
 package com.nokchax.toy.common.ledger.tag
 
-import com.nokchax.toy.common.domain.ledger.Category
 import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTag
 import com.nokchax.toy.common.domain.ledger.LedgerTagRepository
@@ -8,15 +7,14 @@ import com.nokchax.toy.common.domain.ledger.LedgerTransaction
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionTag
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionTagRepository
+import com.nokchax.toy.common.domain.ledger.displayNamesOf
 import com.nokchax.toy.common.domain.ledger.getInChat
 import com.nokchax.toy.common.exception.botError
 import com.nokchax.toy.common.ledger.summary.CategoryShare
-import com.nokchax.toy.common.ledger.summary.LedgerSummaryService
 import com.nokchax.toy.common.ledger.summary.Total
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import java.math.BigDecimal
 import java.time.Clock
 import java.time.LocalDate
 import java.time.ZonedDateTime
@@ -27,7 +25,6 @@ class LedgerTagService(
     private val linkRepository: LedgerTransactionTagRepository,
     private val transactionRepository: LedgerTransactionRepository,
     private val merchantRepository: LedgerMerchantRepository,
-    private val summaryService: LedgerSummaryService,
     private val clock: Clock,
 ) {
     private val log = KotlinLogging.logger {}
@@ -37,11 +34,8 @@ class LedgerTagService(
         val tag = tagOrCreate(chatId, normalize(name))
         if (startsOn == null) return view(tag, added = 0)
 
-        val end = endsOn ?: startsOn
-        tag.changePeriod(startsOn, end)
-        val from = startsOn.atStartOfDay(clock.zone)
-        val to = end.plusDays(1).atStartOfDay(clock.zone)
-        val added = transactionRepository.findAllByChatIdAndPaidAtGreaterThanEqualAndPaidAtLessThan(chatId, from, to).count { link(tag, it.id) }
+        tag.changePeriod(startsOn, endsOn ?: startsOn)
+        val added = paidWithin(chatId, startsOn, endsOn ?: startsOn).count { link(tag, it.id) }
         log.info { "태그 ${tag.name} 기간 ${tag.startsOn} ~ ${tag.endsOn}, 결제 ${added}건 붙임" }
         return view(tag, added)
     }
@@ -75,10 +69,7 @@ class LedgerTagService(
         val tags = tagRepository.findAllByChatIdOrderByIdDesc(chatId)
         val links = linkRepository.findAllByTagIdIn(tags.map { it.id }).groupBy({ it.tagId }, { it.transactionId })
         val transactions = transactionRepository.findAllById(links.values.flatten().toSet()).associateBy { it.id }
-        return tags.map { tag ->
-            val tagged = links[tag.id].orEmpty().mapNotNull { transactions[it] }
-            TagSummary(tag.name, tag.startsOn, tag.endsOn, Total.of(tagged.filter { !it.canceled }))
-        }
+        return tags.map { tag -> TagSummary.of(tag, links[tag.id].orEmpty().mapNotNull { transactions[it] }) }
     }
 
     @Transactional(readOnly = true)
@@ -86,28 +77,17 @@ class LedgerTagService(
         val tag = tag(chatId, name)
         val tagged = transactionRepository.findAllById(linkRepository.findAllByTagId(tag.id).map { it.transactionId }).sortedBy { it.paidAt }
         val live = tagged.filter { !it.canceled }
-        val merchants = merchantRepository.findAllById(tagged.mapNotNull { it.merchantId }.toSet()).associate { it.id to it.displayName }
+        val merchants = merchantRepository.displayNamesOf(tagged)
         return TagReport(
             name = tag.name,
             startsOn = tag.startsOn,
             endsOn = tag.endsOn,
             total = Total.of(live),
-            categories = summaryService.shares(live),
-            days = live.groupBy { localDate(it.paidAt) }.map { (date, rows) -> DayTotal(date, Total.of(rows)) }.sortedBy { it.date },
-            payments = tagged.map { payment(it, it.merchantId?.let { id -> merchants[id] }) },
+            categories = CategoryShare.listOf(live),
+            days = dayTotals(live),
+            payments = tagged.map { TaggedPayment.of(it, it.merchantId?.let { id -> merchants[id] }) },
         )
     }
-
-    private fun payment(transaction: LedgerTransaction, merchant: String?) = TaggedPayment(
-        transactionId = transaction.id,
-        paidAt = transaction.paidAt,
-        merchant = merchant,
-        amount = transaction.amount,
-        currency = transaction.currency,
-        amountKrw = transaction.amountKrw,
-        category = transaction.category,
-        canceled = transaction.canceled,
-    )
 
     @Transactional
     fun autoTag(transaction: LedgerTransaction): List<String> {
@@ -128,6 +108,17 @@ class LedgerTagService(
 
     @Transactional
     fun detachAll(transactionId: Long): Int = linkRepository.deleteAllByTransactionId(transactionId)
+
+    private fun paidWithin(chatId: Long, first: LocalDate, last: LocalDate): List<LedgerTransaction> = transactionRepository.findAllByChatIdAndPaidAtGreaterThanEqualAndPaidAtLessThan(
+        chatId,
+        first.atStartOfDay(clock.zone),
+        last.plusDays(1).atStartOfDay(clock.zone),
+    )
+
+    private fun dayTotals(transactions: List<LedgerTransaction>): List<DayTotal> = transactions
+        .groupBy { localDate(it.paidAt) }
+        .map { (date, rows) -> DayTotal(date, Total.of(rows)) }
+        .sortedBy { it.date }
 
     private fun link(tag: LedgerTag, transactionId: Long): Boolean {
         if (linkRepository.existsByTagIdAndTransactionId(tag.id, transactionId)) return false
@@ -154,44 +145,3 @@ class LedgerTagService(
         }
     }
 }
-
-data class TagView(
-    val name: String,
-    val startsOn: LocalDate?,
-    val endsOn: LocalDate?,
-    val payments: Int,
-    val added: Int,
-)
-
-data class TagSummary(
-    val name: String,
-    val startsOn: LocalDate?,
-    val endsOn: LocalDate?,
-    val total: Total,
-)
-
-data class TagReport(
-    val name: String,
-    val startsOn: LocalDate?,
-    val endsOn: LocalDate?,
-    val total: Total,
-    val categories: List<CategoryShare>,
-    val days: List<DayTotal>,
-    val payments: List<TaggedPayment>,
-)
-
-data class DayTotal(
-    val date: LocalDate,
-    val total: Total,
-)
-
-data class TaggedPayment(
-    val transactionId: Long,
-    val paidAt: ZonedDateTime,
-    val merchant: String?,
-    val amount: BigDecimal,
-    val currency: String,
-    val amountKrw: BigDecimal?,
-    val category: Category?,
-    val canceled: Boolean,
-)

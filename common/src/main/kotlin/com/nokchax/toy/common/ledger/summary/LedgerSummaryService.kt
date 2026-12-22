@@ -4,17 +4,17 @@ import com.nokchax.toy.common.domain.ledger.LedgerMerchant
 import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransaction
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
+import com.nokchax.toy.common.domain.ledger.displayNamesOf
+import com.nokchax.toy.common.function.monday
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Clock
-import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
-import java.time.temporal.TemporalAdjusters
 
 @Service
 class LedgerSummaryService(
@@ -28,7 +28,7 @@ class LedgerSummaryService(
     fun overview(chatId: Long, now: ZonedDateTime): Overview {
         val today = now.truncatedTo(ChronoUnit.DAYS)
         val tomorrow = today.plusDays(1)
-        val weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val weekStart = today.toLocalDate().monday().atStartOfDay(now.zone)
         val monthStart = today.withDayOfMonth(1)
         val prevMonthStart = monthStart.minusMonths(1)
 
@@ -41,7 +41,7 @@ class LedgerSummaryService(
             week = Total.of(between(weekStart, tomorrow)),
             month = Total.of(month),
             previousMonthSoFar = Total.of(between(prevMonthStart, now.minusMonths(1))),
-            categories = shares(month),
+            categories = CategoryShare.listOf(month),
         )
     }
 
@@ -49,18 +49,15 @@ class LedgerSummaryService(
     fun monthReport(chatId: Long, month: YearMonth, today: LocalDate): MonthReport {
         val from = startOf(month)
         val to = from.plusMonths(1)
-        val all = live(chatId, from.minusMonths(1), to)
-        val (current, previous) = all.partition { !it.paidAt.isBefore(from) }
-
-        val days = if (YearMonth.from(today) == month) today.dayOfMonth else month.lengthOfMonth()
+        val (current, previous) = live(chatId, from.minusMonths(1), to).partition { !it.paidAt.isBefore(from) }
 
         val total = Total.of(current)
         return MonthReport(
             month = month,
             total = total,
             previous = Total.of(previous),
-            dailyAverage = total.amount.divide(BigDecimal(days), 0, RoundingMode.HALF_UP),
-            categories = shares(current),
+            dailyAverage = total.amount.divide(BigDecimal(elapsedDays(month, today)), 0, RoundingMode.HALF_UP),
+            categories = CategoryShare.listOf(current),
             topMerchants = topMerchants(current),
         )
     }
@@ -70,12 +67,7 @@ class LedgerSummaryService(
         val first = last.minusMonths(count - 1L)
         val byMonth = live(chatId, startOf(first), startOf(last.plusMonths(1)))
             .groupBy { YearMonth.from(it.paidAt.withZoneSameInstant(clock.zone)) }
-        return (0 until count).map { first.plusMonths(it.toLong()) }.map { month ->
-            val list = byMonth[month].orEmpty()
-            val groups = list.groupBy { (it.categoryMajor ?: UNCATEGORIZED) to it.categoryMinor }
-                .map { (key, rows) -> CategoryAmount(key.first, key.second, Total.of(rows).amount, rows.size) }
-            MonthBreakdown(month, Total.of(list), groups)
-        }
+        return (0L until count).map { first.plusMonths(it) }.map { MonthBreakdown.of(it, byMonth[it].orEmpty()) }
     }
 
     @Transactional(readOnly = true)
@@ -88,99 +80,20 @@ class LedgerSummaryService(
 
     private fun startOf(month: YearMonth): ZonedDateTime = month.atDay(1).atStartOfDay(clock.zone)
 
-    fun shares(list: List<LedgerTransaction>): List<CategoryShare> {
-        val converted = list.filter { it.amountKrw != null }
-        val total = converted.sumOf { it.amountKrw!! }
-        fun List<LedgerTransaction>.sum() = sumOf { it.amountKrw!! }
-        return converted.groupBy { it.categoryMajor ?: UNCATEGORIZED }
-            .map { (major, rows) ->
-                CategoryShare(
-                    major = major,
-                    amount = rows.sum(),
-                    ratio = ratio(rows.sum(), total),
-                    minors = rows.filter { it.categoryMinor != null }.groupBy { it.categoryMinor!! }
-                        .map { (minor, minorRows) -> MinorShare(minor, minorRows.sum()) }
-                        .sortedByDescending { it.amount },
-                )
-            }
-            .sortedByDescending { it.amount }
-    }
+    /** 이번 달이면 오늘까지, 지난 달이면 그 달의 모든 날 */
+    private fun elapsedDays(month: YearMonth, today: LocalDate): Int = if (YearMonth.from(today) == month) today.dayOfMonth else month.lengthOfMonth()
 
     private fun topMerchants(list: List<LedgerTransaction>): List<MerchantTotal> {
         val converted = list.filter { it.amountKrw != null }
-        val names = merchantRepository.findAllById(converted.mapNotNull { it.merchantId }.toSet()).associate { it.id to it.displayName }
+        val names = merchantRepository.displayNamesOf(converted)
         return converted.groupBy { it.merchantId?.let { id -> names[id] } ?: LedgerMerchant.UNKNOWN_NAME }
-            .map { (name, rows) -> MerchantTotal(name, rows.sumOf { it.amountKrw!! }, rows.size) }
+            .map { (name, rows) -> MerchantTotal(name, Total.of(rows).amount, rows.size) }
             .sortedByDescending { it.amount }
             .take(TOP_MERCHANTS)
     }
-
-    private fun ratio(part: BigDecimal, total: BigDecimal): Double = if (total.signum() == 0) 0.0 else part.toDouble() / total.toDouble()
 
     companion object {
         const val UNCATEGORIZED = "미분류"
         private const val TOP_MERCHANTS = 5
     }
 }
-
-data class Total(
-    val amount: BigDecimal,
-    val count: Int,
-    val unconverted: Int,
-) {
-    companion object {
-        fun of(list: List<LedgerTransaction>) = Total(
-            amount = list.mapNotNull { it.amountKrw }.fold(BigDecimal.ZERO, BigDecimal::add),
-            count = list.size,
-            unconverted = list.count { it.amountKrw == null },
-        )
-    }
-}
-
-data class CategoryShare(
-    val major: String,
-    val amount: BigDecimal,
-    val ratio: Double,
-    val minors: List<MinorShare>,
-)
-
-data class MinorShare(
-    val minor: String,
-    val amount: BigDecimal,
-)
-
-data class MerchantTotal(
-    val merchant: String,
-    val amount: BigDecimal,
-    val count: Int,
-)
-
-data class MonthBreakdown(
-    val month: YearMonth,
-    val total: Total,
-    val categories: List<CategoryAmount>,
-)
-
-data class CategoryAmount(
-    val major: String,
-    val minor: String?,
-    val amount: BigDecimal,
-    val count: Int,
-)
-
-data class Overview(
-    val today: Total,
-    val week: Total,
-    val month: Total,
-    val previousMonthSoFar: Total,
-    val categories: List<CategoryShare>,
-)
-
-data class MonthReport(
-    val month: YearMonth,
-    val total: Total,
-    val previous: Total,
-    val dailyAverage: BigDecimal,
-    val categories: List<CategoryShare>,
-    val topMerchants: List<MerchantTotal>,
-)

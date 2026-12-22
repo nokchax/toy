@@ -121,3 +121,6 @@ fun LedgerMerchantRepository.findOrCreate(chatId: Long, name: String): LedgerMer
 }
 
 fun LedgerMerchantRepository.findOf(transaction: LedgerTransaction): LedgerMerchant? = transaction.merchantId?.let { findById(it).orElse(null) }
+
+/** 가맹점 id → 보여 주는 이름 */
+fun LedgerMerchantRepository.displayNamesOf(transactions: List<LedgerTransaction>): Map<Long, String> = findAllById(transactions.mapNotNull { it.merchantId }.toSet()).associate { it.id to it.displayName }
