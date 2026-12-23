@@ -3,16 +3,13 @@ package com.nokchax.toy.bot.calendar
 import com.nokchax.toy.bot.command.BotRequest
 import com.nokchax.toy.common.calendar.CalendarProperties
 import com.nokchax.toy.common.calendar.CalendarService
-import com.nokchax.toy.common.calendar.GoogleCalendarApi
+import com.nokchax.toy.common.calendar.FakeGoogleCalendarApi
 import com.nokchax.toy.common.calendar.GoogleEvent
-import com.nokchax.toy.common.calendar.GoogleEventList
 import com.nokchax.toy.common.calendar.GoogleEventTime
 import com.nokchax.toy.common.exception.BotException
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
-import org.springframework.http.HttpStatus
-import org.springframework.web.client.HttpClientErrorException
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -20,36 +17,14 @@ import java.time.LocalTime
 import java.time.ZoneId
 
 class CalendarHandlerTest {
-    private class FakeApi : GoogleCalendarApi {
-        val events = linkedMapOf<String, GoogleEvent>()
-
-        val holidays = mutableListOf<GoogleEvent>()
-
-        override fun list(calendarId: String, timeMin: String, timeMax: String, q: String?, singleEvents: Boolean, orderBy: String, maxResults: Int, timeZone: String) = when {
-            calendarId.contains(".official#holiday") -> GoogleEventList()
-            calendarId.contains("#holiday") -> GoogleEventList(holidays)
-            else -> GoogleEventList(events.values.filter { q == null || it.summary!!.contains(q) })
-        }
-
-        override fun get(calendarId: String, eventId: String) = events[eventId] ?: throw HttpClientErrorException(HttpStatus.NOT_FOUND)
-
-        override fun insert(calendarId: String, event: GoogleEvent) = event.copy(id = "ev${events.size + 1}abcdefghijklmnopqrstu").also { events[it.id!!] = it }
-
-        override fun patch(calendarId: String, eventId: String, fields: Map<String, Any?>): GoogleEvent {
-            val old = get(calendarId, eventId)
-            fun time(key: String) = (fields[key] as? Map<*, *>)?.let { GoogleEventTime(it["date"] as String?, it["dateTime"] as String?, it["timeZone"] as String?) }
-            return old.copy(summary = fields["summary"] as String? ?: old.summary, start = time("start") ?: old.start, end = time("end") ?: old.end).also { events[eventId] = it }
-        }
-
-        override fun delete(calendarId: String, eventId: String) {
-            events.remove(eventId)
-        }
+    private val properties = CalendarProperties(calendarId = "me@example.com", serviceAccountKey = "key")
+    private val api = FakeGoogleCalendarApi().apply {
+        holidays[properties.holidayCalendarId] = emptyList()
+        holidays[properties.officialHolidayCalendarId] = emptyList()
     }
 
-    private val api = FakeApi()
-
     private val clock = Clock.fixed(Instant.parse("2026-12-01T03:00:00Z"), ZoneId.of("Asia/Seoul"))
-    private val handler = CalendarHandler(CalendarService(api, CalendarProperties(calendarId = "me@example.com", serviceAccountKey = "key"), clock), clock)
+    private val handler = CalendarHandler(CalendarService(api, properties, clock), clock)
 
     private fun request(text: String) = BotRequest.parse(text, chatId = 1)!!.shift()
 
@@ -81,8 +56,10 @@ class CalendarHandlerTest {
     @Test
     fun `목록에 공휴일 · 기념일이 그 날 맨 앞에 나오고, 지우기 버튼은 없다`() {
         fun day(title: String, date: String, next: String, description: String) = GoogleEvent(id = "h$date", summary = title, description = description, start = GoogleEventTime(date = date), end = GoogleEventTime(date = next))
-        api.holidays += day("어버이날", "2026-12-03", "2026-12-04", "기념일")
-        api.holidays += day("대체공휴일", "2026-12-04", "2026-12-05", "공휴일")
+        api.holidays[properties.holidayCalendarId] = listOf(
+            day("어버이날", "2026-12-03", "2026-12-04", "기념일"),
+            day("대체공휴일", "2026-12-04", "2026-12-05", "공휴일"),
+        )
         handler.add(request("/cal add 12/3 15:00 치과"))
 
         val week = handler.list(request("/cal"))
