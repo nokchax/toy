@@ -40,3 +40,9 @@ data class BotRequest(
         }
     }
 }
+
+/** 인자가 없으면 null, 그 enum 의 이름이 아니면 사용법을 알려준다. 대소문자는 가리지 않는다 */
+inline fun <reified T : Enum<T>> BotRequest.enumArg(index: Int, usage: String): T? {
+    val text = arg(index) ?: return null
+    return enumValues<T>().firstOrNull { it.name.equals(text, ignoreCase = true) } ?: botError(usage)
+}
