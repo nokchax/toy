@@ -5,6 +5,7 @@ import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransaction
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.domain.ledger.displayNamesOf
+import com.nokchax.toy.common.function.elapsedDays
 import com.nokchax.toy.common.function.monday
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -56,7 +57,7 @@ class LedgerSummaryService(
             month = month,
             total = total,
             previous = Total.of(previous),
-            dailyAverage = total.amount.divide(BigDecimal(elapsedDays(month, today)), 0, RoundingMode.HALF_UP),
+            dailyAverage = total.amount.divide(BigDecimal(month.elapsedDays(today)), 0, RoundingMode.HALF_UP),
             categories = CategoryShare.listOf(current),
             topMerchants = topMerchants(current),
         )
@@ -79,9 +80,6 @@ class LedgerSummaryService(
     private fun live(chatId: Long, from: ZonedDateTime, to: ZonedDateTime) = transactionRepository.findAllByChatIdAndPaidAtGreaterThanEqualAndPaidAtLessThan(chatId, from, to).filter { !it.canceled }
 
     private fun startOf(month: YearMonth): ZonedDateTime = month.atDay(1).atStartOfDay(clock.zone)
-
-    /** 이번 달이면 오늘까지, 지난 달이면 그 달의 모든 날 */
-    private fun elapsedDays(month: YearMonth, today: LocalDate): Int = if (YearMonth.from(today) == month) today.dayOfMonth else month.lengthOfMonth()
 
     private fun topMerchants(list: List<LedgerTransaction>): List<MerchantTotal> {
         val converted = list.filter { it.amountKrw != null }

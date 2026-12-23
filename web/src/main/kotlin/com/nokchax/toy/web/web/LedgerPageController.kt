@@ -1,6 +1,7 @@
 package com.nokchax.toy.web.web
 
 import com.nokchax.toy.common.config.ToyProperties
+import com.nokchax.toy.common.function.elapsedDays
 import com.nokchax.toy.common.function.toKoreanText
 import com.nokchax.toy.common.function.toYearMonthOrNull
 import com.nokchax.toy.common.function.today
@@ -81,12 +82,10 @@ class LedgerPageController(
 
     private fun addMonthlyStats(model: Model, selected: YearMonth, transactions: List<TransactionView>, today: LocalDate) {
         val breakdown = summaryService.monthlyBreakdown(chatId, selected, MONTHS)
-        val stats = StatsData.of(breakdown, daysSoFar(selected, today), StatsData.tagged(transactions))
+        val stats = StatsData.of(breakdown, selected.elapsedDays(today), StatsData.tagged(transactions))
         model.addAttribute("months", MonthRow.of(breakdown, selected))
         model.addAttribute("statsData", JSON.writeValueAsString(stats))
     }
-
-    private fun daysSoFar(month: YearMonth, today: LocalDate): Int = if (month == YearMonth.from(today)) today.dayOfMonth else month.lengthOfMonth()
 
     companion object {
         private val JSON = JsonMapper.builder().build()

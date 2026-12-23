@@ -1,5 +1,6 @@
 package com.nokchax.toy.common.ledger.parse
 
+import com.nokchax.toy.common.domain.ledger.LedgerTransaction
 import java.math.BigDecimal
 import java.time.DateTimeException
 import java.time.ZonedDateTime
@@ -58,9 +59,9 @@ object NotificationParser {
     private fun cleanMerchant(text: String): String? = EDGE.replace(text, "").replace(SPACES, " ").ifEmpty { null }
 
     private fun currency(text: String?): String {
-        if (text == null || text == "원" || text.equals("krw", ignoreCase = true)) return "KRW"
+        if (text == null || text == "원" || text.equals("krw", ignoreCase = true)) return LedgerTransaction.KRW
         if (text == "달러") return "USD"
-        return text.uppercase().takeIf { CURRENCY_CODE.matches(it) } ?: "KRW"
+        return text.uppercase().takeIf { CURRENCY_CODE.matches(it) } ?: LedgerTransaction.KRW
     }
 
     private fun cumulative(text: String): BigDecimal? = NUMBER.find(text)?.value?.replace(",", "")?.toBigDecimalOrNull()

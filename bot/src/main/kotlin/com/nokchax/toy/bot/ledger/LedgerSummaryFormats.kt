@@ -1,6 +1,6 @@
 package com.nokchax.toy.bot.ledger
 
-import com.nokchax.toy.bot.ledger.LedgerFormats.money
+import com.nokchax.toy.common.function.won
 import com.nokchax.toy.common.ledger.summary.CategoryShare
 import com.nokchax.toy.common.ledger.summary.MonthReport
 import com.nokchax.toy.common.ledger.summary.Overview
@@ -49,8 +49,6 @@ object LedgerSummaryFormats {
             if (share.minors.isNotEmpty()) append("\n  ${share.minors.joinToString(" · ") { "${it.minor} ${it.amount.won()}" }}")
         }
     }
-
-    private fun BigDecimal.won() = money("KRW")
 
     private fun Total.line() = "${amount.won()} (${count}건)"
 

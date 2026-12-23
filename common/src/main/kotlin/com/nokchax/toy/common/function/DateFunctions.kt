@@ -33,6 +33,9 @@ fun LocalDate.monday(): LocalDate = with(TemporalAdjusters.previousOrSame(DayOfW
 /** 이 날부터 [last] 까지 하루씩. [last] 가 앞이면 비어 있다 */
 fun LocalDate.daysUntil(last: LocalDate): List<LocalDate> = generateSequence(this) { it.plusDays(1) }.takeWhile { !it.isAfter(last) }.toList()
 
+/** 이번 달이면 오늘까지, 다른 달이면 그 달의 모든 날 */
+fun YearMonth.elapsedDays(today: LocalDate): Int = if (this == YearMonth.from(today)) today.dayOfMonth else lengthOfMonth()
+
 /** 2026년 12월 */
 fun YearMonth.toKoreanText(): String = "${year}년 ${monthValue}월"
 

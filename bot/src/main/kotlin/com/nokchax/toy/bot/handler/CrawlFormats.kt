@@ -4,13 +4,12 @@ import com.nokchax.toy.common.domain.crawl.CrawlStatus
 import com.nokchax.toy.common.domain.crawl.FetchMethod
 import com.nokchax.toy.common.domain.crawl.SelectorType
 import com.nokchax.toy.common.function.ellipsis
+import com.nokchax.toy.common.function.number
 import com.nokchax.toy.crawl.engine.CrawlRunResult
 import com.nokchax.toy.crawl.service.CrawlView
 import com.nokchax.toy.crawl.service.HistoryView
 import com.nokchax.toy.crawl.service.Preview
 import com.nokchax.toy.crawl.service.ValueView
-import java.math.BigDecimal
-import java.text.DecimalFormat
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
@@ -90,8 +89,6 @@ object CrawlFormats {
             append("\n${it.observedAt.short()}  ${it.value?.number() ?: "숫자 없음: ${it.rawText.ellipsis(40)}"}")
         }
     }
-
-    fun BigDecimal.number(): String = DecimalFormat("#,##0.##").format(this)
 
     fun run(result: CrawlRunResult): String = if (result.status == CrawlStatus.SUCCESS) {
         "🚀 실행 완료다옹\n항목 ${result.itemCount}개 · 필터 통과 ${result.passedCount}개 · 알림 ${result.notifiedCount}개" +

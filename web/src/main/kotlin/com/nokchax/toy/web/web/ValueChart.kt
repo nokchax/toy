@@ -1,5 +1,6 @@
 package com.nokchax.toy.web.web
 
+import com.nokchax.toy.common.function.number
 import com.nokchax.toy.crawl.service.ValueView
 import java.math.BigDecimal
 import java.time.ZonedDateTime
@@ -22,8 +23,8 @@ data class ValueChart(
     val viewBox = "0 0 $width $height"
 
     val latestLabel = latest.value?.number() ?: latest.rawText
-    val minLabel = min.value.number()
-    val maxLabel = max.value.number()
+    val minLabel = min.value.numberOrDash()
+    val maxLabel = max.value.numberOrDash()
 
     companion object {
         fun of(values: List<ValueView>, now: ZonedDateTime): ValueChart? {
@@ -73,7 +74,7 @@ data class ValueChart(
 
         private fun points(numbers: List<ValueView>, scale: ChartScale): List<ChartPoint> {
             if (numbers.size > MAX_POINTS) return emptyList()
-            return numbers.map { ChartPoint(scale.x(it.observedAt), scale.y(it.number), "${it.observedAt.format(POINT_TIME)} · ${it.value.number()}") }
+            return numbers.map { ChartPoint(scale.x(it.observedAt), scale.y(it.number), "${it.observedAt.format(POINT_TIME)} · ${it.value.numberOrDash()}") }
         }
 
         private fun yTicks(scale: ChartScale): List<ChartTick> = scale.tickValues

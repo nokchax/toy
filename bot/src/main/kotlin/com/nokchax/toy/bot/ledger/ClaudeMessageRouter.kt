@@ -1,12 +1,12 @@
 package com.nokchax.toy.bot.ledger
 
 import com.nokchax.toy.bot.ledger.LedgerFormats.TIME
-import com.nokchax.toy.bot.ledger.LedgerFormats.money
 import com.nokchax.toy.common.domain.ledger.ChatDirection
 import com.nokchax.toy.common.domain.ledger.LedgerMerchant
 import com.nokchax.toy.common.function.ellipsis
 import com.nokchax.toy.common.ledger.chat.ChatLine
 import com.nokchax.toy.common.ledger.item.ItemView
+import com.nokchax.toy.common.ledger.money
 import com.nokchax.toy.common.ledger.query.TransactionView
 import com.nokchax.toy.common.ledger.question.QuestionView
 import org.springframework.stereotype.Component

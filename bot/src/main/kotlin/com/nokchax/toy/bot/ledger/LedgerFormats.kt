@@ -2,29 +2,25 @@ package com.nokchax.toy.bot.ledger
 
 import com.nokchax.toy.bot.command.Button
 import com.nokchax.toy.bot.command.buttons
-import com.nokchax.toy.common.domain.ledger.Category
-import com.nokchax.toy.common.domain.ledger.LedgerParseStatus
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
+import com.nokchax.toy.common.domain.ledger.LedgerTransaction
 import com.nokchax.toy.common.function.ellipsis
+import com.nokchax.toy.common.function.won
 import com.nokchax.toy.common.ledger.item.DeletedPayment
 import com.nokchax.toy.common.ledger.item.ItemView
 import com.nokchax.toy.common.ledger.item.ManualResult
 import com.nokchax.toy.common.ledger.item.PaymentInfo
 import com.nokchax.toy.common.ledger.item.PaymentItems
-import com.nokchax.toy.common.ledger.query.RawMessageView
-import com.nokchax.toy.common.ledger.query.TransactionView
+import com.nokchax.toy.common.ledger.itemLabel
+import com.nokchax.toy.common.ledger.money
 import com.nokchax.toy.common.ledger.question.QuestionView
-import com.nokchax.toy.common.ledger.withdrawal.WithdrawalTarget
 import java.math.BigDecimal
-import java.text.DecimalFormat
 import java.time.format.DateTimeFormatter
 
 object LedgerFormats {
     internal val TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm")
 
-    fun BigDecimal.money(currency: String): String = DecimalFormat("#,##0.##").format(this) + if (currency == "KRW") "원" else " $currency"
-
-    fun withKrw(amount: BigDecimal, currency: String, amountKrw: BigDecimal?): String = amount.money(currency) + (amountKrw?.takeIf { currency != "KRW" }?.let { " (≈${it.money("KRW")})" } ?: "")
+    fun withKrw(amount: BigDecimal, currency: String, amountKrw: BigDecimal?): String = amount.money(currency) + (amountKrw?.takeIf { currency != LedgerTransaction.KRW }?.let { " (≈${it.won()})" } ?: "")
 
     fun payment(q: QuestionView): String = "${q.merchant} ${q.amount.money(q.currency)}"
 
@@ -82,7 +78,7 @@ object LedgerFormats {
     fun deletedButtons(d: DeletedPayment): List<List<Button>> = d.rawMessageId?.let { buttons(listOf(Button("↩️ 되돌리기", "/lg undel $it"))) } ?: emptyList()
 
     fun manual(result: ManualResult): String = buildString {
-        append("${result.merchant} ${result.amount.money("KRW")}")
+        append("${result.merchant} ${result.amount.won()}")
         result.items.forEach { append("\n${item(it)}") }
         if (result.tags.isNotEmpty()) append("\n${LedgerTagFormats.labels(result.tags).trim()} 태그를 붙였다옹")
     }
@@ -90,9 +86,8 @@ object LedgerFormats {
     fun canceledButtons(transactionId: Long): List<List<Button>> = buttons(listOf(Button("↩️ 취소 되돌리기", "/lg uncancel $transactionId")))
 
     private fun item(item: ItemView): String = buildString {
-        append("→ ${item.name}")
-        if (item.quantity > 1) append(" ×${item.quantity}")
-        item.amount?.let { append(" ${it.money("KRW")}") }
+        append("→ ${itemLabel(item.name, item.quantity)}")
+        item.amount?.let { append(" ${it.won()}") }
         append(" (${item.category.label})")
         item.memo?.let { append(" · $it") }
     }

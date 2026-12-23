@@ -1,8 +1,8 @@
 package com.nokchax.toy.bot.ledger
 
 import com.nokchax.toy.bot.ledger.LedgerFormats.TIME
-import com.nokchax.toy.bot.ledger.LedgerFormats.money
 import com.nokchax.toy.common.domain.ledger.LedgerMerchant
+import com.nokchax.toy.common.function.won
 import com.nokchax.toy.common.ledger.summary.Total
 import com.nokchax.toy.common.ledger.tag.TagReport
 import com.nokchax.toy.common.ledger.tag.TagSummary
@@ -60,7 +60,7 @@ object LedgerTagFormats {
         else -> " (${startsOn.format(PERIOD)}~${endsOn.format(PERIOD)})"
     }
 
-    private fun Total.line() = "${amount.money("KRW")} (${count}건)" + if (unconverted > 0) " + 환산 전 외화 ${unconverted}건" else ""
+    private fun Total.line() = "${amount.won()} (${count}건)" + if (unconverted > 0) " + 환산 전 외화 ${unconverted}건" else ""
 
     private val DAY = DateTimeFormatter.ofPattern("MM-dd(E)", Locale.KOREAN)
     private val PERIOD = DateTimeFormatter.ofPattern("M/d")
