@@ -184,4 +184,14 @@ class LedgerCommandTest(
 
         assertThat(send("/lg tag add $id 공주여행").text).contains("이미 붙어 있다옹")
     }
+
+    @Test
+    fun `하위 명령이 없으면 합계와 답할 결제를, sum · month 는 요약과 결산을 보인다`() {
+        payment()
+
+        assertThat(send("/lg").text).startsWith("📊 오늘 9,000원").contains("답을 기다리는 질문이 없다옹")
+        assertThat(send("/lg 모르는거").text).startsWith("📊 오늘 9,000원")
+        assertThat(send("/lg s").text).startsWith("📊 가계부 요약\n오늘 9,000원 (1건)")
+        assertThat(send("/lg m").text).contains("결산\n합계 9,000원 (1건)")
+    }
 }
