@@ -1,11 +1,8 @@
 package com.nokchax.toy.web.web
 
-import com.nokchax.toy.common.domain.habit.HabitCheckRepository
-import com.nokchax.toy.common.domain.habit.HabitPauseRepository
-import com.nokchax.toy.common.domain.habit.HabitRepository
-import com.nokchax.toy.common.domain.habit.HabitScheduleRepository
 import com.nokchax.toy.common.function.monday
 import com.nokchax.toy.common.habit.HabitCheckService
+import com.nokchax.toy.common.habit.HabitCleaner
 import com.nokchax.toy.common.habit.HabitScheduleText
 import com.nokchax.toy.common.habit.HabitService
 import org.assertj.core.api.Assertions.assertThat
@@ -33,10 +30,7 @@ class HabitPageTest(
     @Autowired private val mockMvc: MockMvc,
     @Autowired private val habitService: HabitService,
     @Autowired private val checkService: HabitCheckService,
-    @Autowired private val habitRepository: HabitRepository,
-    @Autowired private val scheduleRepository: HabitScheduleRepository,
-    @Autowired private val checkRepository: HabitCheckRepository,
-    @Autowired private val pauseRepository: HabitPauseRepository,
+    @Autowired private val habitCleaner: HabitCleaner,
 ) {
     private fun MockHttpServletRequestBuilder.owner() = with(oauth2Login().attributes { it["id"] = "owner-naver-id" })
 
@@ -52,12 +46,7 @@ class HabitPageTest(
     private fun MockHttpServletResponse.body() = getContentAsString(Charsets.UTF_8)
 
     @BeforeEach
-    fun setUp() {
-        checkRepository.deleteAll()
-        pauseRepository.deleteAll()
-        scheduleRepository.deleteAll()
-        habitRepository.deleteAll()
-    }
+    fun setUp() = habitCleaner.clear()
 
     @Test
     fun `웹에서 습관을 등록 · 수정 · 삭제한다`() {
