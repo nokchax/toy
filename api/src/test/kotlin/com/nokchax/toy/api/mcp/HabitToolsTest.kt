@@ -4,8 +4,8 @@ import com.nokchax.toy.common.domain.habit.HabitCheckRepository
 import com.nokchax.toy.common.domain.habit.HabitCheckStatus
 import com.nokchax.toy.common.domain.habit.HabitPauseRepository
 import com.nokchax.toy.common.domain.habit.HabitRepository
-import com.nokchax.toy.common.domain.habit.HabitScheduleRepository
 import com.nokchax.toy.common.exception.BotException
+import com.nokchax.toy.common.habit.HabitCleaner
 import com.nokchax.toy.common.habit.HabitDayStatus
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -24,18 +24,13 @@ import java.time.temporal.TemporalAdjusters
 class HabitToolsTest(
     @Autowired private val tools: HabitTools,
     @Autowired private val habitRepository: HabitRepository,
-    @Autowired private val scheduleRepository: HabitScheduleRepository,
     @Autowired private val checkRepository: HabitCheckRepository,
     @Autowired private val pauseRepository: HabitPauseRepository,
+    @Autowired private val habitCleaner: HabitCleaner,
     @Autowired private val clock: Clock,
 ) {
     @BeforeEach
-    fun setUp() {
-        checkRepository.deleteAll()
-        pauseRepository.deleteAll()
-        scheduleRepository.deleteAll()
-        habitRepository.deleteAll()
-    }
+    fun setUp() = habitCleaner.clear()
 
     @Test
     fun `등록하고 바꾸면 목록과 오늘 할 습관에 나온다`() {
