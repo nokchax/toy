@@ -11,6 +11,7 @@ import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.ledger.LedgerCleaner
 import com.nokchax.toy.common.ledger.category.LedgerCategoryService
 import com.nokchax.toy.common.ledger.ingest.LedgerIngestService
+import com.nokchax.toy.common.ledger.ingest.RawMessageProcessor
 import com.nokchax.toy.common.ledger.withdrawal.LedgerWithdrawalService
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -81,7 +82,7 @@ class HookPaymentTest(
         hook.post("신한카드 승인 완료")
 
         val byStatus = rawMessageRepository.findAll().associate { it.parseStatus to it.parseError }
-        assertThat(byStatus).containsEntry(LedgerParseStatus.IGNORED, "광고").containsEntry(LedgerParseStatus.PENDING, LedgerIngestService.AWAIT_TEMPLATE)
+        assertThat(byStatus).containsEntry(LedgerParseStatus.IGNORED, "광고").containsEntry(LedgerParseStatus.PENDING, RawMessageProcessor.AWAIT_TEMPLATE)
         assertThat(transactions()).isEmpty()
     }
 
