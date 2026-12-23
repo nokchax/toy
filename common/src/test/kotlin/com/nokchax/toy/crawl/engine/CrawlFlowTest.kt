@@ -5,6 +5,7 @@ import com.nokchax.toy.common.domain.notification.NotificationRepository
 import com.nokchax.toy.common.exception.BotException
 import com.nokchax.toy.crawl.FakeFetcher
 import com.nokchax.toy.crawl.FakeFetcherConfig
+import com.nokchax.toy.crawl.service.CrawlRegistrationService
 import com.nokchax.toy.crawl.service.CrawlService
 import com.nokchax.toy.crawl.service.RegisterCrawl
 import org.assertj.core.api.Assertions.assertThat
@@ -21,6 +22,7 @@ import java.time.ZonedDateTime
 @Import(FakeFetcherConfig::class)
 class CrawlFlowTest(
     @Autowired private val crawlService: CrawlService,
+    @Autowired private val registrationService: CrawlRegistrationService,
     @Autowired private val runner: CrawlRunner,
     @Autowired private val claimer: CrawlClaimer,
     @Autowired private val fetcher: FakeFetcher,
@@ -37,7 +39,7 @@ class CrawlFlowTest(
         "<li><a href=\"/p/${titles.size - i}\">$title</a></li>"
     }
 
-    private fun register(mode: NotifyMode = NotifyMode.NEW_ITEMS) = crawlService.register(RegisterCrawl(chatId, "핫딜", url, "ul.list li a", cron = "10m", notifyMode = mode)).crawl
+    private fun register(mode: NotifyMode = NotifyMode.NEW_ITEMS) = registrationService.register(RegisterCrawl(chatId, "핫딜", url, "ul.list li a", cron = "10m", notifyMode = mode)).crawl
 
     @BeforeEach
     fun clean() {
@@ -116,7 +118,7 @@ class CrawlFlowTest(
     fun changedPrice() {
         val price = { visible: String -> "<div class=\"price_real\"><div style=\"display:none;\">0</div>$visible<span>원</span></div>" }
         fetcher.page(url, price("2,249,000"))
-        val crawl = crawlService.register(
+        val crawl = registrationService.register(
             RegisterCrawl(chatId, "5070ti", url, "div.price_real", cron = "30m", notifyMode = NotifyMode.CHANGED),
         ).crawl
 
@@ -233,7 +235,7 @@ class CrawlFlowTest(
         fetcher.page(url, board("a"))
 
         val default = register()
-        val browser = crawlService.register(RegisterCrawl(chatId, "브라우저", url, "ul.list li a", fetchMethod = FetchMethod.BROWSER)).crawl
+        val browser = registrationService.register(RegisterCrawl(chatId, "브라우저", url, "ul.list li a", fetchMethod = FetchMethod.BROWSER)).crawl
         runner.run(browser.id)
 
         assertThat(default.fetchMethod).isEqualTo(FetchMethod.HTTP)

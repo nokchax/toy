@@ -20,7 +20,7 @@ import org.springframework.context.annotation.Import
 @SpringBootTest
 @Import(FakeFetcherConfig::class)
 class CrawlRegistrationTest(
-    @Autowired private val crawlService: CrawlService,
+    @Autowired private val registrationService: CrawlRegistrationService,
     @Autowired private val properties: CrawlProperties,
     @Autowired private val fetcher: FakeFetcher,
     @Autowired private val pageRepository: PageRepository,
@@ -40,8 +40,8 @@ class CrawlRegistrationTest(
 
     @Test
     fun `이름과 주소의 앞뒤 공백을 빼고 등록하고, 같은 주소의 페이지는 함께 쓴다`() {
-        val first = crawlService.register(command.copy(name = " 핫딜 ", url = " $url "))
-        crawlService.register(command.copy(name = "둘째"))
+        val first = registrationService.register(command.copy(name = " 핫딜 ", url = " $url "))
+        registrationService.register(command.copy(name = "둘째"))
 
         assertThat(first.crawl.name).isEqualTo("핫딜")
         assertThat(first.crawl.url).isEqualTo(url)
@@ -71,20 +71,20 @@ class CrawlRegistrationTest(
         crawlRepository.saveAll((1..properties.maxCrawlsPerChat).map { Crawl(page, command.chatId, "크롤 $it", "li", cron = "0 */10 * * * *") })
 
         assertRejected(command, "크롤은 ${properties.maxCrawlsPerChat}개까지 등록할 수 있다옹")
-        assertThat(crawlService.register(command.copy(chatId = 301)).crawl.name).isEqualTo("핫딜")
+        assertThat(registrationService.register(command.copy(chatId = 301)).crawl.name).isEqualTo("핫딜")
     }
 
     @Test
     fun `미리보기는 앞의 몇 개만 보여 주고 저장하지 않는다`() {
-        val preview = crawlService.preview(url, "li")
+        val preview = registrationService.preview(url, "li")
 
         assertThat(preview.total).isEqualTo(20)
         assertThat(preview.items.map { it.text }).startsWith("항목 1", "항목 2").hasSize(properties.previewSize)
         assertThat(pageRepository.count()).isZero()
-        assertThatThrownBy { crawlService.preview("example", "li") }.hasMessage("http(s) 주소만 된다옹: example")
+        assertThatThrownBy { registrationService.preview("example", "li") }.hasMessage("http(s) 주소만 된다옹: example")
     }
 
     private fun assertRejected(command: RegisterCrawl, reason: String) {
-        assertThatThrownBy { crawlService.register(command) }.isInstanceOf(BotException::class.java).hasMessage(reason)
+        assertThatThrownBy { registrationService.register(command) }.isInstanceOf(BotException::class.java).hasMessage(reason)
     }
 }

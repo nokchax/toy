@@ -4,6 +4,7 @@ import com.nokchax.toy.common.config.ToyProperties
 import com.nokchax.toy.common.exception.BotException
 import com.nokchax.toy.common.function.now
 import com.nokchax.toy.crawl.service.CrawlService
+import com.nokchax.toy.crawl.service.CrawlValueService
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Controller
 import org.springframework.ui.Model
@@ -18,6 +19,7 @@ import java.time.Clock
 @Controller
 class CrawlPageController(
     private val crawlService: CrawlService,
+    private val valueService: CrawlValueService,
     private val calendarEvents: CalendarEvents,
     private val clock: Clock,
     toyProperties: ToyProperties,
@@ -39,7 +41,7 @@ class CrawlPageController(
     fun crawl(@PathVariable id: Long, @RequestParam(required = false) range: String?, model: Model): String {
         val now = clock.now()
         val selected = ValueRange.from(range)
-        val values = crawlService.values(chatId, id, selected.since(now))
+        val values = valueService.values(chatId, id, selected.since(now))
 
         model.addAttribute("crawl", crawlService.get(chatId, id))
         model.addAttribute("history", crawlService.history(chatId, id))

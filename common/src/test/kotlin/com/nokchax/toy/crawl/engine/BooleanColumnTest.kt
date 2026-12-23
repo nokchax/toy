@@ -4,6 +4,7 @@ import com.nokchax.toy.common.domain.crawl.CrawlRepository
 import com.nokchax.toy.common.domain.crawl.PageRepository
 import com.nokchax.toy.crawl.FakeFetcher
 import com.nokchax.toy.crawl.FakeFetcherConfig
+import com.nokchax.toy.crawl.service.CrawlRegistrationService
 import com.nokchax.toy.crawl.service.CrawlService
 import com.nokchax.toy.crawl.service.RegisterCrawl
 import org.assertj.core.api.Assertions.assertThat
@@ -21,6 +22,7 @@ import org.springframework.jdbc.core.JdbcTemplate
 @Import(FakeFetcherConfig::class)
 class BooleanColumnTest(
     @Autowired private val crawlService: CrawlService,
+    @Autowired private val registrationService: CrawlRegistrationService,
     @Autowired private val fetcher: FakeFetcher,
     @Autowired private val pageRepository: PageRepository,
     @Autowired private val crawlRepository: CrawlRepository,
@@ -41,7 +43,7 @@ class BooleanColumnTest(
     @DisplayName("active 는 TRUE / FALSE 문자열로 저장된다")
     fun activeIsText() {
         fetcher.page(url, "<a href=\"/1\">a</a>")
-        val crawl = crawlService.register(RegisterCrawl(chatId, "bool", url, "a")).crawl
+        val crawl = registrationService.register(RegisterCrawl(chatId, "bool", url, "a")).crawl
 
         assertThat(stored(crawl.id, "active")).isEqualTo("TRUE")
 
@@ -53,7 +55,7 @@ class BooleanColumnTest(
     @DisplayName("TRUE / FALSE 가 아닌 값은 DB 가 거부한다")
     fun checkConstraint() {
         fetcher.page(url, "<a href=\"/1\">a</a>")
-        val crawl = crawlService.register(RegisterCrawl(chatId, "bool", url, "a")).crawl
+        val crawl = registrationService.register(RegisterCrawl(chatId, "bool", url, "a")).crawl
 
         assertThatThrownBy { jdbc.update("update crawls set active = '1' where id = ?", crawl.id) }
             .isInstanceOf(DataIntegrityViolationException::class.java)

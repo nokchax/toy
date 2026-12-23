@@ -4,7 +4,9 @@ import com.nokchax.toy.common.config.ToyProperties
 import com.nokchax.toy.common.domain.crawl.FilterOp
 import com.nokchax.toy.common.function.daysAgo
 import com.nokchax.toy.crawl.engine.CrawlRunResult
+import com.nokchax.toy.crawl.service.CrawlRegistrationService
 import com.nokchax.toy.crawl.service.CrawlService
+import com.nokchax.toy.crawl.service.CrawlValueService
 import com.nokchax.toy.crawl.service.CrawlView
 import com.nokchax.toy.crawl.service.HistoryView
 import com.nokchax.toy.crawl.service.Preview
@@ -27,6 +29,8 @@ import java.time.Clock
 @RequestMapping("/api/crawls")
 class CrawlApiController(
     private val crawlService: CrawlService,
+    private val registrationService: CrawlRegistrationService,
+    private val valueService: CrawlValueService,
     private val clock: Clock,
     toyProperties: ToyProperties,
 ) {
@@ -42,14 +46,14 @@ class CrawlApiController(
     fun history(@PathVariable id: Long): List<HistoryView> = crawlService.history(chatId, id)
 
     @GetMapping("/{id}/values")
-    fun values(@PathVariable id: Long, @RequestParam(required = false) days: Long?): List<ValueView> = crawlService.values(chatId, id, days?.let { clock.daysAgo(it) })
+    fun values(@PathVariable id: Long, @RequestParam(required = false) days: Long?): List<ValueView> = valueService.values(chatId, id, days?.let { clock.daysAgo(it) })
 
     @PostMapping("/preview")
-    fun preview(@RequestBody request: PreviewRequest): Preview = crawlService.preview(request.url, request.selector, request.selectorType, request.fetchMethod)
+    fun preview(@RequestBody request: PreviewRequest): Preview = registrationService.preview(request.url, request.selector, request.selectorType, request.fetchMethod)
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    fun register(@RequestBody request: RegisterRequest): RegisterResponse = RegisterResponse.of(crawlService.register(request.toCommand(chatId)))
+    fun register(@RequestBody request: RegisterRequest): RegisterResponse = RegisterResponse.of(registrationService.register(request.toCommand(chatId)))
 
     @PostMapping("/{id}/run")
     fun run(@PathVariable id: Long): CrawlRunResult = crawlService.runNow(chatId, id)
@@ -67,7 +71,7 @@ class CrawlApiController(
     fun changeFetchMethod(@PathVariable id: Long, @RequestBody request: FetchMethodRequest): CrawlView = crawlService.changeFetchMethod(chatId, id, request.fetchMethod)
 
     @PutMapping("/{id}/track-value")
-    fun changeTrackValue(@PathVariable id: Long, @RequestBody request: TrackValueRequest): TrackResult = crawlService.changeTrackValue(chatId, id, request.trackValue)
+    fun changeTrackValue(@PathVariable id: Long, @RequestBody request: TrackValueRequest): TrackResult = valueService.changeTrackValue(chatId, id, request.trackValue)
 
     @PostMapping("/{id}/filters")
     fun addFilter(@PathVariable id: Long, @RequestBody request: FilterRequest): CrawlView = crawlService.addFilter(chatId, id, FilterOp.from(request.op), request.pattern, request.field)
