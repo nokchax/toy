@@ -26,6 +26,12 @@ class CommandRegistryTest {
         fun crash(): String = error("버그")
     }
 
+    @SubCommandsOf("echo")
+    class EchoPartHandler : CommandHandler {
+        @SubCommand("loud", aliases = ["l"], usage = "/echo loud <말>")
+        fun loud(request: BotRequest) = request.rest(0, "") + "!"
+    }
+
     @BotCommand("dup")
     class DuplicateHandler : CommandHandler {
         @SubCommand("")
@@ -78,5 +84,34 @@ class CommandRegistryTest {
     @Test
     fun `버튼 callback 은 64바이트를 넘을 수 없다`() {
         assertThatThrownBy { Button("x", "/cr " + "가".repeat(30)) }.isInstanceOf(IllegalArgumentException::class.java)
+    }
+
+    @Test
+    fun `나눈 핸들러의 하위 명령을 한 명령으로 합치고 기본 명령을 맨 앞에 둔다`() {
+        val command = CommandRegistry(listOf(EchoPartHandler(), EchoHandler())).commands.single()
+
+        assertThat(command.usage()).startsWith("/echo — 따라하기").contains("\n/echo say <말>", "\n/echo loud <말>")
+        assertThat(command.subCommands.map { it.name }).startsWith("").contains("say", "loud")
+        val (loud, request) = command.resolve(BotRequest.parse("/echo l 안녕", chatId = 1)!!)
+        assertThat(loud.invoke(request)).isEqualTo("안녕!")
+    }
+
+    @Test
+    fun `나눈 핸들러가 붙을 명령이 없거나 하위 명령이 겹치면 시작할 때 실패한다`() {
+        @SubCommandsOf("echo")
+        class SameSubCommand : CommandHandler {
+            @SubCommand("s")
+            fun same() = ""
+        }
+
+        @SubCommandsOf("echo")
+        class SecondDefault : CommandHandler {
+            @SubCommand("")
+            fun default() = ""
+        }
+
+        assertThatThrownBy { CommandRegistry(listOf(EchoPartHandler())) }.hasMessageContaining("[echo]")
+        assertThatThrownBy { CommandRegistry(listOf(EchoHandler(), SameSubCommand())) }.hasMessageContaining("하위 명령 이름이 겹침: s")
+        assertThatThrownBy { CommandRegistry(listOf(EchoHandler(), SecondDefault())) }.hasMessageContaining("기본 하위 명령이 여럿")
     }
 }

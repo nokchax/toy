@@ -9,11 +9,30 @@ import java.lang.reflect.Method
 @Component
 class CommandRegistry(handlers: List<CommandHandler>) {
 
-    val commands: List<CommandSpec> = handlers.map { CommandSpec.of(it) }.sortedBy { it.name }
+    val commands: List<CommandSpec> = commandsOf(handlers).sortedBy { it.name }
 
     private val byName: Map<String, CommandSpec> = byKey(commands, { listOf(it.name) + it.aliases }) { "명령어 이름이 겹침: /$it" }
 
     fun find(name: String): CommandSpec? = byName[name.lowercase()]
+
+    private fun commandsOf(handlers: List<CommandHandler>): List<CommandSpec> {
+        val (parts, owners) = handlers.partition { it.commandToJoin() != null }
+        val partsByCommand = parts.groupBy { it.commandToJoin() }
+        val commands = owners.map { CommandSpec.of(it, partsByCommand[it.command().name].orEmpty()) }
+        val unowned = partsByCommand.keys - commands.map { it.name }.toSet()
+        require(unowned.isEmpty()) { "@BotCommand 핸들러가 없는 명령의 하위 명령: $unowned" }
+        return commands
+    }
+}
+
+private val CommandHandler.type: Class<*> get() = AopUtils.getTargetClass(this)
+
+private fun CommandHandler.command(): BotCommand = type.getAnnotation(BotCommand::class.java) ?: error("${type.simpleName} 에 @BotCommand 가 없음")
+
+private fun CommandHandler.commandToJoin(): String? = type.getAnnotation(SubCommandsOf::class.java)?.command
+
+private fun CommandHandler.subCommands(): List<SubCommandSpec> = type.declaredMethods.mapNotNull { method ->
+    method.getAnnotation(SubCommand::class.java)?.let { SubCommandSpec(it, method, this) }
 }
 
 private fun <T> byKey(items: List<T>, keys: (T) -> List<String>, duplicated: (String) -> String): Map<String, T> = buildMap {
@@ -29,6 +48,10 @@ class CommandSpec(
     private val default = subCommands.firstOrNull { it.name.isEmpty() }
     private val byName = byKey(subCommands.filter { it.name.isNotEmpty() }, { listOf(it.name) + it.aliases }) { "/$name 의 하위 명령 이름이 겹침: $it" }
 
+    init {
+        require(subCommands.count { it.name.isEmpty() } <= 1) { "/$name 의 기본 하위 명령이 여럿임" }
+    }
+
     fun resolve(request: BotRequest): Pair<SubCommandSpec, BotRequest> {
         request.arg(0)?.lowercase()?.let { first -> byName[first]?.let { return it to request.shift() } }
         return (default ?: botError(usage())) to request
@@ -41,16 +64,10 @@ class CommandSpec(
     }
 
     companion object {
-        fun of(handler: CommandHandler): CommandSpec {
-            val type = AopUtils.getTargetClass(handler)
-            val command = type.getAnnotation(BotCommand::class.java)
-                ?: error("${type.simpleName} 에 @BotCommand 가 없음")
-
-            val subs = type.declaredMethods.mapNotNull { method ->
-                method.getAnnotation(SubCommand::class.java)?.let { SubCommandSpec(it, method, handler) }
-            }.sortedBy { it.order }
-
-            return CommandSpec(command.name, command.aliases.toList(), command.description, subs)
+        fun of(handler: CommandHandler, parts: List<CommandHandler>): CommandSpec {
+            val command = handler.command()
+            val subCommands = (listOf(handler) + parts).flatMap { it.subCommands() }.sortedBy { it.order }
+            return CommandSpec(command.name, command.aliases.toList(), command.description, subCommands)
         }
     }
 }
