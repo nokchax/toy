@@ -1,22 +1,18 @@
 package com.nokchax.toy.bot.ledger
 
-import com.nokchax.toy.bot.command.BotRequest
 import com.nokchax.toy.bot.command.CommandDispatcher
-import com.nokchax.toy.bot.command.TextResponse
+import com.nokchax.toy.bot.command.reply
 import com.nokchax.toy.bot.telegram.TelegramSender
 import com.nokchax.toy.common.domain.ledger.LedgerCategoryRepository
-import com.nokchax.toy.common.domain.ledger.LedgerItemRepository
 import com.nokchax.toy.common.domain.ledger.LedgerMerchant
 import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
-import com.nokchax.toy.common.domain.ledger.LedgerQuestionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerRawMessage
 import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
 import com.nokchax.toy.common.domain.ledger.LedgerRawSource
-import com.nokchax.toy.common.domain.ledger.LedgerTagRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransaction
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
-import com.nokchax.toy.common.domain.ledger.LedgerTransactionTagRepository
+import com.nokchax.toy.common.ledger.LedgerCleaner
 import com.nokchax.toy.common.ledger.category.resetTestCategories
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -35,12 +31,9 @@ class LedgerCommandTest(
     @Autowired private val dispatcher: CommandDispatcher,
     @Autowired private val transactionRepository: LedgerTransactionRepository,
     @Autowired private val merchantRepository: LedgerMerchantRepository,
-    @Autowired private val questionRepository: LedgerQuestionRepository,
-    @Autowired private val itemRepository: LedgerItemRepository,
     @Autowired private val rawMessageRepository: LedgerRawMessageRepository,
     @Autowired private val categoryRepository: LedgerCategoryRepository,
-    @Autowired private val tagRepository: LedgerTagRepository,
-    @Autowired private val transactionTagRepository: LedgerTransactionTagRepository,
+    @Autowired private val ledgerCleaner: LedgerCleaner,
 ) {
     @MockitoBean
     private lateinit var sender: TelegramSender
@@ -49,17 +42,11 @@ class LedgerCommandTest(
 
     @BeforeEach
     fun setUp() {
-        transactionTagRepository.deleteAll()
-        tagRepository.deleteAll()
-        itemRepository.deleteAll()
-        questionRepository.deleteAll()
-        transactionRepository.deleteAll()
-        merchantRepository.deleteAll()
-        rawMessageRepository.deleteAll()
+        ledgerCleaner.clear()
         categoryRepository.resetTestCategories(chatId)
     }
 
-    private fun send(text: String) = dispatcher.dispatch(BotRequest.parse(text, chatId)!!) as TextResponse
+    private fun send(text: String) = dispatcher.reply(chatId, text)
 
     private fun payment(): Long {
         val merchant = merchantRepository.save(LedgerMerchant(chatId, "김밥천국", "김밥천국"))

@@ -8,6 +8,7 @@ plugins {
 dependencies {
     // api 는 루트의 implementation BOM 을 받지 않는 testFixtures 컴파일에도 버전이 필요하다
     testFixturesImplementation(platform(SpringBootPlugin.BOM_COORDINATES))
+    testFixturesImplementation("org.springframework:spring-web")
     api("org.springframework.boot:spring-boot-starter-data-jpa")
     api("org.springframework.boot:spring-boot-starter-flyway")
     api("org.springframework.boot:spring-boot-starter-kafka")

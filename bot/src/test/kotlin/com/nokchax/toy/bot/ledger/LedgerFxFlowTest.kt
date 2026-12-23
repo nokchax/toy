@@ -1,15 +1,11 @@
 package com.nokchax.toy.bot.ledger
 
-import com.nokchax.toy.bot.command.BotRequest
 import com.nokchax.toy.bot.command.CommandDispatcher
-import com.nokchax.toy.bot.command.TextResponse
+import com.nokchax.toy.bot.command.reply
 import com.nokchax.toy.bot.telegram.TelegramSender
 import com.nokchax.toy.common.domain.ledger.LedgerFxRateRepository
-import com.nokchax.toy.common.domain.ledger.LedgerItemRepository
-import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
-import com.nokchax.toy.common.domain.ledger.LedgerQuestionRepository
-import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
+import com.nokchax.toy.common.ledger.LedgerCleaner
 import com.nokchax.toy.common.ledger.fx.FxRate
 import com.nokchax.toy.common.ledger.fx.FxRateClient
 import com.nokchax.toy.common.ledger.fx.LedgerFxService
@@ -38,10 +34,7 @@ class LedgerFxFlowTest(
     @Autowired private val commandDispatcher: CommandDispatcher,
     @Autowired private val transactionRepository: LedgerTransactionRepository,
     @Autowired private val rateRepository: LedgerFxRateRepository,
-    @Autowired private val questionRepository: LedgerQuestionRepository,
-    @Autowired private val itemRepository: LedgerItemRepository,
-    @Autowired private val merchantRepository: LedgerMerchantRepository,
-    @Autowired private val rawMessageRepository: LedgerRawMessageRepository,
+    @Autowired private val ledgerCleaner: LedgerCleaner,
 ) {
     @MockitoBean
     private lateinit var sender: TelegramSender
@@ -68,19 +61,14 @@ class LedgerFxFlowTest(
 
     @BeforeEach
     fun setUp() {
-        itemRepository.deleteAll()
-        questionRepository.deleteAll()
-        transactionRepository.deleteAll()
-        merchantRepository.deleteAll()
-        rawMessageRepository.deleteAll()
-        rateRepository.deleteAll()
+        ledgerCleaner.clear()
         rates.calls = 0
         rates.fail = false
     }
 
     private fun usd(amount: String, time: String = "17:36") = ingestService.ingestNotification(chatId, "card", "신한(6058)해외승인 김*현 $amount 달러 (US)11/29 $time ANTHROPIC 누적579,045원")
 
-    private fun command(text: String) = commandDispatcher.dispatch(BotRequest.parse(text, chatId)!!) as TextResponse
+    private fun command(text: String) = commandDispatcher.reply(chatId, text)
 
     @Test
     fun `원화 결제는 금액 그대로, 외화 결제는 받을 때 바로 결제일 환율로 환산한다`() {

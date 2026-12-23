@@ -1,25 +1,18 @@
 package com.nokchax.toy.bot.ledger
 
-import com.nokchax.toy.bot.command.BotRequest
 import com.nokchax.toy.bot.command.CommandDispatcher
-import com.nokchax.toy.bot.command.TextResponse
+import com.nokchax.toy.bot.command.reply
 import com.nokchax.toy.bot.telegram.TelegramSender
-import com.nokchax.toy.common.domain.ledger.LedgerChatMessageRepository
-import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
+import com.nokchax.toy.bot.telegram.stubSend
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionRepository
-import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
+import com.nokchax.toy.common.ledger.LedgerCleaner
 import com.nokchax.toy.common.ledger.ingest.LedgerIngestService
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.mockito.ArgumentMatchers.anyBoolean
-import org.mockito.ArgumentMatchers.anyList
-import org.mockito.ArgumentMatchers.anyLong
 import org.mockito.ArgumentMatchers.anyString
 import org.mockito.ArgumentMatchers.eq
-import org.mockito.Mockito.doAnswer
-import org.mockito.Mockito.reset
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.springframework.beans.factory.annotation.Autowired
@@ -35,11 +28,9 @@ class LedgerAgentFlowTest(
     @Autowired private val answerHandler: LedgerAnswerHandler,
     @Autowired private val agentAnswerer: AgentAnswerer,
     @Autowired private val commandDispatcher: CommandDispatcher,
-    @Autowired private val chatMessageRepository: LedgerChatMessageRepository,
     @Autowired private val questionRepository: LedgerQuestionRepository,
     @Autowired private val transactionRepository: LedgerTransactionRepository,
-    @Autowired private val merchantRepository: LedgerMerchantRepository,
-    @Autowired private val rawMessageRepository: LedgerRawMessageRepository,
+    @Autowired private val ledgerCleaner: LedgerCleaner,
 ) {
     @MockitoBean
     private lateinit var sender: TelegramSender
@@ -48,23 +39,16 @@ class LedgerAgentFlowTest(
     private lateinit var agent: ClaudeAgent
 
     private val chatId = 100L
-    private var nextMessageId = 800
 
-    private fun pay(amount: String, merchant: String) = ingestService.ingestNotification(chatId, "card", "신한카드(1234)승인 홍*동 ${amount}원 11/30 15:31 $merchant")
+    private fun pay(amount: String, merchant: String) = ingestService.payByCard(chatId, amount, "11/30 15:31", merchant)
 
-    private fun command(text: String) = commandDispatcher.dispatch(BotRequest.parse(text, chatId)!!) as TextResponse
+    private fun command(text: String) = commandDispatcher.reply(chatId, text)
 
     @BeforeEach
     fun setUp() {
-        chatMessageRepository.deleteAll()
-        questionRepository.deleteAll()
-        transactionRepository.deleteAll()
-        merchantRepository.deleteAll()
-        rawMessageRepository.deleteAll()
-        reset(sender, agent)
-        `when`(sender.enabled).thenReturn(true)
+        ledgerCleaner.clear()
+        sender.stubSend()
         `when`(agent.enabled).thenReturn(true)
-        doAnswer { nextMessageId++ }.`when`(sender).send(anyLong(), anyString(), anyList(), anyBoolean())
     }
 
     @Test

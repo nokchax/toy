@@ -13,7 +13,6 @@ import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
 import com.nokchax.toy.common.domain.ledger.LedgerRawMessage
 import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
 import com.nokchax.toy.common.domain.ledger.LedgerRawSource
-import com.nokchax.toy.common.domain.ledger.LedgerTagRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTemplateProposal
 import com.nokchax.toy.common.domain.ledger.LedgerTemplateProposalRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTemplateProposalStatus
@@ -23,9 +22,11 @@ import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionTagRepository
 import com.nokchax.toy.common.exception.BotException
 import com.nokchax.toy.common.function.sha256
+import com.nokchax.toy.common.ledger.LedgerCleaner
 import com.nokchax.toy.common.ledger.category.resetTestCategories
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -51,23 +52,24 @@ class LedgerToolsTest(
     @Autowired private val transactionRepository: LedgerTransactionRepository,
     @Autowired private val itemRepository: LedgerItemRepository,
     @Autowired private val questionRepository: LedgerQuestionRepository,
-    @Autowired private val tagRepository: LedgerTagRepository,
     @Autowired private val transactionTagRepository: LedgerTransactionTagRepository,
     @Autowired private val clock: Clock,
     @Autowired private val categoryRepository: LedgerCategoryRepository,
     @Autowired private val proposalRepository: LedgerTemplateProposalRepository,
     @Autowired private val rawMessageRepository: LedgerRawMessageRepository,
+    @Autowired private val ledgerCleaner: LedgerCleaner,
 ) {
     @BeforeEach
     fun categories() {
         categoryRepository.resetTestCategories(100L)
     }
 
+    @BeforeEach
+    @AfterEach
+    fun clearLedger() = ledgerCleaner.clear()
+
     @Test
     fun `분류 목록에서 고른 이름으로 결제와 품목의 분류를 바꾸고, 없는 분류는 거절한다`() {
-        itemRepository.deleteAll()
-        transactionRepository.deleteAll()
-        merchantRepository.deleteAll()
         val merchant = merchantRepository.save(LedgerMerchant(100L, "맥스 스토어", "맥스 스토어"))
         val payment = LedgerTransaction(100L, null, merchant.id, LedgerTransactionSource.MANUAL, ZonedDateTime.now(), BigDecimal("18100"), "KRW", null, 0)
         payment.categorize(Category("문화생활"))
@@ -81,10 +83,6 @@ class LedgerToolsTest(
         assertThat(changed.category).isEqualTo(Category("생활용품", "필기구"))
         assertThat(itemRepository.findAll().single().category).isEqualTo(Category("생활용품", "필기구"))
         assertThatThrownBy { paymentTools.recategorize(saved.id, "없는 분류") }.isInstanceOf(BotException::class.java).hasMessageContaining("없는 분류")
-
-        itemRepository.deleteAll()
-        transactionRepository.deleteAll()
-        merchantRepository.deleteAll()
     }
 
     @Test
@@ -113,7 +111,6 @@ class LedgerToolsTest(
         assertThat(changed.category).isEqualTo(Category("생활용품", "필기구"))
         assertThatThrownBy { paymentTools.updateItems(saved.id, listOf(pen.copy(category = "없는 분류"))) }.hasMessageContaining("없는 분류")
         assertThatThrownBy { paymentTools.updateItems(saved.id, emptyList()) }.isInstanceOf(BotException::class.java)
-        cleanUp()
     }
 
     @Test
@@ -129,7 +126,6 @@ class LedgerToolsTest(
         assertThat(paymentTools.restoreTransaction(saved.id).canceledAt).isNull()
         assertThat(questionTools.reask(saved.id).status).isEqualTo(LedgerQuestionStatus.WAITING)
         assertThatThrownBy { questionTools.reask(saved.id) }.hasMessageContaining("답을 기다리는")
-        cleanUp()
     }
 
     @Test
@@ -147,7 +143,6 @@ class LedgerToolsTest(
         assertThat(questionRepository.findAll()).isEmpty()
         assertThatThrownBy { paymentTools.deleteTransaction(saved.id) }.hasMessageContaining("없는 결제")
         assertThatThrownBy { paymentTools.restoreDeleted(999) }.hasMessageContaining("없는 원문")
-        cleanUp()
     }
 
     @Test
@@ -155,7 +150,6 @@ class LedgerToolsTest(
         payment()
 
         assertThat(reportTools.summary().month.amount).isEqualByComparingTo("18100")
-        cleanUp()
     }
 
     @Test
@@ -171,7 +165,6 @@ class LedgerToolsTest(
         assertThat(manual.items.single().category).isEqualTo(Category("식비", "외식"))
         assertThatThrownBy { paymentTools.addManual("x", BigDecimal.ZERO, emptyList()) }.hasMessageContaining("금액")
         assertThatThrownBy { paymentTools.addManual("x", BigDecimal.ONE, listOf(ItemInput("y", null, null, "없는 분류", null))) }.hasMessageContaining("없는 분류")
-        cleanUp()
     }
 
     @Test
@@ -180,7 +173,6 @@ class LedgerToolsTest(
 
         assertThat(questionTools.reask(saved.id).status).isEqualTo(LedgerQuestionStatus.WAITING)
         assertThat(questionRepository.findByTransactionId(saved.id)).isNotNull()
-        cleanUp()
     }
 
     @Test
@@ -193,7 +185,6 @@ class LedgerToolsTest(
         val saved = payment()
         val question = questionTools.reask(saved.id)
         assertThat(questionTools.skipQuestion(question.id).status).isEqualTo(LedgerQuestionStatus.SKIPPED)
-        cleanUp()
     }
 
     @Test
@@ -226,7 +217,6 @@ class LedgerToolsTest(
         assertThat(tagTools.tags().single().total.count).isZero()
         assertThat(transactionTagRepository.findAll()).isEmpty()
         assertThat(transactionRepository.findAll().map { it.amount.toInt() }).containsExactly(3000)
-        cleanUp()
     }
 
     @Test
@@ -246,7 +236,6 @@ class LedgerToolsTest(
         assertThat(merchantRepository.findAll().map { it.rawName }).contains("손세차장")
         assertThatThrownBy { paymentTools.editPayment(saved.id, null, null) }.isInstanceOf(BotException::class.java).hasMessageContaining("바꿀 가게나 결제수단")
         assertThatThrownBy { paymentTools.editPayment(saved.id, null, "가".repeat(33)) }.isInstanceOf(BotException::class.java).hasMessageContaining("32자")
-        cleanUp()
     }
 
     @Test
@@ -262,9 +251,6 @@ class LedgerToolsTest(
         assertThat(rejected.rejected?.status).isEqualTo(LedgerTemplateProposalStatus.REJECTED)
 
         approved.approved?.template?.let { templateTools.deleteTemplate(it.id) }
-        cleanUp()
-        proposalRepository.deleteAll()
-        rawMessageRepository.deleteAll()
     }
 
     @Test
@@ -280,17 +266,7 @@ class LedgerToolsTest(
     }
 
     private fun payment(): LedgerTransaction {
-        cleanUp()
         val merchant = merchantRepository.save(LedgerMerchant(100L, "맥스 스토어", "맥스 스토어"))
         return transactionRepository.save(LedgerTransaction(100L, null, merchant.id, LedgerTransactionSource.MANUAL, ZonedDateTime.now(), BigDecimal("18100"), "KRW", null, 0))
-    }
-
-    private fun cleanUp() {
-        transactionTagRepository.deleteAll()
-        tagRepository.deleteAll()
-        questionRepository.deleteAll()
-        itemRepository.deleteAll()
-        transactionRepository.deleteAll()
-        merchantRepository.deleteAll()
     }
 }

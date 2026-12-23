@@ -1,25 +1,18 @@
 package com.nokchax.toy.bot.ledger
 
 import com.nokchax.toy.bot.telegram.TelegramSender
+import com.nokchax.toy.bot.telegram.stubSend
 import com.nokchax.toy.common.domain.ledger.Category
-import com.nokchax.toy.common.domain.ledger.LedgerItemRepository
 import com.nokchax.toy.common.domain.ledger.LedgerMerchant
 import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
-import com.nokchax.toy.common.domain.ledger.LedgerQuestionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransaction
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
+import com.nokchax.toy.common.ledger.LedgerCleaner
 import com.nokchax.toy.common.ledger.summary.LedgerSummaryService
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.mockito.ArgumentMatchers.anyBoolean
-import org.mockito.ArgumentMatchers.anyList
-import org.mockito.ArgumentMatchers.anyLong
-import org.mockito.ArgumentMatchers.anyString
-import org.mockito.Mockito.doAnswer
-import org.mockito.Mockito.reset
-import org.mockito.Mockito.`when`
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.test.context.ActiveProfiles
@@ -36,8 +29,7 @@ class LedgerSummaryFlowTest(
     @Autowired private val reportJob: LedgerReportJob,
     @Autowired private val transactionRepository: LedgerTransactionRepository,
     @Autowired private val merchantRepository: LedgerMerchantRepository,
-    @Autowired private val questionRepository: LedgerQuestionRepository,
-    @Autowired private val itemRepository: LedgerItemRepository,
+    @Autowired private val ledgerCleaner: LedgerCleaner,
 ) {
     @MockitoBean
     private lateinit var sender: TelegramSender
@@ -47,17 +39,8 @@ class LedgerSummaryFlowTest(
 
     @BeforeEach
     fun setUp() {
-        itemRepository.deleteAll()
-        questionRepository.deleteAll()
-        transactionRepository.deleteAll()
-        merchantRepository.deleteAll()
-        reset(sender)
-        sent.clear()
-        `when`(sender.enabled).thenReturn(true)
-        doAnswer {
-            sent.add(it.getArgument(1))
-            1
-        }.`when`(sender).send(anyLong(), anyString(), anyList(), anyBoolean())
+        ledgerCleaner.clear()
+        sender.stubSend { text, _ -> sent += text }
     }
 
     private fun pay(at: String, amount: String, merchant: String = "가게", category: Category? = null, currency: String = "KRW", canceled: Boolean = false) {

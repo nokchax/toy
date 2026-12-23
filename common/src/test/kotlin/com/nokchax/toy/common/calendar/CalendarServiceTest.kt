@@ -4,57 +4,12 @@ import com.nokchax.toy.common.exception.BotException
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
-import org.springframework.http.HttpStatus
-import org.springframework.web.client.HttpClientErrorException
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
 
 class CalendarServiceTest {
-    private class FakeApi : GoogleCalendarApi {
-        val events = linkedMapOf<String, GoogleEvent>()
-        val calls = mutableListOf<String>()
-        var lastList: List<Any?> = emptyList()
-        var lastPatch: Map<String, Any?> = emptyMap()
-
-        val holidays = mutableMapOf<String, List<GoogleEvent>>()
-        val holidayCalls = mutableListOf<String>()
-
-        override fun list(calendarId: String, timeMin: String, timeMax: String, q: String?, singleEvents: Boolean, orderBy: String, maxResults: Int, timeZone: String): GoogleEventList {
-            if (calendarId.contains("#holiday")) {
-                holidayCalls += "$calendarId $timeMin"
-                return GoogleEventList(holidays[calendarId] ?: throw HttpClientErrorException(HttpStatus.NOT_FOUND))
-            }
-            lastList = listOf(calendarId, timeMin, timeMax, q)
-            return GoogleEventList(events.values.toList())
-        }
-
-        override fun get(calendarId: String, eventId: String) = events[eventId] ?: throw HttpClientErrorException(HttpStatus.NOT_FOUND)
-
-        override fun insert(calendarId: String, event: GoogleEvent): GoogleEvent {
-            calls += "insert $calendarId"
-            return event.copy(id = "e${events.size + 1}").also { events[it.id!!] = it }
-        }
-
-        override fun patch(calendarId: String, eventId: String, fields: Map<String, Any?>): GoogleEvent {
-            lastPatch = fields
-            val old = get(calendarId, eventId)
-            fun time(key: String, fallback: GoogleEventTime?) = (fields[key] as? Map<*, *>)?.let { GoogleEventTime(it["date"] as String?, it["dateTime"] as String?, it["timeZone"] as String?) } ?: fallback
-            return old.copy(
-                summary = fields["summary"] as String? ?: old.summary,
-                description = if ("description" in fields) fields["description"] as String? else old.description,
-                start = time("start", old.start),
-                end = time("end", old.end),
-            ).also { events[eventId] = it }
-        }
-
-        override fun delete(calendarId: String, eventId: String) {
-            calls += "delete $eventId"
-            events.remove(eventId)
-        }
-    }
-
-    private val api = FakeApi()
+    private val api = FakeGoogleCalendarApi()
     private val clock = Clock.fixed(Instant.parse("2026-12-01T03:00:00Z"), ZoneId.of("Asia/Seoul"))
     private val service = CalendarService(api, CalendarProperties(calendarId = "me@example.com", serviceAccountKey = "key"), clock)
 
