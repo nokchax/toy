@@ -9,6 +9,7 @@ import com.nokchax.toy.bot.command.enumArg
 import com.nokchax.toy.common.domain.ledger.LedgerNotificationFilterType
 import com.nokchax.toy.common.exception.botError
 import com.nokchax.toy.common.ledger.template.LedgerFilterService
+import com.nokchax.toy.common.ledger.template.LedgerTemplateProposalService
 import com.nokchax.toy.common.ledger.template.LedgerTemplateService
 import org.springframework.stereotype.Component
 
@@ -16,21 +17,22 @@ import org.springframework.stereotype.Component
 @SubCommandsOf("ledger")
 class LedgerTemplateHandler(
     private val templateService: LedgerTemplateService,
+    private val proposalService: LedgerTemplateProposalService,
     private val filterService: LedgerFilterService,
 ) : CommandHandler {
 
     @SubCommand("tpl", aliases = ["template"], usage = TPL_USAGE, description = "알림 템플릿 목록 · 지우기")
     fun templates(request: BotRequest): TextResponse = when (request.arg(0)?.lowercase()) {
-        null, "list", "ls" -> TextResponse(LedgerTemplateFormats.list(templateService.templates(), filterService.filters(), templateService.openProposals(request.chatId)))
+        null, "list", "ls" -> TextResponse(LedgerTemplateFormats.list(templateService.templates(), filterService.filters(), proposalService.openProposals(request.chatId)))
         "del", "rm" -> deleteTemplate(request)
         else -> botError(TPL_USAGE)
     }
 
     @SubCommand("tplok", usage = TPL_OK_USAGE, description = "새 알림 형식 템플릿 추가 (버튼)")
-    fun approveTemplate(request: BotRequest) = TextResponse(LedgerTemplateFormats.approved(templateService.approve(request.chatId, request.longArg(0, TPL_OK_USAGE))))
+    fun approveTemplate(request: BotRequest) = TextResponse(LedgerTemplateFormats.approved(proposalService.approve(request.chatId, request.longArg(0, TPL_OK_USAGE))))
 
     @SubCommand("tplno", usage = TPL_NO_USAGE, description = "새 알림 형식 무시 (버튼)")
-    fun rejectTemplate(request: BotRequest) = TextResponse(LedgerTemplateFormats.rejected(templateService.reject(request.chatId, request.longArg(0, TPL_NO_USAGE))))
+    fun rejectTemplate(request: BotRequest) = TextResponse(LedgerTemplateFormats.rejected(proposalService.reject(request.chatId, request.longArg(0, TPL_NO_USAGE))))
 
     @SubCommand("filter", usage = FILTER_USAGE, description = "알림 필터 (받는 앱 · 거르는 앱)")
     fun filter(request: BotRequest): TextResponse {

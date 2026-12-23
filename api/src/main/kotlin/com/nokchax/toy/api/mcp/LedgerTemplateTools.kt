@@ -5,6 +5,7 @@ import com.nokchax.toy.common.domain.ledger.LedgerNotificationFilterType
 import com.nokchax.toy.common.ledger.template.ApprovedTemplate
 import com.nokchax.toy.common.ledger.template.FilterView
 import com.nokchax.toy.common.ledger.template.LedgerFilterService
+import com.nokchax.toy.common.ledger.template.LedgerTemplateProposalService
 import com.nokchax.toy.common.ledger.template.LedgerTemplateService
 import com.nokchax.toy.common.ledger.template.ProposalView
 import com.nokchax.toy.common.ledger.template.TemplateView
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Component
 @Component
 class LedgerTemplateTools(
     private val templateService: LedgerTemplateService,
+    private val proposalService: LedgerTemplateProposalService,
     private val filterService: LedgerFilterService,
     toyProperties: ToyProperties,
 ) {
@@ -27,7 +29,7 @@ class LedgerTemplateTools(
     fun templates(): TemplateOverview = TemplateOverview(
         templates = templateService.templates(),
         filters = filterService.filters(),
-        openProposals = templateService.openProposals(chatId),
+        openProposals = proposalService.openProposals(chatId),
     )
 
     @McpTool(
@@ -59,8 +61,8 @@ class LedgerTemplateTools(
         @McpToolParam(description = "ledger_templates 의 초안 id") proposalId: Long,
         @McpToolParam(description = "true 면 추가, false 면 무시") approve: Boolean,
     ): TemplateAnswer {
-        if (approve) return TemplateAnswer.approved(templateService.approve(chatId, proposalId))
-        return TemplateAnswer.rejected(templateService.reject(chatId, proposalId))
+        if (approve) return TemplateAnswer.approved(proposalService.approve(chatId, proposalId))
+        return TemplateAnswer.rejected(proposalService.reject(chatId, proposalId))
     }
 
     @McpTool(
