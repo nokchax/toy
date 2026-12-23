@@ -4,6 +4,7 @@ import com.nokchax.toy.common.exception.BotException
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import java.math.BigDecimal
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -49,6 +50,19 @@ class FunctionsTest {
     fun `달과 날짜를 한국어로 적는다`() {
         assertThat(YearMonth.of(2026, 12).toKoreanText()).isEqualTo("2026년 12월")
         assertThat(LocalDate.of(2026, 12, 25).toKoreanText()).isEqualTo("12월 25일 금요일")
+    }
+
+    @Test
+    fun `지난 날 수는 이번 달이면 오늘까지, 다른 달이면 그 달의 모든 날이다`() {
+        assertThat(YearMonth.of(2026, 12).elapsedDays(LocalDate.of(2026, 12, 25))).isEqualTo(25)
+        assertThat(YearMonth.of(2026, 11).elapsedDays(LocalDate.of(2026, 12, 25))).isEqualTo(30)
+    }
+
+    @Test
+    fun `금액은 세 자리마다 쉼표를 찍고 소수는 둘째 자리까지 적는다`() {
+        assertThat(BigDecimal("1234567.00").number()).isEqualTo("1,234,567")
+        assertThat(BigDecimal("0.125").number()).isEqualTo("0.12")
+        assertThat(BigDecimal("-3000").won()).isEqualTo("-3,000원")
     }
 
     @Test

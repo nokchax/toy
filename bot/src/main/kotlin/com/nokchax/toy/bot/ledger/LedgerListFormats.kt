@@ -1,15 +1,18 @@
 package com.nokchax.toy.bot.ledger
 
 import com.nokchax.toy.bot.ledger.LedgerFormats.TIME
-import com.nokchax.toy.bot.ledger.LedgerFormats.money
 import com.nokchax.toy.bot.ledger.LedgerFormats.withKrw
 import com.nokchax.toy.common.domain.ledger.LedgerMerchant
 import com.nokchax.toy.common.domain.ledger.LedgerParseStatus
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
+import com.nokchax.toy.common.domain.ledger.LedgerTransaction
 import com.nokchax.toy.common.function.ellipsis
+import com.nokchax.toy.common.function.won
+import com.nokchax.toy.common.ledger.money
 import com.nokchax.toy.common.ledger.query.RawMessageView
 import com.nokchax.toy.common.ledger.query.TransactionView
 import com.nokchax.toy.common.ledger.question.QuestionView
+import com.nokchax.toy.common.ledger.summary.LedgerSummaryService
 import com.nokchax.toy.common.ledger.withdrawal.WithdrawalTarget
 import java.math.BigDecimal
 
@@ -64,12 +67,12 @@ object LedgerListFormats {
     private fun totals(title: String, live: List<TransactionView>): String = buildString {
         val (converted, unconverted) = live.partition { it.amountKrw != null }
         append("🧾 $title 결제 ${live.size}건 · 합계 ${converted.totalKrw()}")
-        if (converted.any { it.currency != "KRW" }) append(" (외화 환산 포함)")
+        if (converted.any { it.currency != LedgerTransaction.KRW }) append(" (외화 환산 포함)")
         unconverted.groupBy { it.currency }.forEach { (currency, payments) -> append(" + ${payments.sumOf { it.amount }.money(currency)} (환산 전)") }
         if (converted.any { it.category != null }) append("\n${majorTotals(converted)}")
     }
 
-    private fun majorTotals(payments: List<TransactionView>): String = payments.groupBy { it.category?.major ?: UNCATEGORIZED }
+    private fun majorTotals(payments: List<TransactionView>): String = payments.groupBy { it.category?.major ?: LedgerSummaryService.UNCATEGORIZED }
         .largestFirst()
         .joinToString(" · ") { (major, inMajor) ->
             val minors = minorTotals(inMajor)
@@ -85,7 +88,7 @@ object LedgerListFormats {
 
     private fun List<TransactionView>.sumKrw(): BigDecimal = sumOf { it.amountKrw!! }
 
-    private fun List<TransactionView>.totalKrw(): String = sumKrw().money("KRW")
+    private fun List<TransactionView>.totalKrw(): String = sumKrw().won()
 
     private fun transaction(t: TransactionView): String = buildString {
         append("${t.paidAt.format(TIME)} ${t.merchant ?: LedgerMerchant.UNKNOWN_NAME} ${withKrw(t.amount, t.currency, t.amountKrw)}")
@@ -107,5 +110,4 @@ object LedgerListFormats {
     private const val BOUGHT_LENGTH = 30
     private const val SHORT_TEXT_LENGTH = 48
     private const val RAW_BODY_LENGTH = 120
-    private const val UNCATEGORIZED = "미분류"
 }

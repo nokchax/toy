@@ -3,9 +3,10 @@ package com.nokchax.toy.bot.ledger
 import com.nokchax.toy.bot.command.Button
 import com.nokchax.toy.bot.command.buttons
 import com.nokchax.toy.bot.ledger.LedgerFormats.TIME
-import com.nokchax.toy.bot.ledger.LedgerFormats.money
 import com.nokchax.toy.common.domain.ledger.LedgerParseStatus
+import com.nokchax.toy.common.domain.ledger.LedgerTransaction
 import com.nokchax.toy.common.function.ellipsis
+import com.nokchax.toy.common.ledger.money
 import com.nokchax.toy.common.ledger.parse.PaymentKind
 import com.nokchax.toy.common.ledger.template.ApprovedTemplate
 import com.nokchax.toy.common.ledger.template.FilterView
@@ -69,7 +70,7 @@ object LedgerTemplateFormats {
 
     private fun readAs(preview: TemplatePreview): String = listOfNotNull(
         kind(preview),
-        "${preview.merchant} ${preview.amount?.money(preview.currency ?: "KRW")}",
+        "${preview.merchant} ${preview.amount?.money(preview.currency ?: LedgerTransaction.KRW)}",
         preview.paymentMethod,
         preview.paidAt?.format(TIME),
         preview.installmentMonths?.takeIf { it > 0 }?.let { "${it}개월" },

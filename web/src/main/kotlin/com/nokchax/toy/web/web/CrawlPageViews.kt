@@ -43,7 +43,7 @@ data class ValueRow(val observedAt: ZonedDateTime, val label: String, val rawTex
     companion object {
         fun newestFirst(values: List<ValueView>): List<ValueRow> = values.takeLast(SHOWN).asReversed().map { of(it) }
 
-        private fun of(value: ValueView) = ValueRow(value.observedAt, value.value.number(), value.rawText)
+        private fun of(value: ValueView) = ValueRow(value.observedAt, value.value.numberOrDash(), value.rawText)
 
         private const val SHOWN = 10
     }

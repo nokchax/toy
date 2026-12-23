@@ -1,10 +1,11 @@
 package com.nokchax.toy.crawl.order
 
 import com.nokchax.toy.common.domain.ledger.LedgerOrderSource
+import com.nokchax.toy.common.function.won
+import com.nokchax.toy.common.ledger.itemLabel
 import com.nokchax.toy.common.ledger.order.CollectedOrder
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
-import java.text.DecimalFormat
 import java.time.Clock
 import java.time.Instant
 import java.time.ZonedDateTime
@@ -59,16 +60,14 @@ class NaverPayCollector(
     )
 
     private fun NaverOrderItem.line(): String = buildString {
-        append(name)
-        if (quantity > 1) append(" ×$quantity")
-        amount?.let { append(" ${WON.format(it)}원") }
+        append(itemLabel(name, quantity))
+        amount?.let { append(" ${it.won()}") }
     }
 
     companion object {
         private const val HISTORY_URL = "https://pay.naver.com/pc/history"
         private const val ORDER_DETAIL_URL = "https://orders.pay.naver.com/order/status/"
         private const val LOGIN_HOST = "nid.naver.com"
-        private val WON = DecimalFormat("#,##0")
 
         /** 결제 목록 JSON (Next.js 페이지 데이터). buildId 는 네이버가 배포할 때마다 바뀌어 페이지에서 읽는다 */
         private const val LIST_SCRIPT = """

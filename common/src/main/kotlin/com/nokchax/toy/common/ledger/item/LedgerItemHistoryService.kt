@@ -10,6 +10,7 @@ import com.nokchax.toy.common.domain.ledger.LedgerQuestionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransaction
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.domain.ledger.findOf
+import com.nokchax.toy.common.ledger.itemLabel
 import com.nokchax.toy.common.logging.LogFields
 import com.nokchax.toy.common.logging.withLogFields
 import io.github.oshai.kotlinlogging.KotlinLogging
@@ -43,7 +44,7 @@ class LedgerItemHistoryService(
         }
 
         val items = latest.items.map { NewItem.of(it) }
-        val answer = answerOf(latest.transactionId) ?: items.joinToString(", ") { it.label() }
+        val answer = answerOf(latest.transactionId) ?: items.joinToString(", ") { itemLabel(it.name, it.quantity) }
         val saved = writer.replace(transaction, items, LedgerItemSource.HISTORY)
         question.answer(answer, now)
         question.markInterpreted(now)
@@ -73,8 +74,6 @@ class LedgerItemHistoryService(
     private fun allSame(past: List<PastPurchase>): Boolean = past.distinctBy { it.itemKeys() }.size == 1
 
     private fun answerOf(transactionId: Long): String? = questionRepository.findByTransactionId(transactionId)?.answerText?.takeIf { it.isNotBlank() }
-
-    private fun NewItem.label(): String = if (quantity > 1) "$name ×$quantity" else name
 
     private class PastPurchase(val transactionId: Long, val items: List<LedgerItem>) {
         fun itemKeys(): Set<ItemKey> = items.map { ItemKey(it.name, it.quantity, it.category, it.memo) }.toSet()

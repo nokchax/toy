@@ -1,9 +1,9 @@
 package com.nokchax.toy.web.web
 
+import com.nokchax.toy.common.function.number
 import com.nokchax.toy.common.ledger.query.TransactionView
 import java.math.BigDecimal
 import java.math.RoundingMode
-import java.text.DecimalFormat
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -27,9 +27,8 @@ data class LedgerCalendar(val weekdays: List<String>, val weeks: List<List<Ledge
         }
 
         fun cellAmount(won: Long): String {
-            val format = DecimalFormat("#,##0")
-            if (won < SHORTEN_FROM) return format.format(won)
-            return "${format.format(won / MAN)}만"
+            if (won < SHORTEN_FROM) return won.toBigDecimal().number()
+            return "${(won / MAN).toBigDecimal().number()}만"
         }
 
         private fun spentText(transactions: List<TransactionView>): String? {

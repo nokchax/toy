@@ -2,9 +2,13 @@ package com.nokchax.toy.web.web
 
 import com.nokchax.toy.common.domain.ledger.LedgerMerchant
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
+import com.nokchax.toy.common.domain.ledger.LedgerTransaction
 import com.nokchax.toy.common.function.initial
 import com.nokchax.toy.common.function.toKoreanText
+import com.nokchax.toy.common.function.won
 import com.nokchax.toy.common.ledger.item.ItemView
+import com.nokchax.toy.common.ledger.itemLabel
+import com.nokchax.toy.common.ledger.money
 import com.nokchax.toy.common.ledger.query.TransactionView
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -60,7 +64,7 @@ data class LedgerRow(
                 sub = if (bought != null) merchant else what,
                 category = transaction.category?.let { it.minor ?: it.major },
                 tags = transaction.tags,
-                amount = amountText(transaction),
+                amount = transaction.amount.money(transaction.currency),
                 krw = convertedText(transaction),
                 paymentMethod = transaction.paymentMethod.orEmpty(),
                 canceled = canceled,
@@ -83,24 +87,17 @@ data class LedgerRow(
 
         private fun itemsText(items: List<ItemView>): String {
             val quantities = items.groupBy { it.name }.mapValues { (_, same) -> same.sumOf { it.quantity } }
-            val shown = quantities.entries.take(SHOWN_ITEMS).joinToString(", ") { (name, quantity) -> if (quantity > 1) "$name ×$quantity" else name }
+            val shown = quantities.entries.take(SHOWN_ITEMS).joinToString(", ") { (name, quantity) -> itemLabel(name, quantity) }
             val rest = quantities.size - SHOWN_ITEMS
             return if (rest > 0) "$shown 외 ${rest}개" else shown
         }
 
-        private fun amountText(transaction: TransactionView): String {
-            if (transaction.inWon) return transaction.amount.won()
-            return "${transaction.amount.number()} ${transaction.currency}"
-        }
-
         private fun convertedText(transaction: TransactionView): String? {
-            if (transaction.inWon) return null
+            if (transaction.currency == LedgerTransaction.KRW) return null
             return transaction.amountKrw?.let { "≈${it.won()}" }
         }
 
         private val TransactionView.waitingForAnswer get() = questionStatus in WAITING_STATUSES
-
-        private val TransactionView.inWon get() = currency == "KRW"
 
         private val TIME = DateTimeFormatter.ofPattern("HH:mm")
         private val WAITING_STATUSES = setOf(LedgerQuestionStatus.WAITING, LedgerQuestionStatus.ASKED)

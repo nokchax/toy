@@ -2,9 +2,9 @@ package com.nokchax.toy.bot.ledger
 
 import com.nokchax.toy.bot.command.Button
 import com.nokchax.toy.bot.command.buttons
-import com.nokchax.toy.bot.ledger.LedgerFormats.money
 import com.nokchax.toy.common.domain.ledger.LedgerMerchant
 import com.nokchax.toy.common.function.ellipsis
+import com.nokchax.toy.common.ledger.money
 import com.nokchax.toy.common.ledger.query.TransactionView
 import java.time.format.DateTimeFormatter
 
