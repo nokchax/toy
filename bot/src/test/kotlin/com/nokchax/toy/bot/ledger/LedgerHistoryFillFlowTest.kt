@@ -1,15 +1,15 @@
 package com.nokchax.toy.bot.ledger
 
 import com.nokchax.toy.bot.telegram.TelegramSender
+import com.nokchax.toy.bot.telegram.stubSend
 import com.nokchax.toy.common.domain.ledger.Category
 import com.nokchax.toy.common.domain.ledger.LedgerItemRepository
 import com.nokchax.toy.common.domain.ledger.LedgerItemSource
-import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
 import com.nokchax.toy.common.domain.ledger.LedgerQuestion
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
-import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
+import com.nokchax.toy.common.ledger.LedgerCleaner
 import com.nokchax.toy.common.ledger.ingest.LedgerIngestService
 import com.nokchax.toy.common.ledger.item.LedgerItemService
 import com.nokchax.toy.common.ledger.item.NewItem
@@ -17,13 +17,6 @@ import com.nokchax.toy.common.ledger.question.LedgerQuestionService
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.mockito.ArgumentMatchers.anyBoolean
-import org.mockito.ArgumentMatchers.anyList
-import org.mockito.ArgumentMatchers.anyLong
-import org.mockito.ArgumentMatchers.anyString
-import org.mockito.Mockito.doAnswer
-import org.mockito.Mockito.reset
-import org.mockito.Mockito.`when`
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.test.context.ActiveProfiles
@@ -40,21 +33,19 @@ class LedgerHistoryFillFlowTest(
     @Autowired private val itemService: LedgerItemService,
     @Autowired private val questionRepository: LedgerQuestionRepository,
     @Autowired private val transactionRepository: LedgerTransactionRepository,
-    @Autowired private val merchantRepository: LedgerMerchantRepository,
-    @Autowired private val rawMessageRepository: LedgerRawMessageRepository,
     @Autowired private val itemRepository: LedgerItemRepository,
+    @Autowired private val ledgerCleaner: LedgerCleaner,
 ) {
     @MockitoBean
     private lateinit var sender: TelegramSender
 
     private val chatId = 100L
-    private var nextMessageId = 500
     private val sentTexts = mutableListOf<String>()
 
     private val americano = NewItem("아이스 아메리카노", 1, BigDecimal("4500"), Category("식비", "카페"), null)
     private val latte = NewItem("카페라떼", 1, BigDecimal("4500"), Category("식비", "카페"), null)
 
-    private fun pay(amount: String, time: String, merchant: String = "스타벅스강남점") = ingestService.ingestNotification(chatId, "card", "신한카드(1234)승인 홍*동 ${amount}원 11/29 $time $merchant")
+    private fun pay(amount: String, time: String, merchant: String = "스타벅스강남점") = ingestService.payByCard(chatId, amount, "11/29 $time", merchant)
 
     private fun questions() = questionRepository.findAll().sortedBy { it.id }
 
@@ -74,18 +65,8 @@ class LedgerHistoryFillFlowTest(
 
     @BeforeEach
     fun setUp() {
-        itemRepository.deleteAll()
-        questionRepository.deleteAll()
-        transactionRepository.deleteAll()
-        merchantRepository.deleteAll()
-        rawMessageRepository.deleteAll()
-        reset(sender)
-        sentTexts.clear()
-        `when`(sender.enabled).thenReturn(true)
-        doAnswer {
-            sentTexts.add(it.getArgument(1))
-            nextMessageId++
-        }.`when`(sender).send(anyLong(), anyString(), anyList(), anyBoolean())
+        ledgerCleaner.clear()
+        sender.stubSend { text, _ -> sentTexts += text }
     }
 
     @Test

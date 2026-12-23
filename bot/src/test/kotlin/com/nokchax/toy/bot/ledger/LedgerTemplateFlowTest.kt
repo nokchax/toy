@@ -1,21 +1,19 @@
 package com.nokchax.toy.bot.ledger
 
-import com.nokchax.toy.bot.command.BotRequest
 import com.nokchax.toy.bot.command.Button
 import com.nokchax.toy.bot.command.CommandDispatcher
-import com.nokchax.toy.bot.command.TextResponse
+import com.nokchax.toy.bot.command.reply
 import com.nokchax.toy.bot.telegram.TelegramSender
-import com.nokchax.toy.common.domain.ledger.LedgerItemRepository
-import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
+import com.nokchax.toy.bot.telegram.stubSend
 import com.nokchax.toy.common.domain.ledger.LedgerNotificationFilterRepository
 import com.nokchax.toy.common.domain.ledger.LedgerNotificationFilterType
 import com.nokchax.toy.common.domain.ledger.LedgerNotificationTemplateRepository
 import com.nokchax.toy.common.domain.ledger.LedgerParseStatus
-import com.nokchax.toy.common.domain.ledger.LedgerQuestionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTemplateProposalRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTemplateProposalStatus
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
+import com.nokchax.toy.common.ledger.LedgerCleaner
 import com.nokchax.toy.common.ledger.ingest.LedgerIngestService
 import com.nokchax.toy.common.ledger.template.LedgerFilterService
 import com.nokchax.toy.common.ledger.template.LedgerTemplateService
@@ -24,12 +22,8 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.mockito.ArgumentMatchers.anyBoolean
-import org.mockito.ArgumentMatchers.anyList
-import org.mockito.ArgumentMatchers.anyLong
 import org.mockito.ArgumentMatchers.anyString
 import org.mockito.ArgumentMatchers.eq
-import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.never
 import org.mockito.Mockito.reset
 import org.mockito.Mockito.times
@@ -53,9 +47,7 @@ class LedgerTemplateFlowTest(
     @Autowired private val proposalRepository: LedgerTemplateProposalRepository,
     @Autowired private val rawMessageRepository: LedgerRawMessageRepository,
     @Autowired private val transactionRepository: LedgerTransactionRepository,
-    @Autowired private val merchantRepository: LedgerMerchantRepository,
-    @Autowired private val questionRepository: LedgerQuestionRepository,
-    @Autowired private val itemRepository: LedgerItemRepository,
+    @Autowired private val ledgerCleaner: LedgerCleaner,
 ) {
     @MockitoBean
     private lateinit var sender: TelegramSender
@@ -64,8 +56,6 @@ class LedgerTemplateFlowTest(
     private lateinit var interpreter: AnswerInterpreter
 
     private val chatId = 100L
-    private var nextMessageId = 700
-
     private val sent = mutableListOf<Pair<String, List<List<Button>>>>()
     private lateinit var seededTemplates: Set<Long>
     private lateinit var seededFilters: Map<LedgerNotificationFilterType, List<String>>
@@ -77,34 +67,19 @@ class LedgerTemplateFlowTest(
     fun setUp() {
         seededTemplates = templateRepository.findAll().map { it.id }.toSet()
         seededFilters = filterRepository.findAll().associate { it.type to it.values }
-        clean()
-        reset(sender, interpreter)
-        `when`(sender.enabled).thenReturn(true)
+        ledgerCleaner.clear()
         `when`(interpreter.enabled).thenReturn(true)
-        sent.clear()
-        doAnswer {
-            sent += it.getArgument<String>(1) to it.getArgument<List<List<Button>>>(2)
-            nextMessageId++
-        }.`when`(sender).send(anyLong(), anyString(), anyList(), anyBoolean())
+        sender.stubSend { text, buttons -> sent += text to buttons }
     }
 
     @AfterEach
     fun tearDown() {
-        clean()
+        ledgerCleaner.clear()
         templateRepository.findAll().filter { it.id !in seededTemplates }.forEach { templateRepository.delete(it) }
         LedgerNotificationFilterType.entries.forEach { filterService.setFilter(it, seededFilters[it] ?: emptyList()) }
     }
 
-    private fun clean() {
-        itemRepository.deleteAll()
-        questionRepository.deleteAll()
-        transactionRepository.deleteAll()
-        merchantRepository.deleteAll()
-        proposalRepository.deleteAll()
-        rawMessageRepository.deleteAll()
-    }
-
-    private fun send(text: String) = dispatcher.dispatch(BotRequest.parse(text, chatId)!!) as TextResponse
+    private fun send(text: String) = dispatcher.reply(chatId, text)
 
     private fun ingest(body: String, app: String = "com.kakao.talk") = ingestService.ingestNotification(chatId, app, body)
 

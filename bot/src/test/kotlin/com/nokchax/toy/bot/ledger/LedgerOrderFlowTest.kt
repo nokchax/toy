@@ -5,6 +5,7 @@ import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import com.nokchax.toy.bot.telegram.TelegramSender
+import com.nokchax.toy.bot.telegram.stubSend
 import com.nokchax.toy.common.domain.ledger.Category
 import com.nokchax.toy.common.domain.ledger.LedgerCategoryRepository
 import com.nokchax.toy.common.domain.ledger.LedgerItemRepository
@@ -13,26 +14,19 @@ import com.nokchax.toy.common.domain.ledger.LedgerOrderRepository
 import com.nokchax.toy.common.domain.ledger.LedgerOrderSource
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
-import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
+import com.nokchax.toy.common.ledger.LedgerCleaner
 import com.nokchax.toy.common.ledger.category.resetTestCategories
 import com.nokchax.toy.common.ledger.ingest.LedgerIngestService
 import com.nokchax.toy.common.ledger.item.LedgerPaymentService
 import com.nokchax.toy.common.ledger.item.NewItem
-import com.nokchax.toy.common.ledger.item.PaymentInfo
 import com.nokchax.toy.common.ledger.order.CollectedOrder
 import com.nokchax.toy.common.ledger.order.LedgerOrderService
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.mockito.ArgumentMatchers.any
-import org.mockito.ArgumentMatchers.anyBoolean
 import org.mockito.ArgumentMatchers.anyList
-import org.mockito.ArgumentMatchers.anyLong
-import org.mockito.ArgumentMatchers.anyString
 import org.mockito.ArgumentMatchers.eq
-import org.mockito.Mockito.doAnswer
-import org.mockito.Mockito.reset
 import org.mockito.Mockito.`when`
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Autowired
@@ -53,10 +47,10 @@ class LedgerOrderFlowTest(
     @Autowired private val questionRepository: LedgerQuestionRepository,
     @Autowired private val transactionRepository: LedgerTransactionRepository,
     @Autowired private val merchantRepository: LedgerMerchantRepository,
-    @Autowired private val rawMessageRepository: LedgerRawMessageRepository,
     @Autowired private val categoryRepository: LedgerCategoryRepository,
     @Autowired private val itemRepository: LedgerItemRepository,
     @Autowired private val paymentService: LedgerPaymentService,
+    @Autowired private val ledgerCleaner: LedgerCleaner,
 ) {
     @MockitoBean
     private lateinit var sender: TelegramSender
@@ -68,14 +62,8 @@ class LedgerOrderFlowTest(
 
     @BeforeEach
     fun setUp() {
-        orderRepository.deleteAll()
-        itemRepository.deleteAll()
-        questionRepository.deleteAll()
-        transactionRepository.deleteAll()
-        merchantRepository.deleteAll()
-        rawMessageRepository.deleteAll()
+        ledgerCleaner.clear()
         categoryRepository.resetTestCategories(chatId)
-        reset(sender, interpreter)
         interpretJob.resume()
         `when`(interpreter.enabled).thenReturn(true)
     }
@@ -114,7 +102,7 @@ class LedgerOrderFlowTest(
         val paidAt = pay()
         val lookup = orderService.due(chatId, paidAt.plusHours(1)).single()
         val found = order("A", "20560", paidAt.plusSeconds(40))
-        `when`(interpreter.interpret(any(PaymentInfo::class.java) ?: payment(), eq(found.summary) ?: found.summary, anyList()))
+        `when`(interpreter.interpret(anyPaymentInfo(), eq(found.summary) ?: found.summary, anyList()))
             .thenReturn(listOf(NewItem("갓구운 만전김 16개입", 1, BigDecimal("5390"), Category("식비", "식재료"), null)))
 
         orderService.found(lookup, found, paidAt.plusMinutes(1))
@@ -139,13 +127,9 @@ class LedgerOrderFlowTest(
         val lookup = orderService.due(chatId, paidAt.plusHours(1)).single()
         val found = order("A", "20560", paidAt.plusSeconds(40))
         val kim = NewItem("갓구운 만전김 16개입", 1, BigDecimal("5390"), Category("식비", "식재료"), null)
-        `when`(interpreter.interpret(any(PaymentInfo::class.java) ?: payment(), eq(found.summary) ?: found.summary, anyList())).thenReturn(listOf(kim))
-        `when`(sender.enabled).thenReturn(true)
+        `when`(interpreter.interpret(anyPaymentInfo(), eq(found.summary) ?: found.summary, anyList())).thenReturn(listOf(kim))
         val sent = mutableListOf<String>()
-        doAnswer {
-            sent.add(it.getArgument(1))
-            777
-        }.`when`(sender).send(anyLong(), anyString(), anyList(), anyBoolean())
+        sender.stubSend(firstMessageId = 777) { text, _ -> sent += text }
         orderService.found(lookup, found, paidAt.plusMinutes(1))
 
         interpretJob.interpretPending()
@@ -154,7 +138,7 @@ class LedgerOrderFlowTest(
         assertThat(questionRepository.findAll().single().telegramMessageId).isEqualTo(777)
 
         val request = "만전김은 간식이야"
-        `when`(interpreter.revise(any(PaymentInfo::class.java) ?: payment(), anyList(), eq(request) ?: request, anyList()))
+        `when`(interpreter.revise(anyPaymentInfo(), anyList(), eq(request) ?: request, anyList()))
             .thenReturn(listOf(kim.copy(category = Category("식비", "간식/카페"))))
 
         val outcome = answerHandler.handle(chatId, 777, request)
@@ -211,6 +195,4 @@ class LedgerOrderFlowTest(
         assertThat(orderRepository.findAll()).isEmpty()
         assertThat(events.list.filter { it.formattedMessage.contains("결제가 지워져 건너뜀") }.map { it.level }).containsExactly(Level.WARN, Level.WARN)
     }
-
-    private fun payment() = PaymentInfo("", BigDecimal.ZERO, "KRW", ZonedDateTime.now(), null)
 }

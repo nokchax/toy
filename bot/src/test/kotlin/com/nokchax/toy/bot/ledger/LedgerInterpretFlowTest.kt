@@ -1,22 +1,20 @@
 package com.nokchax.toy.bot.ledger
 
-import com.nokchax.toy.bot.command.BotRequest
 import com.nokchax.toy.bot.command.CommandDispatcher
-import com.nokchax.toy.bot.command.TextResponse
+import com.nokchax.toy.bot.command.reply
 import com.nokchax.toy.bot.telegram.TelegramSender
+import com.nokchax.toy.bot.telegram.stubSend
 import com.nokchax.toy.common.domain.ledger.Category
 import com.nokchax.toy.common.domain.ledger.LedgerCategoryRepository
 import com.nokchax.toy.common.domain.ledger.LedgerItemRepository
-import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionRepository
-import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
+import com.nokchax.toy.common.ledger.LedgerCleaner
 import com.nokchax.toy.common.ledger.category.LedgerCategoryService
 import com.nokchax.toy.common.ledger.category.resetTestCategories
 import com.nokchax.toy.common.ledger.ingest.LedgerIngestService
 import com.nokchax.toy.common.ledger.item.NewItem
-import com.nokchax.toy.common.ledger.item.PaymentInfo
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -29,7 +27,6 @@ import org.mockito.ArgumentMatchers.anyString
 import org.mockito.ArgumentMatchers.contains
 import org.mockito.ArgumentMatchers.eq
 import org.mockito.Mockito.doAnswer
-import org.mockito.Mockito.reset
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
@@ -49,11 +46,10 @@ class LedgerInterpretFlowTest(
     @Autowired private val commandDispatcher: CommandDispatcher,
     @Autowired private val questionRepository: LedgerQuestionRepository,
     @Autowired private val transactionRepository: LedgerTransactionRepository,
-    @Autowired private val merchantRepository: LedgerMerchantRepository,
-    @Autowired private val rawMessageRepository: LedgerRawMessageRepository,
     @Autowired private val itemRepository: LedgerItemRepository,
     @Autowired private val categoryRepository: LedgerCategoryRepository,
     @Autowired private val categoryService: LedgerCategoryService,
+    @Autowired private val ledgerCleaner: LedgerCleaner,
 ) {
     @MockitoBean
     private lateinit var sender: TelegramSender
@@ -62,31 +58,23 @@ class LedgerInterpretFlowTest(
     private lateinit var interpreter: AnswerInterpreter
 
     private val chatId = 100L
-    private var nextMessageId = 900
     private val edits = mutableListOf<String>()
 
     private val chicken = NewItem("치킨", 1, BigDecimal("18000"), Category("식비", "배달"), null)
     private val coke = NewItem("콜라", 2, BigDecimal("3000"), Category("식비", "간식/카페"), "동료 것")
 
-    private fun anyInterpret() = interpreter.interpret(any(PaymentInfo::class.java) ?: payment(), anyString(), anyList())
+    private fun anyInterpret() = interpreter.interpret(anyPaymentInfo(), anyString(), anyList())
 
     /** Kotlin 의 non-null 인자라 eq() 가 돌려주는 null 대신 같은 값을 넘긴다 */
     private fun anyManual(text: String) = interpreter.interpretManual(eq(text) ?: text, anyList())
 
     @BeforeEach
     fun setUp() {
-        itemRepository.deleteAll()
-        questionRepository.deleteAll()
-        transactionRepository.deleteAll()
-        merchantRepository.deleteAll()
-        rawMessageRepository.deleteAll()
+        ledgerCleaner.clear()
         categoryRepository.resetTestCategories(chatId)
-        reset(sender, interpreter)
         interpretJob.resume()
-        edits.clear()
-        `when`(sender.enabled).thenReturn(true)
         `when`(interpreter.enabled).thenReturn(true)
-        doAnswer { nextMessageId++ }.`when`(sender).send(anyLong(), anyString(), anyList(), anyBoolean())
+        sender.stubSend()
         doAnswer { edits.add(it.getArgument(2)) }.`when`(sender).edit(anyLong(), anyInt(), anyString(), anyList())
     }
 
@@ -96,7 +84,7 @@ class LedgerInterpretFlowTest(
         answerHandler.handle(chatId, null, answer)
     }
 
-    private fun command(text: String) = commandDispatcher.dispatch(BotRequest.parse(text, chatId)!!) as TextResponse
+    private fun command(text: String) = commandDispatcher.reply(chatId, text)
 
     @Test
     fun `답을 품목으로 바꾸고, 금액이 가장 큰 품목의 분류를 대표 분류로 하고, 질문 메시지를 바꾼다`() {
@@ -181,7 +169,7 @@ class LedgerInterpretFlowTest(
         verify(sender).send(eq(chatId), contains("API 키 오류") ?: "", anyList(), anyBoolean())
 
         assertThat(interpretJob.interpretPending()).isZero()
-        verify(interpreter, times(1)).interpret(any(PaymentInfo::class.java) ?: payment(), anyString(), anyList())
+        verify(interpreter, times(1)).interpret(anyPaymentInfo(), anyString(), anyList())
 
         interpretJob.resume()
         assertThat(interpretJob.interpretPending()).isEqualTo(1)
@@ -221,7 +209,7 @@ class LedgerInterpretFlowTest(
 
     private val jpeg = byteArrayOf(1, 2, 3)
 
-    private fun anyImage() = interpreter.interpretImage(any(PaymentInfo::class.java) ?: payment(), any(ByteArray::class.java) ?: jpeg, any(), anyList())
+    private fun anyImage() = interpreter.interpretImage(anyPaymentInfo(), any(ByteArray::class.java) ?: jpeg, any(), anyList())
 
     private fun anyManualImage() = interpreter.interpretManualImage(any(ByteArray::class.java) ?: jpeg, any(), anyList())
 
@@ -321,6 +309,4 @@ class LedgerInterpretFlowTest(
         categoryService.add(chatId, "식비", "배달")
         assertThat(categoryService.resolve(chatId, "식비 > 배달")).isEqualTo(Category("식비", "배달"))
     }
-
-    private fun payment() = PaymentInfo("", BigDecimal.ZERO, "KRW", java.time.ZonedDateTime.now(), null)
 }

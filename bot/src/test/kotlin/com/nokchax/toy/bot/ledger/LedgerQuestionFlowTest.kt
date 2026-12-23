@@ -1,27 +1,20 @@
 package com.nokchax.toy.bot.ledger
 
-import com.nokchax.toy.bot.command.BotRequest
 import com.nokchax.toy.bot.command.CommandDispatcher
-import com.nokchax.toy.bot.command.TextResponse
+import com.nokchax.toy.bot.command.reply
 import com.nokchax.toy.bot.telegram.SendException
 import com.nokchax.toy.bot.telegram.TelegramSender
-import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
+import com.nokchax.toy.bot.telegram.stubSend
 import com.nokchax.toy.common.domain.ledger.LedgerParseStatus
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
 import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
+import com.nokchax.toy.common.ledger.LedgerCleaner
 import com.nokchax.toy.common.ledger.ingest.LedgerIngestService
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.mockito.ArgumentMatchers.anyBoolean
-import org.mockito.ArgumentMatchers.anyList
-import org.mockito.ArgumentMatchers.anyLong
-import org.mockito.ArgumentMatchers.anyString
-import org.mockito.Mockito.doAnswer
-import org.mockito.Mockito.reset
-import org.mockito.Mockito.`when`
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.test.context.ActiveProfiles
@@ -39,41 +32,27 @@ class LedgerQuestionFlowTest(
     @Autowired private val commandDispatcher: CommandDispatcher,
     @Autowired private val questionRepository: LedgerQuestionRepository,
     @Autowired private val transactionRepository: LedgerTransactionRepository,
-    @Autowired private val merchantRepository: LedgerMerchantRepository,
     @Autowired private val rawMessageRepository: LedgerRawMessageRepository,
+    @Autowired private val ledgerCleaner: LedgerCleaner,
 ) {
     @MockitoBean
     private lateinit var sender: TelegramSender
 
     private val chatId = 100L
-    private var nextMessageId = 500
     private val sentTexts = mutableListOf<String>()
 
     private val yesterday = LocalDate.now(ZoneId.of("Asia/Seoul")).minusDays(1).format(DateTimeFormatter.ofPattern("MM/dd"))
 
-    private fun pay(amount: String, merchant: String = "스타벅스강남점", time: String = "12:34") = ingestService.ingestNotification(chatId, "card", "신한카드(1234)승인 홍*동 ${amount}원 $yesterday $time $merchant")
+    private fun pay(amount: String, merchant: String = "스타벅스강남점", time: String = "12:34") = ingestService.payByCard(chatId, amount, "$yesterday $time", merchant)
 
     private fun questions() = questionRepository.findAll().sortedBy { it.id }
 
-    private fun command(text: String) = commandDispatcher.dispatch(BotRequest.parse(text, chatId)!!) as TextResponse
+    private fun command(text: String) = commandDispatcher.reply(chatId, text)
 
     @BeforeEach
     fun setUp() {
-        questionRepository.deleteAll()
-        transactionRepository.deleteAll()
-        merchantRepository.deleteAll()
-        rawMessageRepository.deleteAll()
-        reset(sender)
-        sentTexts.clear()
-        `when`(sender.enabled).thenReturn(true)
-        sendWill { sentTexts.add(it.getArgument(1)) }
-    }
-
-    private fun sendWill(block: (org.mockito.invocation.InvocationOnMock) -> Unit) {
-        doAnswer {
-            block(it)
-            nextMessageId++
-        }.`when`(sender).send(anyLong(), anyString(), anyList(), anyBoolean())
+        ledgerCleaner.clear()
+        sender.stubSend { text, _ -> sentTexts += text }
     }
 
     @Test
@@ -198,7 +177,7 @@ class LedgerQuestionFlowTest(
     @Test
     fun `보내기가 잠깐 실패하면 나중에 다시 보내고, 봇이 막혔으면 건너뛴다`() {
         pay("12,500")
-        sendWill { throw SendException("timeout", permanent = false) }
+        sender.stubSend { _, _ -> throw SendException("timeout", permanent = false) }
 
         assertThat(questionDispatcher.sendDue()).isZero()
         val question = questions().single()
@@ -206,7 +185,7 @@ class LedgerQuestionFlowTest(
         assertThat(question.askAt).isAfter(question.createdAt)
 
         pay("6,000", merchant = "GS25역삼점")
-        sendWill { throw SendException("blocked", permanent = true) }
+        sender.stubSend { _, _ -> throw SendException("blocked", permanent = true) }
         questionDispatcher.sendDue()
         assertThat(questions().last().status).isEqualTo(LedgerQuestionStatus.SKIPPED)
     }
