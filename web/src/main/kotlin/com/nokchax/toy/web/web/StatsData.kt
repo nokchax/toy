@@ -4,7 +4,7 @@ import com.nokchax.toy.common.ledger.query.TransactionView
 import com.nokchax.toy.common.ledger.summary.CategoryAmount
 import com.nokchax.toy.common.ledger.summary.MonthBreakdown
 
-/** ledger.js 가 읽는 통계 재료. 속성 이름이 그대로 JSON 이름이다 */
+/** ledger-stats.js 가 읽는 통계 재료. 속성 이름이 그대로 JSON 이름이다 */
 data class StatsData(val days: Int, val months: List<StatsMonth>) {
     data class StatsMonth(val label: String, val count: Int, val unconverted: Int, val groups: List<StatsGroup>)
 

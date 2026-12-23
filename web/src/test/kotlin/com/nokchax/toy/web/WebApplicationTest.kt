@@ -200,7 +200,9 @@ class WebApplicationTest(
         assertThat(body).contains("<div class=\"hero\" id=\"stat-total\">21,000원</div>", "쿠팡이츠", "<span class=\"tag\">배달</span>", "<span class=\"amount\">21,000원</span>", "<span class=\"pct\">100%</span>", "item canceled")
         assertThat(Regex("""class="bar-row""").findAll(body).count()).isEqualTo(6)
         assertThat(body).contains(
-            "/ledger.js",
+            "/ledger-view.js",
+            "/ledger-stats.js",
+            "/ledger-filter.js",
             "&quot;key&quot;:&quot;식비&gt;배달&quot;,&quot;major&quot;:&quot;식비&quot;,&quot;minor&quot;:&quot;배달&quot;,&quot;amount&quot;:21000,&quot;count&quot;:1",
             "data-stats-key=\"식비&gt;배달\"",
         )

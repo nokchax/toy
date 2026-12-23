@@ -37,4 +37,4 @@ Preconditions:
 - 첫 `shot` 은 `playwright-core` 를 `~/.cache/verify-toy/tools/` 에 설치한다 (npm 레지스트리에서 받음). Google Chrome 이 설치돼 있어야 한다.
 - 캘린더 화면의 일정은 가짜 구글 캘린더에서 온다. 실제 구글 캘린더 연동(서비스 계정 인증 · 공휴일 캘린더 내용)은 이 스킬로 검증하지 않는다.
 - `shot --click` 은 누른 뒤 보이는 화면(뷰포트)만 찍는다. 누른 곳이 페이지 끝 가까이면 그 묶음이 화면 맨 위가 아니라 아래쪽에 보인다.
-- 화면의 "통계에서 빼기" 스위치 · 탭 밀기는 브라우저 스크립트(ledger.js · swipe.js)라 캡처만으로는 동작을 보지 않는다. 필요하면 `scripts/shot.mjs` 를 고쳐 클릭 단계를 넣는다.
+- 화면의 "통계에서 빼기" 스위치 · 탭 밀기는 브라우저 스크립트(ledger-stats.js · ledger-filter.js · swipe.js)라 캡처만으로는 동작을 보지 않는다. 필요하면 `scripts/shot.mjs` 를 고쳐 클릭 단계를 넣는다.
