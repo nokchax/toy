@@ -60,6 +60,15 @@ class MessageRendererTest {
     }
 
     @Test
+    fun `목록이 메시지 한도를 넘으면 들어가는 항목까지만 보여 준다`() {
+        val items = (1..10).map { ExtractedItem("$it".padEnd(1000, '가'), null) }
+
+        val body = MessageRenderer.items("t", NotifyMode.ALWAYS, items, 10)
+
+        assertThat(body).isEqualTo("📋 [t] 10개\n" + items.take(4).joinToString("") { "\n• ${it.text}" })
+    }
+
+    @Test
     fun `알림 모드마다 제목이 다르고, 항목은 정한 수까지만 보여 준다`() {
         val items = listOf(ExtractedItem("a", "https://a.b/a"), ExtractedItem("b", null), ExtractedItem("c", null))
 
