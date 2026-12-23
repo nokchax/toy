@@ -13,7 +13,9 @@ import com.nokchax.toy.common.domain.crawl.NotifyMode
 import com.nokchax.toy.common.domain.crawl.SelectorType
 import com.nokchax.toy.crawl.engine.CrawlRunResult
 import com.nokchax.toy.crawl.extract.ExtractedItem
+import com.nokchax.toy.crawl.service.CrawlRegistrationService
 import com.nokchax.toy.crawl.service.CrawlService
+import com.nokchax.toy.crawl.service.CrawlValueService
 import com.nokchax.toy.crawl.service.CrawlView
 import com.nokchax.toy.crawl.service.FilterView
 import com.nokchax.toy.crawl.service.HistoryView
@@ -32,7 +34,9 @@ import java.time.ZonedDateTime
 
 class CrawlHandlerTest {
     private val service = mock(CrawlService::class.java)
-    private val dispatcher = CommandDispatcher(CommandRegistry(listOf(CrawlHandler(service))), TelegramProperties(allowedChatIds = setOf(1)))
+    private val registrationService = mock(CrawlRegistrationService::class.java)
+    private val valueService = mock(CrawlValueService::class.java)
+    private val dispatcher = CommandDispatcher(CommandRegistry(listOf(CrawlHandler(service, registrationService, valueService))), TelegramProperties(allowedChatIds = setOf(1)))
     private val at = ZonedDateTime.parse("2026-12-22T15:00:00+09:00[Asia/Seoul]")
 
     private val crawl = CrawlView(
@@ -86,8 +90,8 @@ class CrawlHandlerTest {
     @Test
     fun `등록은 옵션을 읽고 미리보기와 상세 버튼을 준다`() {
         val preview = Preview("https://a.b", 2, listOf(ExtractedItem("첫째", "https://a.b/1")))
-        `when`(service.register(RegisterCrawl(1, "gpu", "https://a.b", "div.price", SelectorType.XPATH, "1h", NotifyMode.CHANGED, FetchMethod.BROWSER))).thenReturn(RegisteredCrawl(crawl, preview))
-        `when`(service.register(RegisterCrawl(1, "gpu", "https://a.b", "div a"))).thenReturn(RegisteredCrawl(crawl, preview))
+        `when`(registrationService.register(RegisterCrawl(1, "gpu", "https://a.b", "div.price", SelectorType.XPATH, "1h", NotifyMode.CHANGED, FetchMethod.BROWSER))).thenReturn(RegisteredCrawl(crawl, preview))
+        `when`(registrationService.register(RegisterCrawl(1, "gpu", "https://a.b", "div a"))).thenReturn(RegisteredCrawl(crawl, preview))
 
         assertThat(reply("/cr add gpu https://a.b div.price -xpath -cron 1h -mode changed -fetch browser").text).isEqualTo(
             "✅ 등록 완료다옹 (#3 gpu, 10분마다)\n지금 보이는 항목은 기준값으로 저장했다옹. 다음 실행: 12-22 15:00\n\n" +
@@ -130,8 +134,8 @@ class CrawlHandlerTest {
     @Test
     fun `값 추이 켜기 · 끄기와 보기`() {
         val usage = "/crawl track <id> <on|off>\n켜면 실행할 때마다 필터를 통과한 첫 항목의 숫자(가격 등)를 저장한다옹"
-        `when`(service.changeTrackValue(1, 3, true)).thenReturn(TrackResult(crawl, ValueView(at, BigDecimal("1234.5"), "1,234.5원")))
-        `when`(service.changeTrackValue(1, 3, false)).thenReturn(TrackResult(crawl, null))
+        `when`(valueService.changeTrackValue(1, 3, true)).thenReturn(TrackResult(crawl, ValueView(at, BigDecimal("1234.5"), "1,234.5원")))
+        `when`(valueService.changeTrackValue(1, 3, false)).thenReturn(TrackResult(crawl, null))
         `when`(service.get(1, 3)).thenReturn(crawl)
 
         assertThat(reply("/cr track 3 ON").text).startsWith("📈 값 추이 저장을 켰다옹\n지금 값: 1,234.5 (원문: 1,234.5원)\n엉뚱한").contains("\n\n🟢 켜짐  #3 gpu")
@@ -140,7 +144,7 @@ class CrawlHandlerTest {
         assertThat(reply("/cr track 3").text).isEqualTo(usage)
 
         assertThat(reply("/cr values 3").text).isEqualTo("📈 #3 gpu 값 추이 (저장 꺼짐)\n아직 저장된 값이 없다옹. 켜기: /cr track 3 on")
-        `when`(service.values(1, 3)).thenReturn(listOf(ValueView(at, BigDecimal("10"), "10"), ValueView(at.plusDays(1), null, "품절")))
+        `when`(valueService.values(1, 3)).thenReturn(listOf(ValueView(at, BigDecimal("10"), "10"), ValueView(at.plusDays(1), null, "품절")))
         assertThat(reply("/cr v 3").text).isEqualTo("📈 #3 gpu 값 추이 (저장 꺼짐)\n최저 10 · 최고 10 (12-22 15:00 부터 2번)\n12-23 15:00  숫자 없음: 품절\n12-22 15:00  10")
     }
 

@@ -7,7 +7,9 @@ import ch.qos.logback.core.AppenderBase
 import com.nokchax.toy.common.config.ToyProperties
 import com.nokchax.toy.common.exception.BotException
 import com.nokchax.toy.common.exception.botError
+import com.nokchax.toy.crawl.service.CrawlRegistrationService
 import com.nokchax.toy.crawl.service.CrawlService
+import com.nokchax.toy.crawl.service.CrawlValueService
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
@@ -84,7 +86,7 @@ class McpToolLogAspectTest {
     fun `크롤 도구의 id 는 crawlId 로 남기고, 다른 도구의 id 는 남기지 않는다`() {
         val crawlService = mock(CrawlService::class.java)
         `when`(crawlService.delete(100, 3)).thenReturn("환율")
-        proxy(CrawlTools(crawlService, Clock.systemUTC(), ToyProperties(ownerChatId = 100))).deleteCrawl(3)
+        proxy(CrawlTools(crawlService, mock(CrawlRegistrationService::class.java), mock(CrawlValueService::class.java), Clock.systemUTC(), ToyProperties(ownerChatId = 100))).deleteCrawl(3)
         proxy(SampleTools()).byId(3)
 
         val (crawl, other) = events.recorded

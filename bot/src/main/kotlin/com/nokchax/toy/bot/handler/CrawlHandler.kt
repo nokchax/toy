@@ -7,7 +7,9 @@ import com.nokchax.toy.common.domain.crawl.FetchMethod
 import com.nokchax.toy.common.domain.crawl.NotifyMode
 import com.nokchax.toy.common.domain.crawl.SelectorType
 import com.nokchax.toy.common.exception.botError
+import com.nokchax.toy.crawl.service.CrawlRegistrationService
 import com.nokchax.toy.crawl.service.CrawlService
+import com.nokchax.toy.crawl.service.CrawlValueService
 import com.nokchax.toy.crawl.service.CrawlView
 import com.nokchax.toy.crawl.service.RegisterCrawl
 import org.springframework.stereotype.Component
@@ -16,6 +18,8 @@ import org.springframework.stereotype.Component
 @BotCommand("crawl", aliases = ["cr"], description = "페이지 크롤 관리")
 class CrawlHandler(
     private val crawlService: CrawlService,
+    private val registrationService: CrawlRegistrationService,
+    private val valueService: CrawlValueService,
 ) : CommandHandler {
 
     @SubCommand("")
@@ -23,13 +27,13 @@ class CrawlHandler(
 
     @SubCommand("test", aliases = ["t"], usage = TEST_USAGE, description = "저장하지 않고 미리보기")
     fun test(request: BotRequest): String {
-        val preview = crawlService.preview(request.arg(0, TEST_USAGE), request.rest(1, TEST_USAGE), request.selectorType(), request.fetchMethod())
+        val preview = registrationService.preview(request.arg(0, TEST_USAGE), request.rest(1, TEST_USAGE), request.selectorType(), request.fetchMethod())
         return "🔍 미리보기\n${CrawlFormats.preview(preview)}"
     }
 
     @SubCommand("add", aliases = ["a"], usage = ADD_USAGE, description = "크롤 등록")
     fun add(request: BotRequest): TextResponse {
-        val (crawl, preview) = crawlService.register(
+        val (crawl, preview) = registrationService.register(
             RegisterCrawl(
                 chatId = request.chatId,
                 name = request.arg(0, ADD_USAGE),
@@ -105,7 +109,7 @@ class CrawlHandler(
         val id = request.id(VALUES_USAGE)
         val crawl = crawlService.get(request.chatId, id)
         return TextResponse(
-            CrawlFormats.values(crawl, crawlService.values(request.chatId, id)),
+            CrawlFormats.values(crawl, valueService.values(request.chatId, id)),
             backButtons(id),
         )
     }
@@ -140,12 +144,12 @@ class CrawlHandler(
     }
 
     private fun startTracking(chatId: Long, id: Long): TextResponse {
-        val result = crawlService.changeTrackValue(chatId, id, true)
+        val result = valueService.changeTrackValue(chatId, id, true)
         return detail(result.crawl, "📈 값 추이 저장을 켰다옹\n${CrawlFormats.trackStarted(result.value!!)}")
     }
 
     private fun stopTracking(chatId: Long, id: Long): TextResponse {
-        val result = crawlService.changeTrackValue(chatId, id, false)
+        val result = valueService.changeTrackValue(chatId, id, false)
         return detail(result.crawl, "값 추이 저장을 껐다옹. 쌓인 값은 남겨 둔다옹")
     }
 

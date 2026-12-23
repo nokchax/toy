@@ -7,7 +7,9 @@ import com.nokchax.toy.common.config.ToyProperties
 import com.nokchax.toy.common.domain.crawl.FetchMethod
 import com.nokchax.toy.common.domain.crawl.NotifyMode
 import com.nokchax.toy.common.domain.crawl.SelectorType
+import com.nokchax.toy.crawl.service.CrawlRegistrationService
 import com.nokchax.toy.crawl.service.CrawlService
+import com.nokchax.toy.crawl.service.CrawlValueService
 import com.nokchax.toy.crawl.service.CrawlView
 import com.nokchax.toy.crawl.service.Preview
 import com.nokchax.toy.crawl.service.RegisterCrawl
@@ -25,10 +27,12 @@ import java.time.ZonedDateTime
 
 class CrawlRegisterTest {
     private val crawlService = mock(CrawlService::class.java)
+    private val registrationService = mock(CrawlRegistrationService::class.java)
+    private val valueService = mock(CrawlValueService::class.java)
     private val clock = Clock.fixed(Instant.parse("2026-12-22T03:00:00Z"), ZoneId.of("Asia/Seoul"))
     private val properties = ToyProperties(ownerChatId = 100)
-    private val tools = CrawlTools(crawlService, clock, properties)
-    private val controller = CrawlApiController(crawlService, clock, properties)
+    private val tools = CrawlTools(crawlService, registrationService, valueService, clock, properties)
+    private val controller = CrawlApiController(crawlService, registrationService, valueService, clock, properties)
 
     private val basic = RegisterCrawl(100, "환율", "https://example.com", ".rate", SelectorType.CSS, "10m", NotifyMode.NEW_ITEMS, FetchMethod.HTTP)
     private val detailed = RegisterCrawl(100, "환율", "https://example.com", "//b", SelectorType.XPATH, "1h", NotifyMode.CHANGED, FetchMethod.BROWSER)
@@ -57,14 +61,14 @@ class CrawlRegisterTest {
         tools.crawlValues(2, null)
         controller.values(2, null)
 
-        verify(crawlService, times(2)).values(100, 1, weekAgo)
-        verify(crawlService, times(2)).values(100, 2, null)
+        verify(valueService, times(2)).values(100, 1, weekAgo)
+        verify(valueService, times(2)).values(100, 2, null)
     }
 
     private fun registered(command: RegisterCrawl): RegisterResponse {
         val crawl = CrawlView(1, command.name, command.url, command.selector, command.selectorType, command.cron, command.notifyMode, command.fetchMethod, true, false, null, null, 0, emptyList())
         val preview = Preview(command.url, 0, emptyList())
-        `when`(crawlService.register(command)).thenReturn(RegisteredCrawl(crawl, preview))
+        `when`(registrationService.register(command)).thenReturn(RegisteredCrawl(crawl, preview))
         return RegisterResponse(crawl, preview)
     }
 }
