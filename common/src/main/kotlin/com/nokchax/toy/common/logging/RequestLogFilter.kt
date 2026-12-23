@@ -1,6 +1,5 @@
 package com.nokchax.toy.common.logging
 
-import com.nokchax.toy.common.function.trimToNull
 import io.github.oshai.kotlinlogging.KotlinLogging
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
@@ -29,24 +28,8 @@ class RequestLogFilter(
             try {
                 chain.doFilter(cachedRequest, cachedResponse ?: response)
             } finally {
-                val current = cachedResponse ?: response
-                val elapsed = elapsedMs(started)
                 try {
-                    log.atInfo {
-                        message = summary(request.method, request.requestURI, current.status, elapsed)
-                        payload = fields(
-                            "requestMethod" to request.method,
-                            "requestUri" to request.requestURI,
-                            "requestParam" to maskQuery(request.queryString),
-                            "requestIp" to clientIp(request.getHeader("X-Forwarded-For"), request.remoteAddr),
-                            "requestHeader" to jsonObject(headers(request.headerNames.toList()) { request.getHeaders(it).toList() }),
-                            "requestBody" to body(cachedRequest.contentAsByteArray, request.contentType, request.contentLengthLong),
-                            "responseStatus" to current.status,
-                            "responseHeader" to jsonObject(headers(current.headerNames.distinct()) { current.getHeaders(it).toList() }),
-                            "responseBody" to cachedResponse?.let { body(it.contentAsByteArray, it.contentType) },
-                            "elapsedTime" to elapsed,
-                        )
-                    }
+                    logExchange(cachedRequest, cachedResponse ?: response, elapsedMs(started))
                 } finally {
                     cachedResponse?.copyBodyToResponse()
                 }
@@ -54,51 +37,23 @@ class RequestLogFilter(
         }
     }
 
-    companion object {
-        internal fun summary(method: String, uri: String, status: Int, elapsedMs: Long) = "$method $uri → $status (${elapsedMs}ms)"
-
-        private val SECRET_HEADERS = setOf("authorization", "x-api-key", "cookie", "set-cookie", "proxy-authorization")
-        private val SECRET_QUERY = setOf("code", "state", "token", "access_token", "key", "api_key", "password", "secret")
-        private val TEXT_TYPES = listOf("json", "text/plain", "xml", "x-www-form-urlencoded", "javascript")
-        private const val MASK = "***"
-
-        private fun fields(vararg pairs: Pair<String, Any?>): Map<String, Any?> = pairs.filter { it.second != null }.toMap()
-
-        internal fun headers(names: List<String>, values: (String) -> List<String>): Map<String, String> = names.associate { name ->
-            name.lowercase() to if (name.lowercase() in SECRET_HEADERS) MASK else values(name).joinToString(", ")
-        }
-
-        internal fun jsonObject(map: Map<String, String>): String? = map.takeIf { it.isNotEmpty() }
-            ?.entries?.joinToString(",", "{", "}") { (key, value) -> "${jsonString(key)}:${jsonString(value)}" }
-
-        private fun jsonString(text: String): String = buildString {
-            append('"')
-            text.forEach { c ->
-                when {
-                    c == '"' -> append("\\\"")
-                    c == '\\' -> append("\\\\")
-                    c == '\n' -> append("\\n")
-                    c == '\r' -> append("\\r")
-                    c == '\t' -> append("\\t")
-                    c < ' ' -> append("\\u%04x".format(c.code))
-                    else -> append(c)
-                }
-            }
-            append('"')
-        }
-
-        internal fun clientIp(forwardedFor: String?, remoteAddr: String?): String? = forwardedFor?.substringBefore(',').trimToNull() ?: remoteAddr
-
-        internal fun maskQuery(query: String?): String? = query?.split("&")?.joinToString("&") { pair ->
-            val key = pair.substringBefore("=")
-            if (key.lowercase() in SECRET_QUERY && pair.contains("=")) "$key=$MASK" else pair
-        }
-
-        internal fun body(bytes: ByteArray, contentType: String?, total: Long = bytes.size.toLong()): String? {
-            if (bytes.isEmpty()) return null
-            val type = contentType?.lowercase() ?: ""
-            if (TEXT_TYPES.none { it in type } && type.isNotEmpty()) return "(${type.substringBefore(";")} ${maxOf(total, bytes.size.toLong())} bytes)"
-            return clipForLog(bytes, total)
-        }
+    private fun logExchange(request: ContentCachingRequestWrapper, response: HttpServletResponse, elapsed: Long) = log.atInfo {
+        message = RequestLogFields.summary(request.method, request.requestURI, response.status, elapsed)
+        payload = (requestFields(request) + responseFields(response) + ("elapsedTime" to elapsed)).filterValues { it != null }
     }
+
+    private fun requestFields(request: ContentCachingRequestWrapper): Map<String, Any?> = mapOf(
+        "requestMethod" to request.method,
+        "requestUri" to request.requestURI,
+        "requestParam" to RequestLogFields.maskQuery(request.queryString),
+        "requestIp" to RequestLogFields.clientIp(request.getHeader("X-Forwarded-For"), request.remoteAddr),
+        "requestHeader" to RequestLogFields.jsonObject(RequestLogFields.headers(request.headerNames.toList()) { request.getHeaders(it).toList() }),
+        "requestBody" to RequestLogFields.body(request.contentAsByteArray, request.contentType, request.contentLengthLong),
+    )
+
+    private fun responseFields(response: HttpServletResponse): Map<String, Any?> = mapOf(
+        "responseStatus" to response.status,
+        "responseHeader" to RequestLogFields.jsonObject(RequestLogFields.headers(response.headerNames.distinct()) { response.getHeaders(it).toList() }),
+        "responseBody" to (response as? ContentCachingResponseWrapper)?.let { RequestLogFields.body(it.contentAsByteArray, it.contentType) },
+    )
 }

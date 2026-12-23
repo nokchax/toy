@@ -84,32 +84,32 @@ class RequestLogFilterTest {
 
     @Test
     fun `키 · 쿠키 헤더와 로그인 쿼리 값은 가린다`() {
-        val headers = RequestLogFilter.headers(listOf("X-Api-Key", "Authorization", "Cookie", "Content-Type")) { listOf("secret-value") }
+        val headers = RequestLogFields.headers(listOf("X-Api-Key", "Authorization", "Cookie", "Content-Type")) { listOf("secret-value") }
 
         assertThat(headers).containsEntry("x-api-key", "***").containsEntry("authorization", "***").containsEntry("cookie", "***").containsEntry("content-type", "secret-value")
-        assertThat(RequestLogFilter.maskQuery("code=abc&state=xyz&days=30&flag")).isEqualTo("code=***&state=***&days=30&flag")
-        assertThat(RequestLogFilter.maskQuery(null)).isNull()
+        assertThat(RequestLogFields.maskQuery("code=abc&state=xyz&days=30&flag")).isEqualTo("code=***&state=***&days=30&flag")
+        assertThat(RequestLogFields.maskQuery(null)).isNull()
     }
 
     @Test
     fun `헤더는 JSON 글 하나로 합치고, IP 는 프록시가 넘긴 첫 주소를 쓴다`() {
-        val json = RequestLogFilter.jsonObject(linkedMapOf("content-type" to "application/json", "user-agent" to "a \"b\"\\c\nd"))
+        val json = RequestLogFields.jsonObject(linkedMapOf("content-type" to "application/json", "user-agent" to "a \"b\"\\c\nd"))
 
         assertThat(json).isEqualTo("{\"content-type\":\"application/json\",\"user-agent\":\"a \\\"b\\\"\\\\c\\nd\"}")
-        assertThat(RequestLogFilter.jsonObject(emptyMap())).isNull()
-        assertThat(RequestLogFilter.clientIp("203.0.113.7, 10.0.0.1", "127.0.0.1")).isEqualTo("203.0.113.7")
-        assertThat(RequestLogFilter.clientIp(null, "127.0.0.1")).isEqualTo("127.0.0.1")
+        assertThat(RequestLogFields.jsonObject(emptyMap())).isNull()
+        assertThat(RequestLogFields.clientIp("203.0.113.7, 10.0.0.1", "127.0.0.1")).isEqualTo("203.0.113.7")
+        assertThat(RequestLogFields.clientIp(null, "127.0.0.1")).isEqualTo("127.0.0.1")
     }
 
     @Test
     fun `글 본문은 앞부분까지 남기고, HTML · 사진은 종류와 크기만, 빈 본문은 남기지 않는다`() {
-        assertThat(RequestLogFilter.body("신한카드 승인 12,000원".toByteArray(), "text/plain;charset=UTF-8")).isEqualTo("신한카드 승인 12,000원")
-        assertThat(RequestLogFilter.body("{\"a\":1}".toByteArray(), "application/json")).isEqualTo("{\"a\":1}")
-        assertThat(RequestLogFilter.body(ByteArray(500), "image/jpeg")).isEqualTo("(image/jpeg 500 bytes)")
-        assertThat(RequestLogFilter.body("<html></html>".toByteArray(), "text/html;charset=UTF-8")).isEqualTo("(text/html 13 bytes)")
-        assertThat(RequestLogFilter.body(ByteArray(0), "application/json")).isNull()
+        assertThat(RequestLogFields.body("신한카드 승인 12,000원".toByteArray(), "text/plain;charset=UTF-8")).isEqualTo("신한카드 승인 12,000원")
+        assertThat(RequestLogFields.body("{\"a\":1}".toByteArray(), "application/json")).isEqualTo("{\"a\":1}")
+        assertThat(RequestLogFields.body(ByteArray(500), "image/jpeg")).isEqualTo("(image/jpeg 500 bytes)")
+        assertThat(RequestLogFields.body("<html></html>".toByteArray(), "text/html;charset=UTF-8")).isEqualTo("(text/html 13 bytes)")
+        assertThat(RequestLogFields.body(ByteArray(0), "application/json")).isNull()
 
-        val long = RequestLogFilter.body("가".repeat(5000).toByteArray(), "application/json")!!
+        val long = RequestLogFields.body("가".repeat(5000).toByteArray(), "application/json")!!
         assertThat(long).endsWith("…(총 15000 bytes 중 앞부분)").startsWith("가가가")
         assertThat(long.toByteArray().size).isLessThan(MAX_LOG_BODY_BYTES + 100)
     }
