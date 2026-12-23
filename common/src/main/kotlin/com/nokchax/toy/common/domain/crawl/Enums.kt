@@ -7,11 +7,18 @@ enum class SelectorType {
     XPATH,
 }
 
-enum class NotifyMode(val description: String, private vararg val aliases: String) {
-    NEW_ITEMS("처음 보는 항목이 생기면", "new"),
-    CHANGED("결과가 바뀌면", "changed", "change"),
-    ALWAYS("실행할 때마다", "always"),
+enum class NotifyMode(
+    val description: String,
+    private vararg val aliases: String,
+    private val title: (name: String, count: Int) -> String,
+) {
+    NEW_ITEMS("처음 보는 항목이 생기면", "new", title = { name, count -> "🔔 [$name] 새 항목 ${count}개" }),
+    CHANGED("결과가 바뀌면", "changed", "change", title = { name, count -> "🔄 [$name] 결과가 바뀌었다옹 (${count}개)" }),
+    ALWAYS("실행할 때마다", "always", title = { name, count -> "📋 [$name] ${count}개" }),
     ;
+
+    /** 알림 첫 줄 */
+    fun titleOf(name: String, count: Int): String = title(name, count)
 
     companion object {
         fun from(value: String): NotifyMode = entries.firstOrNull { it.named(value, it.aliases) }
