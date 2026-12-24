@@ -56,13 +56,28 @@ class TelegramBot(
 
     override fun consume(updates: List<Update>) {
         updates.forEach { update ->
-            executor.submit {
-                withLogFields(LogFields.UPDATE_ID to update.updateId) {
-                    record(ReceivedUpdate(update))
-                    handle(update)
-                }
+            executor.execute {
+                withLogFields(LogFields.UPDATE_ID to update.updateId) { process(update) }
             }
         }
+    }
+
+    private fun process(update: Update) {
+        val received = ReceivedUpdate(update)
+        try {
+            record(received)
+            handle(update)
+        } catch (e: Exception) {
+            withLogFields(LogFields.CHAT_ID to received.chatId) {
+                log.error(e) { "텔레그램 처리 실패" }
+                replyCrashed(received.chatId, e)
+            }
+        }
+    }
+
+    private fun replyCrashed(chatId: Long?, e: Exception) {
+        if (chatId == null || !dispatcher.isAllowed(chatId)) return
+        sendQuietly { sender.send(chatId, TextResponse.crashed(e).text) }
     }
 
     private fun record(received: ReceivedUpdate) = withLogFields(LogFields.CHAT_ID to received.chatId) {

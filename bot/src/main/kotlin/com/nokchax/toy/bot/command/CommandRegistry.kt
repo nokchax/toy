@@ -31,9 +31,10 @@ private fun CommandHandler.command(): BotCommand = type.getAnnotation(BotCommand
 
 private fun CommandHandler.commandToJoin(): String? = type.getAnnotation(SubCommandsOf::class.java)?.command
 
+/** JVM 이 메서드를 주는 순서는 실행마다 다를 수 있어 이름순으로 늘어놓는다 */
 private fun CommandHandler.subCommands(): List<SubCommandSpec> = type.declaredMethods.mapNotNull { method ->
     method.getAnnotation(SubCommand::class.java)?.let { SubCommandSpec(it, method, this) }
-}
+}.sortedBy { it.name }
 
 private fun <T> byKey(items: List<T>, keys: (T) -> List<String>, duplicated: (String) -> String): Map<String, T> = buildMap {
     items.forEach { item -> keys(item).forEach { key -> require(put(key, item) == null) { duplicated(key) } } }
@@ -66,7 +67,7 @@ class CommandSpec(
     companion object {
         fun of(handler: CommandHandler, parts: List<CommandHandler>): CommandSpec {
             val command = handler.command()
-            val subCommands = (listOf(handler) + parts).flatMap { it.subCommands() }.sortedBy { it.order }
+            val subCommands = (listOf(handler) + parts.sortedBy { it.type.name }).flatMap { it.subCommands() }.sortedBy { it.order }
             return CommandSpec(command.name, command.aliases.toList(), command.description, subCommands)
         }
     }

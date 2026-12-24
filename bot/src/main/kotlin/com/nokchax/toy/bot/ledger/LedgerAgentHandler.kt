@@ -14,17 +14,18 @@ class LedgerAgentHandler(
 ) : CommandHandler {
 
     @SubCommand("agentok", usage = AGENT_OK_USAGE, description = "Claude 가 하려는 작업 실행 (버튼)")
-    fun agentApprove(request: BotRequest): TextResponse = agentDecision(request, approve = true)
+    fun agentApprove(request: BotRequest): TextResponse = agentDecision(request.chatId, request.arg(0, AGENT_OK_USAGE), approve = true)
 
-    @SubCommand("agentno", usage = "/ledger agentno <확인 id>", description = "Claude 가 하려는 작업 그만 (버튼)")
-    fun agentDeny(request: BotRequest): TextResponse = agentDecision(request, approve = false)
+    @SubCommand("agentno", usage = AGENT_NO_USAGE, description = "Claude 가 하려는 작업 그만 (버튼)")
+    fun agentDeny(request: BotRequest): TextResponse = agentDecision(request.chatId, request.arg(0, AGENT_NO_USAGE), approve = false)
 
-    private fun agentDecision(request: BotRequest, approve: Boolean): TextResponse {
-        val outcome = agentAnswerer.confirm(request.chatId, request.arg(0, AGENT_OK_USAGE), approve)
+    private fun agentDecision(chatId: Long, confirmId: String, approve: Boolean): TextResponse {
+        val outcome = agentAnswerer.confirm(chatId, confirmId, approve)
         return TextResponse(outcome.reply, outcome.buttons)
     }
 
     companion object {
         private const val AGENT_OK_USAGE = "/ledger agentok <확인 id>"
+        private const val AGENT_NO_USAGE = "/ledger agentno <확인 id>"
     }
 }

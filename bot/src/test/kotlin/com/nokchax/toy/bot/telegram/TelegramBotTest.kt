@@ -95,6 +95,15 @@ class TelegramBotTest {
     }
 
     @Test
+    fun `글을 처리하다 예상 못 한 오류가 나면 망가졌다고 답한다`() {
+        `when`(answerHandler.handle(1, null, "아아")).thenThrow(IllegalStateException("버그"))
+
+        receive(message(""""text":"아아""""))
+
+        verify(sender, timeout(WAIT)).send(1, "망가졌다옹… (IllegalStateException) 로그를 확인해줘라옹")
+    }
+
+    @Test
     fun `허용하지 않은 채팅의 글은 기록도 답도 하지 않는다`() {
         `when`(dispatcher.isAllowed(1)).thenReturn(false)
 
