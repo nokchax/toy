@@ -239,6 +239,29 @@ class LedgerToolsTest(
     }
 
     @Test
+    fun `가게를 고쳐도 결제에 있던 분류는 그대로고, 함께 준 결제수단이 틀리면 가게도 바뀌지 않는다`() {
+        val saved = payment()
+        paymentTools.recategorize(saved.id, "보험")
+        merchantRepository.save(LedgerMerchant(100L, "풍덕천주유소", "풍덕천주유소").apply { remember(Category("교통/차량", "주유")) })
+
+        assertThatThrownBy { paymentTools.editPayment(saved.id, "풍덕천주유소", "가".repeat(33)) }.hasMessageContaining("32자")
+        assertThat(transactionRepository.findById(saved.id).orElseThrow().merchantId).isEqualTo(saved.merchantId)
+        assertThatThrownBy { paymentTools.editPayment(saved.id, "  ", null) }.hasMessageContaining("가게 이름이 비었다옹")
+
+        assertThat(paymentTools.editPayment(saved.id, "풍덕천주유소", null).category).isEqualTo(Category("보험"))
+    }
+
+    @Test
+    fun `가게 이름 없이 직접 기록하면 수동 입력으로 남고, 취소하지 않은 결제는 되살리지 못한다`() {
+        val manual = paymentTools.addManual(" ", BigDecimal("9000"), listOf(ItemInput("김치찌개", null, BigDecimal("9000"), "식비 > 외식", null)))
+
+        assertThat(manual.payment.merchant).isEqualTo("수동 입력")
+        assertThat(manual.payment.paymentMethod).isNull()
+        assertThat(transactionRepository.findById(manual.transactionId).orElseThrow().source).isEqualTo(LedgerTransactionSource.MANUAL)
+        assertThatThrownBy { paymentTools.restoreTransaction(manual.transactionId) }.hasMessageContaining("취소되지 않은 결제")
+    }
+
+    @Test
     fun `새 형식 초안을 승인하면 approved 만, 거절하면 rejected 만 돌려준다`() {
         val approved = templateTools.answerTemplate(proposal("새카드 {amount}원 {merchant}", "새카드 100원 가게").id, true)
         assertThat(approved.approved?.template?.pattern).isEqualTo("새카드 {amount}원 {merchant}")
