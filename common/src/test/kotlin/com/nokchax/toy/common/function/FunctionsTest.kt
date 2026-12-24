@@ -53,9 +53,10 @@ class FunctionsTest {
     }
 
     @Test
-    fun `달과 날짜를 한국어로 적는다`() {
+    fun `달과 날짜를 한국어나 숫자로 적는다`() {
         assertThat(YearMonth.of(2026, 12).toKoreanText()).isEqualTo("2026년 12월")
         assertThat(LocalDate.of(2026, 12, 25).toKoreanText()).isEqualTo("12월 25일 금요일")
+        assertThat(LocalDate.of(2027, 1, 5).toMonthDayText()).isEqualTo("1/5")
     }
 
     @Test

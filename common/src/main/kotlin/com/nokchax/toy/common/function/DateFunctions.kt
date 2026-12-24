@@ -43,3 +43,6 @@ fun YearMonth.toKoreanText(): String = "${year}년 ${monthValue}월"
 
 /** 12월 25일 금요일 */
 fun LocalDate.toKoreanText(): String = "${monthValue}월 ${dayOfMonth}일 ${dayOfWeek.getDisplayName(TextStyle.FULL, Locale.KOREAN)}"
+
+/** 12/25 */
+fun LocalDate.toMonthDayText(): String = "$monthValue/$dayOfMonth"

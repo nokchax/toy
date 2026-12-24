@@ -1,5 +1,6 @@
 package com.nokchax.toy.web.web
 
+import com.nokchax.toy.common.function.toMonthDayText
 import com.nokchax.toy.common.habit.HabitDay
 import com.nokchax.toy.common.habit.HabitDayStatus
 import com.nokchax.toy.common.habit.HabitHistory
@@ -68,7 +69,7 @@ data class GrassCell(val css: String, val info: String) {
     companion object {
         fun of(day: HabitDay): GrassCell = when (day.status) {
             HabitDayStatus.DONE -> cell(day, "g-done", listOfNotNull("완료", day.doneAt?.format(TIME)).joinToString(" "))
-            HabitDayStatus.MADE_UP -> cell(day, "g-made", "${day.doneOn?.let { "${it.monthValue}/${it.dayOfMonth}" }} 에 채움")
+            HabitDayStatus.MADE_UP -> cell(day, "g-made", "${day.doneOn?.toMonthDayText()} 에 채움")
             HabitDayStatus.SKIPPED -> cell(day, "g-skip", "쉼")
             HabitDayStatus.PAUSED -> cell(day, "g-pause", "쉬는 기간")
             HabitDayStatus.MISSED -> cell(day, "g-miss", "못함")

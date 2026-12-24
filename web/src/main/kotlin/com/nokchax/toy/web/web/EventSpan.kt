@@ -2,6 +2,7 @@ package com.nokchax.toy.web.web
 
 import com.nokchax.toy.common.calendar.CalendarEventView
 import com.nokchax.toy.common.function.initial
+import com.nokchax.toy.common.function.toMonthDayText
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -49,7 +50,7 @@ data class EventSpan(val event: CalendarEventView, val start: LocalDateTime, val
 
     private fun periodText(): String? {
         if (!multiDay) return null
-        return "${firstDay.monthValue}/${firstDay.dayOfMonth}–${lastDay.monthValue}/${lastDay.dayOfMonth}"
+        return "${firstDay.toMonthDayText()}–${lastDay.toMonthDayText()}"
     }
 
     companion object {

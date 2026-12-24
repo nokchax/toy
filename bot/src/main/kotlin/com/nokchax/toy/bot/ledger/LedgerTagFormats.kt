@@ -2,6 +2,7 @@ package com.nokchax.toy.bot.ledger
 
 import com.nokchax.toy.bot.ledger.LedgerFormats.TIME
 import com.nokchax.toy.common.domain.ledger.LedgerMerchant
+import com.nokchax.toy.common.function.toMonthDayText
 import com.nokchax.toy.common.function.won
 import com.nokchax.toy.common.ledger.summary.Total
 import com.nokchax.toy.common.ledger.tag.TagReport
@@ -56,14 +57,13 @@ object LedgerTagFormats {
 
     private fun period(startsOn: LocalDate?, endsOn: LocalDate?): String = when {
         startsOn == null || endsOn == null -> ""
-        startsOn == endsOn -> " (${startsOn.format(PERIOD)})"
-        else -> " (${startsOn.format(PERIOD)}~${endsOn.format(PERIOD)})"
+        startsOn == endsOn -> " (${startsOn.toMonthDayText()})"
+        else -> " (${startsOn.toMonthDayText()}~${endsOn.toMonthDayText()})"
     }
 
     private fun Total.line() = "${amount.won()} (${count}건)" + if (unconverted > 0) " + 환산 전 외화 ${unconverted}건" else ""
 
     private val DAY = DateTimeFormatter.ofPattern("MM-dd(E)", Locale.KOREAN)
-    private val PERIOD = DateTimeFormatter.ofPattern("M/d")
 
     /** 텔레그램 메시지 한도(4096자) 안에 들어가게 보여 줄 결제 수 */
     private const val MAX_PAYMENTS = 40
