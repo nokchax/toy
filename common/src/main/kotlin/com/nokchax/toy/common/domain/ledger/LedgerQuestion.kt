@@ -52,7 +52,7 @@ class LedgerQuestion(
     var interpretAttempts: Int = 0
         protected set
 
-    @Column(length = 1000)
+    @Column(length = INTERPRET_ERROR_LENGTH)
     var interpretError: String? = null
         protected set
 
@@ -63,7 +63,7 @@ class LedgerQuestion(
 
     fun interpretFailed(error: String, giveUp: Boolean) {
         interpretAttempts = if (giveUp) MAX_INTERPRET_ATTEMPTS else interpretAttempts + 1
-        interpretError = error.ellipsis(1000)
+        interpretError = error.ellipsis(INTERPRET_ERROR_LENGTH)
     }
 
     val open: Boolean get() = status.open
@@ -109,6 +109,7 @@ class LedgerQuestion(
 
     companion object {
         const val ANSWER_LENGTH = 1000
+        const val INTERPRET_ERROR_LENGTH = 1000
         const val MAX_INTERPRET_ATTEMPTS = 3
     }
 }
@@ -122,11 +123,6 @@ enum class LedgerQuestionStatus(
     ANSWERED(false, "답한"),
     SKIPPED(false, "건너뛴"),
     CANCELED(false, "결제가 취소된"),
-}
-
-enum class LedgerAskPolicy {
-    ASK,
-    NEVER,
 }
 
 interface LedgerQuestionRepository : JpaRepository<LedgerQuestion, Long> {

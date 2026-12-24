@@ -14,7 +14,7 @@ import com.nokchax.toy.common.ledger.item.PaymentItems
 import com.nokchax.toy.common.ledger.query.LedgerQueryService
 import com.nokchax.toy.common.ledger.query.RawMessageView
 import com.nokchax.toy.common.ledger.query.TransactionView
-import com.nokchax.toy.common.ledger.question.LedgerQuestionService
+import com.nokchax.toy.common.ledger.question.LedgerQuestionQueryService
 import com.nokchax.toy.common.ledger.question.QuestionView
 import com.nokchax.toy.common.ledger.summary.LedgerSummaryService
 import com.nokchax.toy.common.ledger.summary.MonthReport
@@ -35,7 +35,7 @@ import java.time.YearMonth
 class LedgerApiController(
     private val queryService: LedgerQueryService,
     private val ingestService: LedgerIngestService,
-    private val questionService: LedgerQuestionService,
+    private val questionQueryService: LedgerQuestionQueryService,
     private val summaryService: LedgerSummaryService,
     private val paymentService: LedgerPaymentService,
     private val clock: Clock,
@@ -50,7 +50,7 @@ class LedgerApiController(
     fun transactions(@RequestParam(defaultValue = "30") days: Long): List<TransactionView> = queryService.transactions(chatId, clock.daysAgo(days))
 
     @GetMapping("/questions")
-    fun questions(@RequestParam(required = false) status: LedgerQuestionStatus?): List<QuestionView> = questionService.questions(chatId, status)
+    fun questions(@RequestParam(required = false) status: LedgerQuestionStatus?): List<QuestionView> = questionQueryService.questions(chatId, status)
 
     @GetMapping("/summary")
     fun summary(): Overview = summaryService.overview(chatId, clock.now())

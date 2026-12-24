@@ -85,6 +85,11 @@ class LedgerMerchant(
     }
 }
 
+enum class LedgerAskPolicy {
+    ASK,
+    NEVER,
+}
+
 interface LedgerMerchantRepository : JpaRepository<LedgerMerchant, Long> {
     fun findByChatIdAndRawName(chatId: Long, rawName: String): LedgerMerchant?
 

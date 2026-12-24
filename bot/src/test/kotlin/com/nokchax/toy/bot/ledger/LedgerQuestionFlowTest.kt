@@ -150,6 +150,39 @@ class LedgerQuestionFlowTest(
     }
 
     @Test
+    fun `최근 답은 같은 글을 하나로 합쳐 최근 것부터 세 개까지 고를 수 있다`() {
+        listOf("라떼", "쿠키", "빵", "빵", "차").forEachIndexed { index, answer ->
+            pay("${index + 1},000", time = "10:0$index")
+            questionDispatcher.sendDue()
+            answerHandler.handle(chatId, null, answer)
+        }
+        pay("9,000", time = "11:00")
+        val question = questions().last()
+
+        assertThat(command("/lg pick ${question.id} 4").text).contains("그 선택지는 이제 없다옹")
+        assertThat(questionRepository.findById(question.id).get().open).isTrue()
+
+        command("/lg pick ${question.id} 3")
+        assertThat(questionRepository.findById(question.id).get().answerText).isEqualTo("쿠키")
+    }
+
+    @Test
+    fun `다른 채팅의 질문은 없는 질문이고, 이미 닫힌 질문에 답장하면 그렇다고 말한다`() {
+        ingestService.payByCard(200L, "6,000", "$yesterday 12:40", "GS25역삼점")
+        val others = questions().single()
+
+        assertThat(command("/lg skip ${others.id}").text).contains("${others.id}번 질문이 없다옹")
+        assertThat(command("/lg q").text).contains("최근 0건")
+
+        pay("12,500")
+        questionDispatcher.sendDue()
+        val question = questions().last()
+        command("/lg skip ${question.id}")
+        assertThat(answerHandler.handle(chatId, question.telegramMessageId, "커피").reply).contains("이미 건너뛴 질문이다옹")
+        assertThat(questions().map { it.answerText }).containsOnlyNulls()
+    }
+
+    @Test
     fun `건너뛰기 · 이 가게는 안 묻기`() {
         pay("1,500", merchant = "버스")
         pay("8,000", merchant = "김밥천국")

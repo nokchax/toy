@@ -5,7 +5,7 @@ import com.nokchax.toy.common.ledger.category.LedgerCategoryService
 import com.nokchax.toy.common.ledger.item.LedgerItemService
 import com.nokchax.toy.common.ledger.item.LedgerManualPaymentService
 import com.nokchax.toy.common.ledger.query.TransactionView
-import com.nokchax.toy.common.ledger.question.LedgerQuestionService
+import com.nokchax.toy.common.ledger.question.LedgerQuestionQueryService
 import com.nokchax.toy.common.ledger.question.QuestionView
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Component
@@ -14,7 +14,7 @@ import java.time.Clock
 /** 글을 읽고 하는 일. 처리 방법을 Claude 가 고르든 규칙이 고르든 같다 */
 @Component
 class LedgerAnswerActions(
-    private val questionService: LedgerQuestionService,
+    private val questionQueryService: LedgerQuestionQueryService,
     private val itemService: LedgerItemService,
     private val manualPaymentService: LedgerManualPaymentService,
     private val categoryService: LedgerCategoryService,
@@ -50,7 +50,7 @@ class LedgerAnswerActions(
         val text = LedgerFormats.paymentItems(itemService.revise(chatId, transactionId, items))
         return AnswerOutcome(
             reply = "✏️ 고쳤다옹\n$text",
-            answered = questionService.byTransaction(chatId, transactionId),
+            answered = questionQueryService.byTransaction(chatId, transactionId),
             answeredText = text,
             answeredButtons = LedgerFormats.itemButtons(transactionId),
         )

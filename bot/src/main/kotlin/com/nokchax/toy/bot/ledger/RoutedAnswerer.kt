@@ -5,7 +5,8 @@ import com.nokchax.toy.common.function.now
 import com.nokchax.toy.common.ledger.chat.ChatLine
 import com.nokchax.toy.common.ledger.chat.LedgerChatService
 import com.nokchax.toy.common.ledger.query.LedgerQueryService
-import com.nokchax.toy.common.ledger.question.LedgerQuestionService
+import com.nokchax.toy.common.ledger.question.LedgerQuestionAnswerService
+import com.nokchax.toy.common.ledger.question.LedgerQuestionQueryService
 import com.nokchax.toy.common.ledger.summary.LedgerSummaryService
 import com.nokchax.toy.common.logging.LogFields
 import com.nokchax.toy.common.logging.withLogFields
@@ -18,7 +19,8 @@ import java.time.Clock
 class RoutedAnswerer(
     private val router: MessageRouter,
     private val actions: LedgerAnswerActions,
-    private val questionService: LedgerQuestionService,
+    private val answerService: LedgerQuestionAnswerService,
+    private val questionQueryService: LedgerQuestionQueryService,
     private val queryService: LedgerQueryService,
     private val summaryService: LedgerSummaryService,
     private val chatService: LedgerChatService,
@@ -42,14 +44,14 @@ class RoutedAnswerer(
             text = text,
             now = now,
             replyTo = replyToMessageId?.let { repliedLine(chatId, it) },
-            openQuestions = questionService.openQuestions(chatId),
+            openQuestions = questionQueryService.openQuestions(chatId),
             recentPayments = queryService.transactions(chatId, now.minusDays(RECENT_DAYS)).take(RECENT_PAYMENTS),
             conversation = conversationBefore(chatId, text),
         )
     }
 
     private fun repliedLine(chatId: Long, messageId: Int): ChatLine? = chatService.botMessage(chatId, messageId)
-        ?: questionService.byMessage(chatId, messageId)?.let { ChatLine(ChatDirection.OUT, LedgerFormats.closed(it), messageId, null, it.transactionId, it.paidAt) }
+        ?: questionQueryService.byMessage(chatId, messageId)?.let { ChatLine(ChatDirection.OUT, LedgerFormats.closed(it), messageId, null, it.transactionId, it.paidAt) }
 
     /** 지금 처리하는 글도 이미 기록돼 있으면 뺀다 */
     private fun conversationBefore(chatId: Long, text: String): List<ChatLine> {
@@ -85,7 +87,7 @@ class RoutedAnswerer(
     private fun answerQuestion(chatId: Long, context: RouteContext, decision: RouteDecision): AnswerOutcome {
         val question = context.openQuestions.find { it.id == decision.questionId }
             ?: return unhandled(context, decision, "답할 질문 ${decision.questionId?.let { "#$it" } ?: ""}을(를) 답을 기다리는 질문에서 찾지 못함")
-        return actions.answered(questionService.answerQuestion(chatId, question.id, context.text, context.now))
+        return actions.answered(answerService.answerQuestion(chatId, question.id, context.text, context.now))
     }
 
     /** Claude 가 지어낸 결제 id 는 쓰지 않는다 */
