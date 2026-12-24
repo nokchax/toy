@@ -2,8 +2,6 @@ package com.nokchax.toy.web.web
 
 import com.nokchax.toy.common.function.number
 import com.nokchax.toy.common.ledger.query.TransactionView
-import java.math.BigDecimal
-import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -31,10 +29,7 @@ data class LedgerCalendar(val weekdays: List<String>, val weeks: List<List<Ledge
             return "${(won / MAN).toBigDecimal().number()}만"
         }
 
-        private fun spentText(transactions: List<TransactionView>): String? {
-            val spent = transactions.filter { it.canceledAt == null }.mapNotNull { it.amountKrw }.fold(BigDecimal.ZERO, BigDecimal::add)
-            return spent.setScale(0, RoundingMode.HALF_UP).toLong().takeIf { it > 0 }?.let { cellAmount(it) }
-        }
+        private fun spentText(transactions: List<TransactionView>): String? = transactions.counted().krwSum().wholeWon().takeIf { it > 0 }?.let { cellAmount(it) }
 
         private const val MAN = 10_000L
         private const val SHORTEN_FROM = 100 * MAN

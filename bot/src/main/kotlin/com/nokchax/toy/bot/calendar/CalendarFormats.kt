@@ -56,8 +56,8 @@ object CalendarFormats {
 
     private fun startDate(event: CalendarEventView): LocalDate = event.startAt().toLocalDate()
 
-    /** 버튼 명령은 64바이트까지라 id 가 길면 null */
-    private fun deleteCommand(event: CalendarEventView) = "/cal del ${event.id}".takeIf { it.toByteArray().size <= 64 }
+    /** id 가 길어 버튼에 담을 수 없으면 null */
+    private fun deleteCommand(event: CalendarEventView) = "/cal del ${event.id}".takeIf { Button.fits(it) }
 
     private fun timePart(event: CalendarEventView): String {
         val start = event.startAt()

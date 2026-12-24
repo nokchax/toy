@@ -23,12 +23,10 @@ data class NewHabitArgs(val name: String, val schedule: List<ScheduleSlot>, val 
         }
 
         private fun reminderMinutes(args: List<String>, usage: String): Int? {
-            if (args.isEmpty()) return ON_TIME
+            if (args.isEmpty()) return HabitScheduleText.ON_TIME_MINUTES
             val text = args.joinToString(" ").removePrefix(REMINDER).ifBlank { botError(usage) }
             return HabitScheduleText.reminder(text)
         }
-
-        private const val ON_TIME = 0
     }
 }
 

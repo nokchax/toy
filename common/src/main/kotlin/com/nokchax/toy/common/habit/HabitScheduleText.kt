@@ -41,7 +41,7 @@ object HabitScheduleText {
     fun reminder(text: String): Int? {
         val option = text.replace(" ", "")
         if (option in NO_REMINDER) return null
-        if (option in ON_TIME) return 0
+        if (option in ON_TIME) return ON_TIME_MINUTES
         val minutes = minutesBefore(option) ?: botError("알림은 \"제시간\" · \"10분전\" · \"1시간전\" · \"없음\" 으로 줘라옹")
         if (minutes > MAX_REMIND_BEFORE) botError("알림은 하루 전까지만 된다옹")
         return minutes.toInt()
@@ -49,7 +49,7 @@ object HabitScheduleText {
 
     fun reminderText(minutes: Int?): String = when {
         minutes == null -> "알림 없음"
-        minutes == 0 -> "제시간 알림"
+        minutes == ON_TIME_MINUTES -> "제시간 알림"
         minutes % 60 == 0 -> "${minutes / 60}시간 전 알림"
         minutes > 60 -> "${minutes / 60}시간 ${minutes % 60}분 전 알림"
         else -> "${minutes}분 전 알림"
@@ -95,6 +95,9 @@ object HabitScheduleText {
 
     const val USAGE = "일정은 \"08:00\"(매일) · \"월수금 19:00\" · \"평일 21:00 주말 10:00\" 처럼 줘라옹"
     const val MAX_REMIND_BEFORE = 24 * 60
+
+    /** 제시간 알림. 알림을 따로 정하지 않은 습관의 기본값이다 */
+    const val ON_TIME_MINUTES = 0
 
     private const val DAY = "[월화수목금토일]"
     private const val DAY_PART = "(?:$DAY(?:\\s*[-~]\\s*$DAY)?)"
