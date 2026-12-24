@@ -54,9 +54,12 @@ class LedgerPageTest(
     )
 
     private fun page(vararg views: TransactionView): String {
-        `when`(queryService.transactions(anyLong(), any(ZonedDateTime::class.java) ?: ZonedDateTime.now())).thenReturn(views.toList())
+        `when`(queryService.transactionsBetween(anyLong(), anyTime(), anyTime())).thenReturn(views.toList())
         return mockMvc.getAsOwner("/ledger?month=2026-11").body()
     }
+
+    /** Kotlin 의 non-null 인자라 any() 가 돌려주는 null 대신 지금을 넘긴다 */
+    private fun anyTime(): ZonedDateTime = any(ZonedDateTime::class.java) ?: ZonedDateTime.now()
 
     private fun categoryLegend(body: String) = body.substringAfter("id=\"stat-legend\"").substringBefore("id=\"stat-off-list\"")
 

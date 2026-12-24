@@ -55,7 +55,7 @@ class LedgerRouteFlowTest(
 
     private fun transactionOf(merchant: String) = transactionRepository.findAll().single { merchantRepository.findById(it.merchantId!!).orElseThrow().rawName == merchant }
 
-    private val dummy = RouteContext("", ZonedDateTime.now(), null, emptyList(), emptyList(), emptyList())
+    private val dummy = RouteContext("", ZonedDateTime.now(), null, null, emptyList(), emptyList(), emptyList())
 
     private fun routeTo(action: RouteAction, transactionId: Long? = null, questionId: Long? = null, reason: String = "테스트") {
         doAnswer {
@@ -116,6 +116,23 @@ class LedgerRouteFlowTest(
         assertThat(outcome.answered!!.id).isEqualTo(question.id)
         assertThat(questionRepository.findAll().single().status).isEqualTo(LedgerQuestionStatus.ANSWERED)
         assertThat(questionRepository.findAll().single().answerText).isEqualTo("메뉴에서 삭제된 거 샀어")
+    }
+
+    @Test
+    fun `답장이면 Claude 가 고른 질문과 상관없이 답장한 질문에만 답을 달고, 질문이 아닌 메시지면 달지 않는다`() {
+        pay("4,500", "스타벅스강남점", "15:31")
+        pay("2,026", "정산서법인카", "15:06")
+        questionDispatcher.sendDue()
+        val (replied, latest) = questionRepository.findAll().sortedBy { it.id }
+        routeTo(RouteAction.ANSWER, questionId = latest.id)
+
+        val ignored = answerHandler.handle(chatId, 651, "아아")
+        assertThat(ignored.answered).isNull()
+        assertThat(ignored.reply).contains("아무것도 바꾸지 않았다옹 (답장한 메시지가 답을 기다리는 질문이 아님)")
+        assertThat(questionRepository.findAll().map { it.answerText }).containsOnlyNulls()
+
+        assertThat(answerHandler.handle(chatId, replied.telegramMessageId, "아아").answered!!.id).isEqualTo(replied.id)
+        assertThat(questionRepository.findById(latest.id).get().open).isTrue()
     }
 
     @Test

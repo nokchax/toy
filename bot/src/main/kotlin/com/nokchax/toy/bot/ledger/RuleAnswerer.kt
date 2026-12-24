@@ -27,7 +27,7 @@ class RuleAnswerer(
         val question = answerService.answer(chatId, replyToMessageId, text, clock.now())
         if (question != null) return actions.answered(question)
 
-        return actions.recordManual(chatId, text) { AnswerOutcome(NO_QUESTION) }
+        return actions.recordManual(chatId, text) { AnswerOutcome(if (replyToMessageId == null) NO_QUESTION else REPLIED_TO_OTHER) }
     }
 
     private fun delete(chatId: Long, replyToMessageId: Int?, text: String): AnswerOutcome {
@@ -57,6 +57,9 @@ class RuleAnswerer(
         private val NOT_MERCHANT = setOf("결제", "내역", "결제내역", "취소", "아예", "그거", "이거", "저거", "해줘", "싶어", "보이고", "있는데", "있어", "정말", "그냥", "하고", "이건", "이거는")
         private const val NO_QUESTION = "답을 기다리는 결제가 없다옹.\n" +
             "직접 적으려면 \"점심 김치찌개 9000원\" 처럼 보내고, 이미 기록한 결제를 고치려면 그 결제 메시지에 답장해줘라옹 (예: 마른오징어는 간식이야).\n" +
+            "명령어는 /help 를 봐줘라옹"
+        private const val REPLIED_TO_OTHER = "답장한 메시지는 질문이 아니라서 답으로 기록하지 않았다옹.\n" +
+            "질문 메시지에 답장하거나, 답장 없이 보내면 가장 최근 질문의 답으로 기록한다옹.\n" +
             "명령어는 /help 를 봐줘라옹"
 
         /** 지워 달라는 글에서 가게 이름일 수 있는 말 */

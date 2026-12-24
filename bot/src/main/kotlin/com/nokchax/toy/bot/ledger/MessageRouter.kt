@@ -15,6 +15,8 @@ interface MessageRouter {
 data class RouteContext(
     val text: String,
     val now: ZonedDateTime,
+    val replyToMessageId: Int?,
+    /** 답장한 메시지. 답장이어도 기록에 없는 메시지면 null */
     val replyTo: ChatLine?,
     val openQuestions: List<QuestionView>,
     val recentPayments: List<TransactionView>,
@@ -22,6 +24,9 @@ data class RouteContext(
 ) {
     val knownTransactionIds: Set<Long>
         get() = recentPayments.map { it.id }.toSet() + openQuestions.map { it.transactionId } + listOfNotNull(replyTo?.transactionId) + conversation.mapNotNull { it.transactionId }
+
+    val repliedQuestion: QuestionView?
+        get() = replyToMessageId?.let { messageId -> openQuestions.find { it.telegramMessageId == messageId } }
 }
 
 enum class RouteAction(val label: String) {

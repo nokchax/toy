@@ -27,6 +27,8 @@ fun String.toIsoDate(): LocalDate = try {
 
 fun String.toYearMonthOrNull(): YearMonth? = runCatching { YearMonth.parse(this) }.getOrNull()
 
+fun String.toYearMonth(): YearMonth = trim().toYearMonthOrNull() ?: botError("달은 yyyy-MM 으로 줘라옹: $this")
+
 /** 그 날이 든 주의 월요일 */
 fun LocalDate.monday(): LocalDate = with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 

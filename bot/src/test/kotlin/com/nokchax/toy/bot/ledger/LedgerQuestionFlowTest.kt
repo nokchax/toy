@@ -45,6 +45,8 @@ class LedgerQuestionFlowTest(
 
     private fun pay(amount: String, merchant: String = "스타벅스강남점", time: String = "12:34") = ingestService.payByCard(chatId, amount, "$yesterday $time", merchant)
 
+    private fun cancelPayment(amount: String) = ingestService.ingestNotification(chatId, "card", "신한카드(1234)승인취소 홍*동 ${amount}원 $yesterday 13:00 스타벅스강남점")
+
     private fun questions() = questionRepository.findAll().sortedBy { it.id }
 
     private fun command(text: String) = commandDispatcher.reply(chatId, text)
@@ -205,6 +207,46 @@ class LedgerQuestionFlowTest(
 
         assertThat(questions().single().status).isEqualTo(LedgerQuestionStatus.CANCELED)
         assertThat(questionDispatcher.sendDue()).isZero()
+    }
+
+    @Test
+    fun `질문을 보내는 사이 결제가 취소되면 질문은 닫힌 채로 있고, 그 메시지에 답장하면 그렇다고 말한다`() {
+        pay("12,500")
+        sender.stubSend { _, _ -> cancelPayment("12,500") }
+
+        questionDispatcher.sendDue()
+
+        val question = questions().single()
+        assertThat(question.status).isEqualTo(LedgerQuestionStatus.CANCELED)
+        assertThat(answerHandler.handle(chatId, question.telegramMessageId, "커피").reply).contains("이미 결제가 취소된 질문이다옹")
+    }
+
+    @Test
+    fun `질문을 보내는 사이 결제가 취소되고 봇도 막혔으면 건너뛴 질문이 아니라 취소된 질문으로 남는다`() {
+        pay("12,500")
+        sender.stubSend { _, _ ->
+            cancelPayment("12,500")
+            throw SendException("blocked", permanent = true)
+        }
+
+        questionDispatcher.sendDue()
+
+        assertThat(questions().single().status).isEqualTo(LedgerQuestionStatus.CANCELED)
+    }
+
+    @Test
+    fun `질문이 아닌 메시지에 답장한 글은 최근 질문의 답으로 기록하지 않고, 그냥 보낸 글은 기록한다`() {
+        pay("12,500")
+        questionDispatcher.sendDue()
+
+        val outcome = answerHandler.handle(chatId, questions().single().telegramMessageId!! + 1, "커피")
+
+        assertThat(outcome.answered).isNull()
+        assertThat(outcome.reply).contains("답장한 메시지는 질문이 아니라서 답으로 기록하지 않았다옹")
+        assertThat(questions().single().status).isEqualTo(LedgerQuestionStatus.ASKED)
+        assertThat(questions().single().answerText).isNull()
+
+        assertThat(answerHandler.handle(chatId, null, "커피").answered!!.id).isEqualTo(questions().single().id)
     }
 
     @Test

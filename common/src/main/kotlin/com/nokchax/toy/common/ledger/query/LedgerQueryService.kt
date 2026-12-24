@@ -35,8 +35,13 @@ class LedgerQueryService(
         return messages.map { RawMessageView.of(it) }
     }
 
-    fun transactions(chatId: Long, since: ZonedDateTime): List<TransactionView> {
-        val transactions = transactionRepository.findTop500ByChatIdAndPaidAtGreaterThanEqualOrderByPaidAtDesc(chatId, since)
+    /** 최근 것부터 500건까지 */
+    fun transactions(chatId: Long, since: ZonedDateTime): List<TransactionView> = views(transactionRepository.findTop500ByChatIdAndPaidAtGreaterThanEqualOrderByPaidAtDesc(chatId, since))
+
+    /** [from] 부터 [to] 전까지 모두, 최근 것부터 */
+    fun transactionsBetween(chatId: Long, from: ZonedDateTime, to: ZonedDateTime): List<TransactionView> = views(transactionRepository.findAllByChatIdAndPaidAtGreaterThanEqualAndPaidAtLessThanOrderByPaidAtDesc(chatId, from, to))
+
+    private fun views(transactions: List<LedgerTransaction>): List<TransactionView> {
         val ids = transactions.map { it.id }
         val merchants = merchantRepository.findAllById(transactions.mapNotNull { it.merchantId }.toSet()).associateBy { it.id }
         val questions = questionRepository.findAllByTransactionIdIn(ids).associateBy { it.transactionId }

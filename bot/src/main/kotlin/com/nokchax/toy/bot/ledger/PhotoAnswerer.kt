@@ -15,7 +15,7 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Component
 import java.time.Clock
 
-/** 영수증 · 주문 화면 사진을 읽는다. 답을 기다리는 질문이 있으면 그 답이고, 없으면 직접 기록이다 */
+/** 영수증 · 주문 화면 사진을 읽는다. 답할 질문(답장이면 그 질문, 아니면 최근 질문)이 있으면 그 답이고, 없으면 직접 기록이다 */
 @Component
 class PhotoAnswerer(
     private val interpreter: AnswerInterpreter,
@@ -33,7 +33,8 @@ class PhotoAnswerer(
             val question = answerService.target(chatId, replyToMessageId)
             val jpeg = download()
             val categories = categoryService.choices(chatId)
-            if (question == null) recordManual(chatId, jpeg, caption, categories) else answerQuestion(question, jpeg, caption, categories)
+            val notReceipt = if (replyToMessageId == null) NO_QUESTION else REPLIED_TO_OTHER
+            if (question == null) recordManual(chatId, jpeg, caption, categories, notReceipt) else answerQuestion(question, jpeg, caption, categories)
         } catch (e: BotException) {
             AnswerOutcome(e.message ?: "기록하지 못했다옹")
         } catch (e: InterpretException) {
@@ -65,9 +66,13 @@ class PhotoAnswerer(
         return listOfNotNull(caption.trimToNull(), "📷 $names").joinToString(" · ")
     }
 
-    private fun recordManual(chatId: Long, jpeg: ByteArray, caption: String?, categories: List<Category>): AnswerOutcome {
-        val expense = interpreter.interpretManualImage(jpeg, caption, categories)
-            ?: return AnswerOutcome("답을 기다리는 결제가 없고, 영수증 · 주문 화면으로도 읽지 못했다옹")
+    private fun recordManual(chatId: Long, jpeg: ByteArray, caption: String?, categories: List<Category>, notReceipt: String): AnswerOutcome {
+        val expense = interpreter.interpretManualImage(jpeg, caption, categories) ?: return AnswerOutcome(notReceipt)
         return actions.record(chatId, expense, "📷 사진으로 직접 기록했다옹")
+    }
+
+    companion object {
+        private const val NO_QUESTION = "답을 기다리는 결제가 없고, 영수증 · 주문 화면으로도 읽지 못했다옹"
+        private const val REPLIED_TO_OTHER = "답장한 메시지는 질문이 아니라서 답으로 기록하지 않았고, 영수증 · 주문 화면으로도 읽지 못했다옹"
     }
 }

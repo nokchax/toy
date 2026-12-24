@@ -23,12 +23,18 @@ class ClaudeMessageRouter(
 
     private fun prompt(context: RouteContext): String = listOf(
         "<now>${context.now.format(TIME)}</now>",
-        context.replyTo?.let { block("reply_to", listOf(line(it))) } ?: "<reply_to>답장 아님</reply_to>",
+        replyTo(context),
         block("open_questions", context.openQuestions.map { "- ${question(it)}" }),
         block("recent_payments", context.recentPayments.map { "- ${payment(it)}" }),
         block("conversation", context.conversation.map { line(it) }),
         block("message", listOf(context.text)),
     ).joinToString("\n")
+
+    private fun replyTo(context: RouteContext): String {
+        if (context.replyToMessageId == null) return "<reply_to>답장 아님</reply_to>"
+        val question = context.repliedQuestion?.let { "답을 기다리는 질문 #${it.id}" } ?: "답을 기다리는 질문이 아님"
+        return block("reply_to", listOf(context.replyTo?.let { line(it) } ?: "(기록에 없는 메시지)", question))
+    }
 
     private fun block(tag: String, lines: List<String>): String = (listOf("<$tag>") + lines + "</$tag>").joinToString("\n")
 
@@ -75,6 +81,7 @@ class ClaudeMessageRouter(
             action:
             - ANSWER: 답을 기다리는 질문에 무엇을 샀는지 답한 글 ("아아랑 샌드위치", "회식"). questionId 에 그 질문 id.
               질문 메시지에 답장했으면 그 질문. 답장이 아니면 대화 흐름상 가장 최근에 물어본 질문.
+              <reply_to> 에 "답을 기다리는 질문이 아님" 이 있으면 ANSWER 를 고르지 않는다.
             - REVISE: 이미 기록된 결제의 품목 · 분류 · 금액을 고쳐 달라는 글 ("마른오징어는 간식이야", "콜라는 빼줘"). transactionId.
             - DELETE: 결제를 지워 달라는 글 ("이거 지워줘", "방금 것 삭제", "결제 아니야"). 어느 결제인지 하나로 정할 수 있으면 transactionId.
             - FIND_DELETE: 지워 달라는데 넘긴 정보로 결제를 하나로 정할 수 없을 때. searchMerchant 에 가게 이름에 들어갈 단어, searchDays 에 며칠 안에서 찾을지 (말이 없으면 30).

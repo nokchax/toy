@@ -3,6 +3,7 @@ package com.nokchax.toy.api.mcp
 import com.nokchax.toy.common.config.ToyProperties
 import com.nokchax.toy.common.function.now
 import com.nokchax.toy.common.function.thisMonth
+import com.nokchax.toy.common.function.toYearMonth
 import com.nokchax.toy.common.function.today
 import com.nokchax.toy.common.ledger.summary.LedgerSummaryService
 import com.nokchax.toy.common.ledger.summary.MonthReport
@@ -11,7 +12,6 @@ import org.springframework.ai.mcp.annotation.McpTool
 import org.springframework.ai.mcp.annotation.McpToolParam
 import org.springframework.stereotype.Component
 import java.time.Clock
-import java.time.YearMonth
 
 @Component
 class LedgerReportTools(
@@ -31,7 +31,7 @@ class LedgerReportTools(
     fun monthReport(
         @McpToolParam(description = "yyyy-MM (예: 2026-11). 없으면 이번 달", required = false) month: String?,
     ): MonthReport {
-        val reportMonth = month?.let { YearMonth.parse(it) } ?: clock.thisMonth()
+        val reportMonth = month?.toYearMonth() ?: clock.thisMonth()
         return summaryService.monthReport(chatId, reportMonth, clock.today())
     }
 }

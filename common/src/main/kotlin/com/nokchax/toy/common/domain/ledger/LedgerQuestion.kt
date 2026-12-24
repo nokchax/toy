@@ -74,8 +74,9 @@ class LedgerQuestion(
         telegramMessageId = messageId
     }
 
+    /** 보내는 사이 닫힌 질문은 다시 열지 않는다. 답장을 알아보도록 메시지 번호는 남긴다 */
     fun markAsked(messageId: Int, at: ZonedDateTime) {
-        status = LedgerQuestionStatus.ASKED
+        if (open) status = LedgerQuestionStatus.ASKED
         telegramMessageId = messageId
         askedAt = at
     }

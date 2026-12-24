@@ -66,9 +66,10 @@ class LedgerQuestionService(
         question(questionId).retryAt(now.plus(delay))
     }
 
+    /** 보내는 사이 닫힌 질문은 그대로 둔다 */
     @Transactional
     fun giveUp(questionId: Long) {
-        question(questionId).skip()
+        question(questionId).takeIf { it.open }?.skip()
     }
 
     private fun question(id: Long): LedgerQuestion = questionRepository.findById(id).orElseThrow()

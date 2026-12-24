@@ -247,6 +247,23 @@ class LedgerInterpretFlowTest(
     }
 
     @Test
+    fun `질문이 아닌 메시지에 답장한 사진은 최근 질문의 답으로 기록하지 않고, 질문에 답장한 사진은 기록한다`() {
+        `when`(anyImage()).thenReturn(listOf(chicken, coke))
+        `when`(anyManualImage()).thenReturn(null)
+        ingestService.ingestNotification(chatId, "card", "하나0*3*체크승인 김*현 21,000원11/29 17:13 쿠팡이츠")
+        questionDispatcher.sendDue()
+        val question = questionRepository.findAll().single()
+
+        val outcome = answerHandler.handlePhoto(chatId, question.telegramMessageId!! + 1, null) { jpeg }
+
+        assertThat(outcome.answered).isNull()
+        assertThat(outcome.reply).contains("답장한 메시지는 질문이 아니라서 답으로 기록하지 않았고", "읽지 못했다옹")
+        assertThat(questionRepository.findAll().single().open).isTrue()
+
+        assertThat(answerHandler.handlePhoto(chatId, question.telegramMessageId, null) { jpeg }.answered!!.id).isEqualTo(question.id)
+    }
+
+    @Test
     fun `사진을 읽지 못하면 질문은 그대로 두고, 키가 없으면 사진을 받지도 않는다`() {
         `when`(anyImage()).thenThrow(InterpretException("Claude 가 답을 거절함", retryable = false))
         ingestService.ingestNotification(chatId, "card", "하나0*3*체크승인 김*현 21,000원11/29 17:13 쿠팡이츠")

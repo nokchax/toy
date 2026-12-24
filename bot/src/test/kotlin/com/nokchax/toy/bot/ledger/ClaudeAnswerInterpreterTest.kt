@@ -102,6 +102,7 @@ class ClaudeAnswerInterpreterTest {
         val context = RouteContext(
             text = "방금 것 그냥 삭제해줘",
             now = now,
+            replyToMessageId = null,
             replyTo = null,
             openQuestions = emptyList(),
             recentPayments = listOf(payment),
@@ -111,6 +112,9 @@ class ClaudeAnswerInterpreterTest {
         val body = ClaudeMessageRouter(claude).routeParams(context).toString()
 
         assertThat(body).contains("<reply_to>답장 아님</reply_to>", "결제 #7 · 11-30 15:10 · 정산서 2,026원 · 태그 #공주여행", "카드 취소됨", "[11-30 15:20] 봇 메시지#469 (결제 #7): 💳 정산서 2,026원 / 뭘 샀는지", "<message>\n방금 것 그냥 삭제해줘\n</message>", "FIND_DELETE")
+
+        val replied = ClaudeMessageRouter(claude).routeParams(context.copy(replyToMessageId = 12)).toString()
+        assertThat(replied).contains("<reply_to>\n(기록에 없는 메시지)\n답을 기다리는 질문이 아님\n</reply_to>")
     }
 
     @Test
