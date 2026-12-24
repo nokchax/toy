@@ -149,6 +149,21 @@ class CrawlFlowTest(
     }
 
     @Test
+    @DisplayName("CHANGED 모드 목록: 결과가 길어도 원래 있던 항목을 추가됐다고 하지 않는다")
+    fun changedLongList() {
+        val titles = (1..40).map { "${it}번 글 ".padEnd(150, '가') }.toTypedArray()
+        fetcher.page(url, board(*titles))
+        val crawl = register(NotifyMode.CHANGED)
+
+        fetcher.page(url, board("새 글", *titles))
+        runner.run(crawl.id)
+
+        assertThat(notificationRepository.findAll().single().body)
+            .contains("추가 1 · 사라짐 0", "+ 새 글")
+            .doesNotContain("번 글")
+    }
+
+    @Test
     @DisplayName("DB 에 직접 넣은 크롤도 첫 실행은 기준값만 저장한다")
     fun firstRunIsBaseline() {
         fetcher.page(url, board("a", "b", "c"))

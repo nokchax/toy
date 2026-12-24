@@ -66,7 +66,7 @@ class Crawl(
     var lastHash: String? = null
         protected set
 
-    @Column(length = SNAPSHOT_LENGTH)
+    @Column(columnDefinition = "longtext")
     var lastSnapshot: String? = null
         protected set
 
@@ -128,6 +128,5 @@ class Crawl(
 
     companion object {
         const val MAX_FILTERS = 10
-        const val SNAPSHOT_LENGTH = 4000
     }
 }
