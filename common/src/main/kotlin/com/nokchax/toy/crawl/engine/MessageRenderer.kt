@@ -14,11 +14,10 @@ object MessageRenderer {
         val title = mode.titleOf(name, items.size)
         if (items.isEmpty()) return "$title\n(조건에 맞는 항목 없음)"
 
-        val shown = items.take(maxItems)
-        val rest = items.size - shown.size
         return buildString {
             append(title).append('\n')
-            appendWhileFits(shown.map { it.bullet() })
+            val shown = appendWhileFits(items.take(maxItems).map { it.bullet() })
+            val rest = items.size - shown
             if (rest > 0) append("\n\n…외 ${rest}개")
         }
     }
@@ -54,12 +53,13 @@ object MessageRenderer {
 
     private fun ExtractedItem.bullet(): String = "\n• $text" + (url?.let { "\n$it" } ?: "")
 
-    /** 메시지 한도를 넘기는 줄이 나오면 거기서 멈춘다 */
-    private fun StringBuilder.appendWhileFits(lines: List<String>) {
-        for (line in lines) {
-            if (length + line.length > NotificationMessage.MAX_LENGTH - REST_LENGTH) return
+    /** 메시지 한도를 넘기는 줄이 나오면 거기서 멈추고, 붙인 줄 수를 돌려준다 */
+    private fun StringBuilder.appendWhileFits(lines: List<String>): Int {
+        lines.forEachIndexed { index, line ->
+            if (length + line.length > NotificationMessage.MAX_LENGTH - REST_LENGTH) return index
             append(line)
         }
+        return lines.size
     }
 
     private fun valueChanged(name: String, before: String, item: ExtractedItem): String {

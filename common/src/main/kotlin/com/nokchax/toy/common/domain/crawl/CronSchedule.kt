@@ -20,7 +20,7 @@ object CronSchedule {
     /** 10m, 3h 같은 줄임말. 줄임말이 아니면 null */
     private fun fromShorthand(value: String): String? {
         val (amountText, unit) = SHORTHAND.matchEntire(value.lowercase())?.destructured ?: return null
-        val amount = amountText.toInt()
+        val amount = amountText.toIntOrNull() ?: Int.MAX_VALUE // Int 를 넘는 수도 범위 밖이다
         return when (unit) {
             "m" -> if (amount in 1..59) "0 */$amount * * * *" else botError("분 단위는 1~59m 로 적어줘라옹")
             else -> if (amount in 1..23) "0 0 */$amount * * *" else botError("시간 단위는 1~23h 로 적어줘라옹")

@@ -21,8 +21,9 @@ class CrawlRegistrationService(
     private val clock: Clock,
 ) {
     fun preview(url: String, selector: String, selectorType: SelectorType = SelectorType.CSS, fetchMethod: FetchMethod = FetchMethod.HTTP): Preview {
-        val items = pageReader.read(validateUrl(url), selector, selectorType, fetchMethod)
-        return preview(url, items)
+        val validUrl = validateUrl(url)
+        val items = pageReader.read(validUrl, selector, selectorType, fetchMethod)
+        return preview(validUrl, items)
     }
 
     fun register(command: RegisterCrawl): RegisteredCrawl {
@@ -47,13 +48,14 @@ class CrawlRegistrationService(
         return name
     }
 
-    private fun validateUrl(url: String): String {
-        val uri = runCatching { URI(url.trim()) }.getOrNull()
+    private fun validateUrl(text: String): String {
+        val url = text.trim()
+        val uri = runCatching { URI(url) }.getOrNull()
         if (uri == null || uri.scheme !in SCHEMES || uri.host.isNullOrBlank()) {
             botError("http(s) 주소만 된다옹: $url")
         }
         if (url.length > MAX_URL_LENGTH) botError("url 이 너무 길다옹")
-        return url.trim()
+        return url
     }
 
     private fun checkLimit(chatId: Long) {

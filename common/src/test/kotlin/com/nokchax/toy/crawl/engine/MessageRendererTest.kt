@@ -40,13 +40,13 @@ class MessageRendererTest {
     }
 
     @Test
-    fun `스냅샷은 줄 단위로 저장하고 전체 길이를 넘지 않는다`() {
-        val items = (1..100).map { ExtractedItem("항목 $it " + "가".repeat(100), null) }
+    fun `스냅샷은 모든 항목을 한 줄씩 담고, 긴 항목은 줄인다`() {
+        val items = (1..200).map { ExtractedItem("항목 $it " + "가".repeat(300), null) }
 
-        val snapshot = items.snapshot()
+        val lines = items.snapshot().lines()
 
-        assertThat(snapshot.length).isLessThanOrEqualTo(4000)
-        assertThat(snapshot.lines().first()).startsWith("항목 1 ")
+        assertThat(lines).hasSize(200).allSatisfy { assertThat(it).hasSize(200) }
+        assertThat(lines.last()).startsWith("항목 200 ")
     }
 
     @Test
@@ -60,12 +60,12 @@ class MessageRendererTest {
     }
 
     @Test
-    fun `목록이 메시지 한도를 넘으면 들어가는 항목까지만 보여 준다`() {
+    fun `목록이 메시지 한도를 넘으면 들어가는 항목까지만 보여 주고, 빠진 수를 말한다`() {
         val items = (1..10).map { ExtractedItem("$it".padEnd(1000, '가'), null) }
 
         val body = MessageRenderer.items("t", NotifyMode.ALWAYS, items, 10)
 
-        assertThat(body).isEqualTo("📋 [t] 10개\n" + items.take(4).joinToString("") { "\n• ${it.text}" })
+        assertThat(body).isEqualTo("📋 [t] 10개\n" + items.take(4).joinToString("") { "\n• ${it.text}" } + "\n\n…외 6개")
     }
 
     @Test

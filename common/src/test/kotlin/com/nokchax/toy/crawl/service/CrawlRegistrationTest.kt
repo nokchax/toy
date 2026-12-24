@@ -82,6 +82,15 @@ class CrawlRegistrationTest(
         assertThatThrownBy { registrationService.preview("example", "li") }.hasMessage("http(s) 주소만 된다옹: example")
     }
 
+    @Test
+    fun `주소의 앞뒤 공백은 미리보기 결과에 남지 않고, 길이에도 세지 않는다`() {
+        val longest = "https://a.b/" + "a".repeat(2048 - "https://a.b/".length)
+        fetcher.page(longest, "<li>항목</li>")
+
+        assertThat(registrationService.preview("  $url ", "li").url).isEqualTo(url)
+        assertThat(registrationService.preview("  $longest ", "li").url).isEqualTo(longest)
+    }
+
     private fun assertRejected(command: RegisterCrawl, reason: String) {
         assertThatThrownBy { registrationService.register(command) }.isInstanceOf(BotException::class.java).hasMessage(reason)
     }

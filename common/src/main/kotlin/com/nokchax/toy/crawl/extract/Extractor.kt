@@ -1,6 +1,5 @@
 package com.nokchax.toy.crawl.extract
 
-import com.nokchax.toy.common.domain.crawl.Crawl
 import com.nokchax.toy.common.domain.crawl.SelectorType
 import com.nokchax.toy.common.exception.botError
 import com.nokchax.toy.common.function.ellipsis
@@ -22,16 +21,8 @@ data class ExtractedItem(
 
 fun List<ExtractedItem>.resultHash(): String = joinToString("\n") { it.contentHash }.sha256()
 
-fun List<ExtractedItem>.snapshot(maxLength: Int = Crawl.SNAPSHOT_LENGTH): String {
-    val builder = StringBuilder()
-    for (item in this) {
-        val line = item.text.ellipsis(SNAPSHOT_LINE_LENGTH)
-        if (builder.length + line.length + 1 > maxLength) break
-        if (builder.isNotEmpty()) builder.append('\n')
-        builder.append(line)
-    }
-    return builder.toString()
-}
+/** 다음 결과와 비교하도록 모든 항목을 한 줄씩 담는다. 항목 수는 CrawlProperties.maxItems 를 넘지 않는다 */
+fun List<ExtractedItem>.snapshot(): String = joinToString("\n") { it.text.ellipsis(SNAPSHOT_LINE_LENGTH) }
 
 const val SNAPSHOT_LINE_LENGTH = 200
 
