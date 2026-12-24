@@ -36,18 +36,18 @@ object CalendarArgs {
         else -> monthDay(text, today, future) ?: runCatching { LocalDate.parse(text) }.getOrNull()
     }
 
-    private fun monthDay(text: String, today: LocalDate, future: Boolean): LocalDate? {
-        val (month, day) = MONTH_DAY.matchEntire(text)?.destructured ?: return null
-        val date = runCatching { LocalDate.of(today.year, month.toInt(), day.toInt()) }.getOrNull() ?: botError("없는 날짜다옹: $text")
-        return if (future && date.isBefore(today)) date.plusYears(1) else date
-    }
-
     /** `시각` 이나 `시각-시각`. 시각이 아니면 null */
     fun times(text: String): Pair<LocalTime, LocalTime?>? {
         val (startHour, startMinute, startKoreanMinute, endHour, endMinute, endKoreanMinute) = TIME_RANGE.matchEntire(text)?.destructured ?: return null
         val start = time(startHour, startMinute + startKoreanMinute, text)
         val end = if (endHour.isEmpty()) null else time(endHour, endMinute + endKoreanMinute, text)
         return start to end
+    }
+
+    private fun monthDay(text: String, today: LocalDate, future: Boolean): LocalDate? {
+        val (month, day) = MONTH_DAY.matchEntire(text)?.destructured ?: return null
+        val date = runCatching { LocalDate.of(today.year, month.toInt(), day.toInt()) }.getOrNull() ?: botError("없는 날짜다옹: $text")
+        return if (future && date.isBefore(today)) date.plusYears(1) else date
     }
 
     private fun time(hourText: String, minuteText: String, text: String): LocalTime {

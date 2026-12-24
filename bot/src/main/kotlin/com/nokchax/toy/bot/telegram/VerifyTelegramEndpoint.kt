@@ -46,13 +46,6 @@ class VerifyTelegramEndpoint(
 
     fun boundPort(): Int = server?.address?.port ?: 0
 
-    private fun handle(exchange: HttpExchange) {
-        if (exchange.requestMethod != "POST") return exchange.reply(405, mapOf("error" to "POST only"))
-        val update = runCatching { JSON.readTree(exchange.requestBody.readAllBytes()) }.getOrNull()
-            ?: return exchange.reply(400, mapOf("error" to "update JSON 이 아니다"))
-        exchange.reply(200, mapOf("replies" to replies(update)))
-    }
-
     fun replies(update: JsonNode): List<Map<String, Any?>> {
         val query = update.get("callback_query")
         if (query != null && !query.isNull) return buttonReplies(query)
@@ -60,6 +53,13 @@ class VerifyTelegramEndpoint(
         val message = update.get("message") ?: return emptyList()
         if (message.text().trimStart().startsWith("/")) return commandReplies(message)
         return answerReplies(message)
+    }
+
+    private fun handle(exchange: HttpExchange) {
+        if (exchange.requestMethod != "POST") return exchange.reply(405, mapOf("error" to "POST only"))
+        val update = runCatching { JSON.readTree(exchange.requestBody.readAllBytes()) }.getOrNull()
+            ?: return exchange.reply(400, mapOf("error" to "update JSON 이 아니다"))
+        exchange.reply(200, mapOf("replies" to replies(update)))
     }
 
     private fun buttonReplies(query: JsonNode): List<Map<String, Any?>> {
