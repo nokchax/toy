@@ -1,8 +1,6 @@
 package com.nokchax.toy.bot.handler
 
 import com.nokchax.toy.bot.command.*
-import com.nokchax.toy.bot.handler.CrawlFormats.humanCron
-import com.nokchax.toy.bot.handler.CrawlFormats.short
 import com.nokchax.toy.common.domain.crawl.FetchMethod
 import com.nokchax.toy.common.domain.crawl.NotifyMode
 import com.nokchax.toy.common.domain.crawl.SelectorType
@@ -23,7 +21,7 @@ class CrawlHandler(
 ) : CommandHandler {
 
     @SubCommand("")
-    fun usage() = TextResponse(USAGE, LIST_BUTTONS)
+    fun usage() = TextResponse(USAGE, CrawlFormats.toListButtons())
 
     @SubCommand("test", aliases = ["t"], usage = TEST_USAGE, description = "저장하지 않고 미리보기")
     fun test(request: BotRequest): String {
@@ -46,13 +44,7 @@ class CrawlHandler(
             ),
         )
 
-        return TextResponse(
-            "✅ 등록 완료다옹 (#${crawl.id} ${crawl.name}, ${crawl.cron.humanCron()})\n" +
-                "지금 보이는 항목은 기준값으로 저장했다옹. 다음 실행: ${crawl.nextRunAt.short()}\n\n" +
-                CrawlFormats.preview(preview) +
-                "\n\n필터 추가: /cr filter ${crawl.id} add contains 키워드",
-            detailButtons(crawl),
-        )
+        return TextResponse(CrawlFormats.registered(crawl, preview), CrawlFormats.detailButtons(crawl))
     }
 
     @SubCommand("list", aliases = ["ls", "l"], usage = "/crawl list", description = "목록")
@@ -60,10 +52,7 @@ class CrawlHandler(
         val crawls = crawlService.list(request.chatId)
         if (crawls.isEmpty()) return TextResponse("등록된 크롤이 없다옹\n$ADD_HINT")
 
-        return TextResponse(
-            "📋 크롤 ${crawls.size}개\n\n" + crawls.joinToString("\n") { CrawlFormats.summary(it) },
-            crawls.map { Button("${CrawlFormats.dot(it)} ${it.name}", "/cr show ${it.id}") }.chunked(2),
-        )
+        return TextResponse(CrawlFormats.list(crawls), CrawlFormats.listButtons(crawls))
     }
 
     @SubCommand("show", aliases = ["s"], usage = SHOW_USAGE, description = "상세")
@@ -79,7 +68,7 @@ class CrawlHandler(
     fun run(request: BotRequest): TextResponse {
         val id = request.id(RUN_USAGE)
         val result = crawlService.runNow(request.chatId, id)
-        return TextResponse(CrawlFormats.run(result), backButtons(id))
+        return TextResponse(CrawlFormats.run(result), CrawlFormats.toDetailButtons(id))
     }
 
     @SubCommand("cron", usage = CRON_USAGE, description = "주기 변경")
@@ -110,7 +99,7 @@ class CrawlHandler(
         val crawl = crawlService.get(request.chatId, id)
         return TextResponse(
             CrawlFormats.values(crawl, valueService.values(request.chatId, id)),
-            backButtons(id),
+            CrawlFormats.toDetailButtons(id),
         )
     }
 
@@ -131,7 +120,7 @@ class CrawlHandler(
         val crawl = crawlService.get(request.chatId, id)
         return TextResponse(
             CrawlFormats.history(crawl, crawlService.history(request.chatId, id)),
-            backButtons(id),
+            CrawlFormats.toDetailButtons(id),
         )
     }
 
@@ -140,7 +129,7 @@ class CrawlHandler(
         val id = request.id(DELETE_USAGE)
         if (!request.hasOption("y")) return deleteConfirm(crawlService.get(request.chatId, id))
         val name = crawlService.delete(request.chatId, id)
-        return TextResponse("🗑 $name 삭제했다옹", LIST_BUTTONS)
+        return TextResponse("🗑 $name 삭제했다옹", CrawlFormats.toListButtons())
     }
 
     private fun startTracking(chatId: Long, id: Long): TextResponse {
@@ -153,29 +142,9 @@ class CrawlHandler(
         return detail(result.crawl, "값 추이 저장을 껐다옹. 쌓인 값은 남겨 둔다옹")
     }
 
-    private fun deleteConfirm(crawl: CrawlView) = TextResponse(
-        "정말 #${crawl.id} ${crawl.name} 을(를) 삭제할까옹? 기록과 이미 본 항목도 함께 지워진다옹",
-        buttons(listOf(Button("🗑 삭제", "/cr del ${crawl.id} -y"), Button("취소", "/cr show ${crawl.id}"))),
-    )
+    private fun deleteConfirm(crawl: CrawlView) = TextResponse(CrawlFormats.deleteConfirm(crawl), CrawlFormats.deleteConfirmButtons(crawl.id))
 
-    private fun detail(crawl: CrawlView, message: String? = null) = TextResponse(listOfNotNull(message, CrawlFormats.detail(crawl)).joinToString("\n\n"), detailButtons(crawl))
-
-    private fun backButtons(id: Long) = buttons(listOf(Button("◀️ 상세", "/cr show $id")))
-
-    private fun detailButtons(crawl: CrawlView) = buttons(
-        listOf(
-            if (crawl.active) Button("⏸ 끄기", "/cr off ${crawl.id}") else Button("▶️ 켜기", "/cr on ${crawl.id}"),
-            Button("🚀 지금 실행", "/cr run ${crawl.id}"),
-        ),
-        listOf(
-            Button("🧾 기록", "/cr history ${crawl.id}"),
-            Button("🗑 삭제", "/cr del ${crawl.id}"),
-        ),
-        listOfNotNull(
-            if (crawl.trackValue) Button("📈 값 추이", "/cr values ${crawl.id}") else null,
-            Button("📋 목록", "/cr list"),
-        ),
-    )
+    private fun detail(crawl: CrawlView, message: String? = null) = TextResponse(listOfNotNull(message, CrawlFormats.detail(crawl)).joinToString("\n\n"), CrawlFormats.detailButtons(crawl))
 
     private fun BotRequest.id(usage: String): Long = longArg(0, usage)
 
@@ -199,7 +168,6 @@ class CrawlHandler(
         private const val DELETE_USAGE = "/crawl del <id>"
         private const val FETCH_HELP = "$FETCH_USAGE\nhttp: 기본. HTML 만 받는다\nbrowser: 브라우저로 열어서 JS 가 그린 내용까지 받는다 (느림)"
         private const val TRACK_HELP = "$TRACK_USAGE\n켜면 실행할 때마다 필터를 통과한 첫 항목의 숫자(가격 등)를 저장한다옹"
-        private val LIST_BUTTONS = buttons(listOf(Button("📋 목록", "/cr list")))
         private const val ADD_HINT = "/cr add 핫딜 https://example.com/board \"ul.list li a\" -cron 10m"
 
         private val USAGE = """

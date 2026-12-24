@@ -1,5 +1,7 @@
 package com.nokchax.toy.bot.handler
 
+import com.nokchax.toy.bot.command.Button
+import com.nokchax.toy.bot.command.buttons
 import com.nokchax.toy.common.domain.crawl.CrawlStatus
 import com.nokchax.toy.common.domain.crawl.FetchMethod
 import com.nokchax.toy.common.domain.crawl.SelectorType
@@ -14,16 +16,14 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
 object CrawlFormats {
-    private val TIME = DateTimeFormatter.ofPattern("MM-dd HH:mm")
-    private const val RECENT_VALUES = 10
+    fun registered(crawl: CrawlView, preview: Preview): String = "✅ 등록 완료다옹 (#${crawl.id} ${crawl.name}, ${crawl.cron.humanCron()})\n" +
+        "지금 보이는 항목은 기준값으로 저장했다옹. 다음 실행: ${crawl.nextRunAt.short()}\n\n" +
+        preview(preview) +
+        "\n\n필터 추가: /cr filter ${crawl.id} add contains 키워드"
 
-    fun ZonedDateTime?.short(): String = this?.format(TIME) ?: "-"
+    fun list(crawls: List<CrawlView>): String = "📋 크롤 ${crawls.size}개\n\n" + crawls.joinToString("\n") { summary(it) }
 
-    fun dot(crawl: CrawlView) = if (crawl.active) "🟢" else "⚪"
-
-    fun summary(crawl: CrawlView): String = "${dot(crawl)} #${crawl.id} ${crawl.name} · ${crawl.cron.humanCron()}" +
-        (if (crawl.fetchMethod == FetchMethod.BROWSER) " · 브라우저" else "") +
-        if (crawl.filters.isEmpty()) "" else " · 필터 ${crawl.filters.size}"
+    fun listButtons(crawls: List<CrawlView>): List<List<Button>> = crawls.map { Button("${dot(it)} ${it.name}", "/cr show ${it.id}") }.chunked(2)
 
     fun detail(crawl: CrawlView): String = buildString {
         appendLine("${if (crawl.active) "🟢 켜짐" else "⚪ 꺼짐"}  #${crawl.id} ${crawl.name}")
@@ -44,6 +44,29 @@ object CrawlFormats {
             crawl.filters.forEach { append("\n  ${it.seq}. ${it.field.name.lowercase()} ${it.op.keyword} \"${it.pattern}\"") }
         }
     }
+
+    fun detailButtons(crawl: CrawlView): List<List<Button>> = buttons(
+        listOf(
+            if (crawl.active) Button("⏸ 끄기", "/cr off ${crawl.id}") else Button("▶️ 켜기", "/cr on ${crawl.id}"),
+            Button("🚀 지금 실행", "/cr run ${crawl.id}"),
+        ),
+        listOf(
+            Button("🧾 기록", "/cr history ${crawl.id}"),
+            Button("🗑 삭제", "/cr del ${crawl.id}"),
+        ),
+        listOfNotNull(
+            if (crawl.trackValue) Button("📈 값 추이", "/cr values ${crawl.id}") else null,
+            TO_LIST,
+        ),
+    )
+
+    fun toListButtons(): List<List<Button>> = buttons(listOf(TO_LIST))
+
+    fun toDetailButtons(id: Long): List<List<Button>> = buttons(listOf(Button("◀️ 상세", "/cr show $id")))
+
+    fun deleteConfirm(crawl: CrawlView): String = "정말 #${crawl.id} ${crawl.name} 을(를) 삭제할까옹? 기록과 이미 본 항목도 함께 지워진다옹"
+
+    fun deleteConfirmButtons(id: Long): List<List<Button>> = buttons(listOf(Button("🗑 삭제", "/cr del $id -y"), Button("취소", "/cr show $id")))
 
     fun preview(preview: Preview): String = buildString {
         append("항목 ${preview.total}개")
@@ -97,11 +120,23 @@ object CrawlFormats {
         "❌ 실행 실패다옹: ${result.error}" + if (result.disabled) "\n연속 실패로 크롤을 껐다옹" else ""
     }
 
-    fun String.humanCron(): String {
+    private fun summary(crawl: CrawlView): String = "${dot(crawl)} #${crawl.id} ${crawl.name} · ${crawl.cron.humanCron()}" +
+        (if (crawl.fetchMethod == FetchMethod.BROWSER) " · 브라우저" else "") +
+        if (crawl.filters.isEmpty()) "" else " · 필터 ${crawl.filters.size}"
+
+    private fun dot(crawl: CrawlView) = if (crawl.active) "🟢" else "⚪"
+
+    private fun ZonedDateTime?.short(): String = this?.format(TIME) ?: "-"
+
+    private fun String.humanCron(): String {
         Regex("""^0 \*/(\d+) \* \* \* \*$""").matchEntire(this)?.let { return "${it.groupValues[1]}분마다" }
         Regex("""^0 0 \*/(\d+) \* \* \*$""").matchEntire(this)?.let { return "${it.groupValues[1]}시간마다" }
         if (this == "0 * * * * *") return "1분마다"
         if (this == "0 0 * * * *") return "1시간마다"
         return this
     }
+
+    private val TO_LIST = Button("📋 목록", "/cr list")
+    private val TIME = DateTimeFormatter.ofPattern("MM-dd HH:mm")
+    private const val RECENT_VALUES = 10
 }
