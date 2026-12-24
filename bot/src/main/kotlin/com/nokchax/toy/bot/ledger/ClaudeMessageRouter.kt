@@ -31,9 +31,10 @@ class ClaudeMessageRouter(
     ).joinToString("\n")
 
     private fun replyTo(context: RouteContext): String {
-        if (context.replyToMessageId == null) return "<reply_to>답장 아님</reply_to>"
+        if (!context.isReply) return "<reply_to>답장 아님</reply_to>"
+        val message = context.replyTo?.let { line(it) } ?: "(기록에 없는 메시지)"
         val question = context.repliedQuestion?.let { "답을 기다리는 질문 #${it.id}" } ?: "답을 기다리는 질문이 아님"
-        return block("reply_to", listOf(context.replyTo?.let { line(it) } ?: "(기록에 없는 메시지)", question))
+        return block("reply_to", listOf(message, question))
     }
 
     private fun block(tag: String, lines: List<String>): String = (listOf("<$tag>") + lines + "</$tag>").joinToString("\n")

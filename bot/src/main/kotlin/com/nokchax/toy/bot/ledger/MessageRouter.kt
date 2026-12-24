@@ -25,8 +25,13 @@ data class RouteContext(
     val knownTransactionIds: Set<Long>
         get() = recentPayments.map { it.id }.toSet() + openQuestions.map { it.transactionId } + listOfNotNull(replyTo?.transactionId) + conversation.mapNotNull { it.transactionId }
 
+    val isReply: Boolean get() = replyToMessageId != null
+
     val repliedQuestion: QuestionView?
         get() = replyToMessageId?.let { messageId -> openQuestions.find { it.telegramMessageId == messageId } }
+
+    /** 답장이면 Claude 가 고른 질문([chosenId])과 상관없이 답장한 질문 */
+    fun questionToAnswer(chosenId: Long?): QuestionView? = if (isReply) repliedQuestion else openQuestions.find { it.id == chosenId }
 }
 
 enum class RouteAction(val label: String) {
