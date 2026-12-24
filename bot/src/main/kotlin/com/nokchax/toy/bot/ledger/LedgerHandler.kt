@@ -43,7 +43,7 @@ class LedgerHandler(
 
     @SubCommand("list", aliases = ["ls", "l"], usage = LIST_USAGE, description = "이번 달 결제 (일수를 주면 최근 며칠)")
     fun list(request: BotRequest): TextResponse {
-        val days = request.arg(0)?.let { it.toLongOrNull() ?: botError(LIST_USAGE) }
+        val days = request.arg(0)?.let { it.toLongOrNull()?.takeIf { days -> days >= 0 } ?: botError(LIST_USAGE) }
         val today = clock.now().truncatedTo(ChronoUnit.DAYS)
         val title = if (days == null) "${today.monthValue}월" else "최근 ${days}일"
         val since = if (days == null) today.withDayOfMonth(1) else today.minusDays(days)

@@ -153,6 +153,7 @@ class LedgerCommandTest(
             "/lg cat add" to "/ledger cat add <대분류> [소분류]\n/ledger cat del <대분류> [소분류]",
             "/lg month 어제" to "/ledger month [last|2026-11|11]",
             "/lg list abc" to "/ledger list [일수]",
+            "/lg list -5" to "/ledger list [일수]",
             "/lg pick 1 둘" to "/ledger pick <질문 id> <번호>",
             "/lg skip" to "/ledger skip <질문 id>",
             "/lg never" to "/ledger never <질문 id>",
