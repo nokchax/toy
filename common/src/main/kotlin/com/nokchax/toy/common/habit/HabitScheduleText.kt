@@ -44,7 +44,7 @@ object HabitScheduleText {
         if (option in ON_TIME) return 0
         val minutes = minutesBefore(option) ?: botError("알림은 \"제시간\" · \"10분전\" · \"1시간전\" · \"없음\" 으로 줘라옹")
         if (minutes > MAX_REMIND_BEFORE) botError("알림은 하루 전까지만 된다옹")
-        return minutes
+        return minutes.toInt()
     }
 
     fun reminderText(minutes: Int?): String = when {
@@ -57,10 +57,16 @@ object HabitScheduleText {
 
     private fun LocalTime.format(): String = "%02d:%02d".format(hour, minute)
 
-    private fun minutesBefore(option: String): Int? {
+    private fun minutesBefore(option: String): Long? {
         val (hours, minutes) = BEFORE.find(option)?.destructured ?: return null
         if (hours.isEmpty() && minutes.isEmpty()) return null
-        return (hours.toIntOrNull() ?: 0) * 60 + (minutes.toIntOrNull() ?: 0)
+        return amount(hours) * 60 + amount(minutes)
+    }
+
+    /** 안 쓴 칸은 0, Int 를 넘는 수는 Int 최댓값 */
+    private fun amount(digits: String): Long {
+        if (digits.isEmpty()) return 0
+        return (digits.toIntOrNull() ?: Int.MAX_VALUE).toLong()
     }
 
     private fun days(text: String): Set<DayOfWeek> = when (val days = text.trim()) {

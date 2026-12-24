@@ -45,12 +45,13 @@ class HabitCheckService(
     }
 
     @Transactional
-    fun skip(chatId: Long, ref: String, on: LocalDate, now: ZonedDateTime): CheckResult {
+    fun skip(chatId: Long, ref: String, on: LocalDate, comment: String?, now: ZonedDateTime): CheckResult {
         val plan = plans.find(chatId, ref)
         if (plan.dueTime(on) == null) botError(notScheduled(plan, on))
         val check = checks.findOrCreate(plan.habit.id, on)
         if (check.status == HabitCheckStatus.DONE) botError("${date(check.dueOn)} ${plan.habit.name} 은 이미 했다옹 (되돌리려면 undo)")
         check.skip(now, on)
+        comment?.let { check.comment(trimComment(it).ifEmpty { null }) }
         log.info { "습관 쉼 ${plan.habit.label()} $on" }
         return CheckResult.of(plan, check)
     }

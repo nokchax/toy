@@ -46,7 +46,7 @@ class HabitTools(
     )
     fun history(
         @McpToolParam(description = "습관 id 또는 이름") habit: String,
-        @McpToolParam(description = "시작 날짜 yyyy-MM-dd. 없으면 4주 전 월요일", required = false) from: String?,
+        @McpToolParam(description = "시작 날짜 yyyy-MM-dd. 없으면 3주 전 월요일 (이번 주까지 4주)", required = false) from: String?,
         @McpToolParam(description = "끝 날짜 yyyy-MM-dd. 없으면 오늘", required = false) to: String?,
     ): HabitHistory {
         val today = clock.today()
@@ -62,7 +62,7 @@ class HabitTools(
         @McpToolParam(description = "알림: \"제시간\"(기본) · \"10분전\" · \"1시간전\" · \"없음\"", required = false) reminder: String?,
     ): HabitView {
         val slots = HabitScheduleText.parse(schedule)
-        val remindBeforeMinutes = reminder?.let { HabitScheduleText.reminder(it) } ?: ON_TIME_MINUTES
+        val remindBeforeMinutes = if (reminder == null) ON_TIME_MINUTES else HabitScheduleText.reminder(reminder)
         return habitService.add(chatId, name, slots, remindBeforeMinutes, clock.today())
     }
 

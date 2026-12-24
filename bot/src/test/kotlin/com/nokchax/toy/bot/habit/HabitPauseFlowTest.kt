@@ -48,7 +48,7 @@ class HabitPauseFlowTest(
         assertThat(reminderService.dueReminders(at(wed, "20:00"))).isEmpty()
         assertThatThrownBy { habitService.pause(chatId, "영어", wed, wed) }.hasMessageContaining("12/1(화) 부터 쉬는 중이다옹")
         assertThatThrownBy { checkService.done(chatId, "영어", wed, null, at(wed, "20:00")) }.hasMessageContaining("쉬는 기간이다옹")
-        assertThatThrownBy { checkService.skip(chatId, "영어", wed, at(wed, "20:00")) }.hasMessageContaining("쉬는 기간이다옹")
+        assertThatThrownBy { checkService.skip(chatId, "영어", wed, null, at(wed, "20:00")) }.hasMessageContaining("쉬는 기간이다옹")
 
         assertThat(habitService.resume(chatId, "영어", fri).paused).isFalse()
         assertThatThrownBy { habitService.resume(chatId, "영어", fri) }.hasMessageContaining("쉬는 중이 아니다옹")

@@ -72,7 +72,7 @@ class HabitCheckFlowTest(
         checkService.done(chatId, "약", tue, null, at(tue, "08:05"))
         assertThatThrownBy { checkService.done(chatId, "약", tue, null, at(tue, "09:00")) }.hasMessageContaining("이미 남겼다옹")
         assertThat(checkService.undo(chatId, "약", tue).status).isEqualTo(HabitCheckStatus.PENDING)
-        assertThat(checkService.skip(chatId, "약", tue, at(tue, "09:00")).status).isEqualTo(HabitCheckStatus.SKIPPED)
+        assertThat(checkService.skip(chatId, "약", tue, null, at(tue, "09:00")).status).isEqualTo(HabitCheckStatus.SKIPPED)
         assertThat(checkService.comment(chatId, "약", tue, "감기").comment).isEqualTo("감기")
 
         val history = habitQueryService.history(chatId, "약", mon, wed, wed)
@@ -88,9 +88,9 @@ class HabitCheckFlowTest(
 
         assertThatThrownBy { checkService.undo(chatId, "독서", mon) }.hasMessage("11/30(월) 에 남긴 독서 기록이 없다옹")
         assertThatThrownBy { checkService.comment(chatId, "독서", mon, "글") }.hasMessageContaining("먼저 완료해줘라옹")
-        assertThatThrownBy { checkService.skip(chatId, "독서", tue, now) }.hasMessage("12/1(화) 은 독서 하는 날이 아니다옹")
+        assertThatThrownBy { checkService.skip(chatId, "독서", tue, null, now) }.hasMessage("12/1(화) 은 독서 하는 날이 아니다옹")
         val checkId = checkService.done(chatId, "독서", mon, null, now).checkId
-        assertThatThrownBy { checkService.skip(chatId, "독서", mon, now) }.hasMessage("11/30(월) 독서 은 이미 했다옹 (되돌리려면 undo)")
+        assertThatThrownBy { checkService.skip(chatId, "독서", mon, null, now) }.hasMessage("11/30(월) 독서 은 이미 했다옹 (되돌리려면 undo)")
 
         val again = checkService.doneByCheck(chatId, checkId, now.plusHours(1))
         assertThat(again.doneAt!!.toInstant()).isEqualTo(now.toInstant())
