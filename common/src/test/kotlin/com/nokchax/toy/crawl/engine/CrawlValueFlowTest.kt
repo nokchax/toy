@@ -2,6 +2,7 @@ package com.nokchax.toy.crawl.engine
 
 import com.nokchax.toy.common.domain.crawl.*
 import com.nokchax.toy.common.exception.BotException
+import com.nokchax.toy.crawl.CrawlCleaner
 import com.nokchax.toy.crawl.FakeFetcher
 import com.nokchax.toy.crawl.FakeFetcherConfig
 import com.nokchax.toy.crawl.service.CrawlRegistrationService
@@ -27,9 +28,8 @@ class CrawlValueFlowTest(
     @Autowired private val valueService: CrawlValueService,
     @Autowired private val runner: CrawlRunner,
     @Autowired private val fetcher: FakeFetcher,
-    @Autowired private val pageRepository: PageRepository,
-    @Autowired private val crawlRepository: CrawlRepository,
     @Autowired private val valueRepository: CrawlValueRepository,
+    @Autowired private val crawlCleaner: CrawlCleaner,
 ) {
     private val url = "https://shop.example.com/gpu"
     private val chatId = 200L
@@ -41,11 +41,7 @@ class CrawlValueFlowTest(
     private fun values(id: Long) = valueService.values(chatId, id).map { it.value }
 
     @BeforeEach
-    fun clean() {
-        valueRepository.deleteAll()
-        crawlRepository.deleteAll()
-        pageRepository.deleteAll()
-    }
+    fun clean() = crawlCleaner.clear()
 
     @Test
     @DisplayName("켜지 않은 크롤은 값을 저장하지 않는다")

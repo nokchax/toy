@@ -1,15 +1,15 @@
 package com.nokchax.toy.web.web
 
+import com.nokchax.toy.web.body
+import com.nokchax.toy.web.getAsOwner
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.core.io.ClassPathResource
-import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oauth2Login
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.web.servlet.MockMvc
-import org.springframework.test.web.servlet.request.MockMvcRequestBuilders
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -17,17 +17,14 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders
 class ThemePageTest(
     @Autowired private val mockMvc: MockMvc,
 ) {
-    private fun get(path: String) = mockMvc.perform(MockMvcRequestBuilders.get(path).with(oauth2Login().attributes { it["id"] = "owner-naver-id" }))
-        .andReturn().response.getContentAsString(Charsets.UTF_8)
-
     @Test
     fun `테마마다 미리보기 카드가 있고, 메뉴에서 테마 화면으로 간다`() {
-        val body = get("/theme")
+        val body = mockMvc.getAsOwner("/theme").body()
 
         ThemePageController.THEMES.forEach { assertThat(body).contains("data-theme=\"${it.key}\"", it.name) }
         assertThat(body).contains("data-fixed=\"dark\"", "카푸치노 (Catppuccin)", "도쿄 나이트 (Tokyo Night)").doesNotContain("sunset", "ocean", "cherry")
         assertThat(body).contains("name=\"mode\" value=\"dark\"", "/theme.js")
-        assertThat(get("/ledger")).contains("href=\"/theme\"", "localStorage.getItem('toy.theme')")
+        assertThat(mockMvc.getAsOwner("/ledger").body()).contains("href=\"/theme\"", "localStorage.getItem('toy.theme')")
     }
 
     @Test

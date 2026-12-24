@@ -5,6 +5,8 @@ import com.nokchax.toy.common.domain.ledger.Category
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
 import com.nokchax.toy.common.ledger.query.LedgerQueryService
 import com.nokchax.toy.common.ledger.query.TransactionView
+import com.nokchax.toy.web.body
+import com.nokchax.toy.web.getAsOwner
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.mockito.ArgumentMatchers.any
@@ -13,11 +15,9 @@ import org.mockito.Mockito.`when`
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
-import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oauth2Login
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
-import org.springframework.test.web.servlet.request.MockMvcRequestBuilders
 import java.math.BigDecimal
 import java.time.ZonedDateTime
 
@@ -32,8 +32,6 @@ class LedgerPageTest(
 
     @MockitoBean
     private lateinit var calendarService: CalendarService
-
-    private fun owner(path: String) = mockMvc.perform(MockMvcRequestBuilders.get(path).with(oauth2Login().attributes { it["id"] = "owner-naver-id" })).andReturn().response
 
     private fun view(id: Long, krw: String, tags: List<String>, category: Category? = null) = TransactionView(
         id = id,
@@ -57,7 +55,7 @@ class LedgerPageTest(
 
     private fun page(vararg views: TransactionView): String {
         `when`(queryService.transactions(anyLong(), any(ZonedDateTime::class.java) ?: ZonedDateTime.now())).thenReturn(views.toList())
-        return owner("/ledger?month=2026-11").getContentAsString(Charsets.UTF_8)
+        return mockMvc.getAsOwner("/ledger?month=2026-11").body()
     }
 
     private fun categoryLegend(body: String) = body.substringAfter("id=\"stat-legend\"").substringBefore("id=\"stat-off-list\"")

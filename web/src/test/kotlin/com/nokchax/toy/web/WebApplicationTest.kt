@@ -14,6 +14,8 @@ import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
 import com.nokchax.toy.common.domain.notification.NotificationRepository
 import com.nokchax.toy.common.domain.notification.NotificationStatus
+import com.nokchax.toy.common.ledger.LedgerCleaner
+import com.nokchax.toy.crawl.CrawlCleaner
 import com.nokchax.toy.web.config.LoginSuccessHandler
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -24,10 +26,8 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.security.authentication.TestingAuthenticationToken
-import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oauth2Login
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.web.servlet.MockMvc
-import org.springframework.test.web.servlet.request.MockMvcRequestBuilders
 import java.math.BigDecimal
 import java.net.URI
 import java.net.http.HttpClient
@@ -48,6 +48,8 @@ class WebApplicationTest(
     @Autowired private val transactionRepository: LedgerTransactionRepository,
     @Autowired private val notificationRepository: NotificationRepository,
     @Autowired private val loginSuccessHandler: LoginSuccessHandler,
+    @Autowired private val crawlCleaner: CrawlCleaner,
+    @Autowired private val ledgerCleaner: LedgerCleaner,
 ) {
 
     @LocalServerPort
@@ -60,11 +62,7 @@ class WebApplicationTest(
         HttpResponse.BodyHandlers.ofString(),
     )
 
-    private fun owner(path: String): MockHttpServletResponse = mockMvc.perform(
-        MockMvcRequestBuilders.get(path).with(oauth2Login().attributes { it["id"] = "owner-naver-id" }),
-    ).andReturn().response
-
-    private fun MockHttpServletResponse.body() = getContentAsString(Charsets.UTF_8)
+    private fun owner(path: String) = mockMvc.getAsOwner(path)
 
     @Test
     fun `로그인하면 오너에게 시각 · IP · 브라우저를 알리고 첫 화면으로 보낸다`() {
@@ -75,7 +73,7 @@ class WebApplicationTest(
         }
         val response = MockHttpServletResponse()
 
-        loginSuccessHandler.onAuthenticationSuccess(request, response, TestingAuthenticationToken("owner-naver-id", null, "ROLE_OWNER"))
+        loginSuccessHandler.onAuthenticationSuccess(request, response, TestingAuthenticationToken(OWNER_NAVER_ID, null, "ROLE_OWNER"))
 
         assertThat(response.redirectedUrl).isEqualTo("/")
         assertThat(request.getSession(false)!!.maxInactiveInterval).isEqualTo(30 * 24 * 60 * 60)
@@ -171,17 +169,14 @@ class WebApplicationTest(
         assertThat(body).contains("<svg class=\"chart\"", "<div class=\"hero\">2,190,000</div>", "최저 <span>2,190,000</span>", "최고 <span>2,249,000</span>", "품절")
         assertThat(Regex("""<path class="line"""").findAll(body).count()).isEqualTo(2)
 
-        valueRepository.deleteAll()
-        crawlRepository.delete(crawl)
-        pageRepository.delete(page)
+        crawlCleaner.clear()
     }
 
     @Test
     fun `가계부 화면에서 이번 달 합계 · 월별 막대 · 분류별 · 결제 목록을 본다`() {
         assertThat(get("/ledger").statusCode()).isEqualTo(302)
 
-        transactionRepository.deleteAll()
-        merchantRepository.deleteAll()
+        ledgerCleaner.clear()
         val merchant = merchantRepository.save(LedgerMerchant(100L, "쿠팡이츠", "쿠팡이츠"))
         val seoul = ZoneId.of("Asia/Seoul")
         val now = ZonedDateTime.now()
@@ -217,7 +212,6 @@ class WebApplicationTest(
         )
         assertThat(owner("/ledger?month=2999-01").body()).contains("<div class=\"hero\" id=\"stat-total\">21,000원</div>")
 
-        transactionRepository.deleteAll()
-        merchantRepository.deleteAll()
+        ledgerCleaner.clear()
     }
 }

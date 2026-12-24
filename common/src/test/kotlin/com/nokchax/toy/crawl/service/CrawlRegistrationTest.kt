@@ -1,11 +1,11 @@
 package com.nokchax.toy.crawl.service
 
 import com.nokchax.toy.common.domain.crawl.Crawl
-import com.nokchax.toy.common.domain.crawl.CrawlItemRepository
 import com.nokchax.toy.common.domain.crawl.CrawlRepository
 import com.nokchax.toy.common.domain.crawl.Page
 import com.nokchax.toy.common.domain.crawl.PageRepository
 import com.nokchax.toy.common.exception.BotException
+import com.nokchax.toy.crawl.CrawlCleaner
 import com.nokchax.toy.crawl.FakeFetcher
 import com.nokchax.toy.crawl.FakeFetcherConfig
 import com.nokchax.toy.crawl.config.CrawlProperties
@@ -25,16 +25,14 @@ class CrawlRegistrationTest(
     @Autowired private val fetcher: FakeFetcher,
     @Autowired private val pageRepository: PageRepository,
     @Autowired private val crawlRepository: CrawlRepository,
-    @Autowired private val itemRepository: CrawlItemRepository,
+    @Autowired private val crawlCleaner: CrawlCleaner,
 ) {
     private val url = "https://shop.example.com/register"
     private val command = RegisterCrawl(300, "핫딜", url, "li")
 
     @BeforeEach
     fun clean() {
-        itemRepository.deleteAll()
-        crawlRepository.deleteAll()
-        pageRepository.deleteAll()
+        crawlCleaner.clear()
         fetcher.page(url, "<ul>" + (1..20).joinToString("") { "<li>항목 $it</li>" } + "</ul>")
     }
 

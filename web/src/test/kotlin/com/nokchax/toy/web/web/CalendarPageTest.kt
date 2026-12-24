@@ -2,17 +2,17 @@ package com.nokchax.toy.web.web
 
 import com.nokchax.toy.common.calendar.CalendarEventView
 import com.nokchax.toy.common.calendar.CalendarService
+import com.nokchax.toy.web.body
+import com.nokchax.toy.web.getAsOwner
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.`when`
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
-import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oauth2Login
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
-import org.springframework.test.web.servlet.request.MockMvcRequestBuilders
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -23,8 +23,6 @@ class CalendarPageTest(
     @MockitoBean
     private lateinit var calendarService: CalendarService
 
-    private fun owner(path: String) = mockMvc.perform(MockMvcRequestBuilders.get(path).with(oauth2Login().attributes { it["id"] = "owner-naver-id" })).andReturn().response
-
     @Test
     fun `받은 일정이 달력 칸과 날짜별 목록에 보인다`() {
         `when`(calendarService.list("2026-11-29", "2027-01-02", null)).thenReturn(
@@ -34,7 +32,7 @@ class CalendarPageTest(
             ),
         )
 
-        val body = owner("/calendar?month=2026-12").getContentAsString(Charsets.UTF_8)
+        val body = mockMvc.getAsOwner("/calendar?month=2026-12").body()
 
         assertThat(body).contains("2개", "월세 입금 필요", "11:30–12:30", "공주 여행", "12/4–12/5 · 공주", "<section class=\"agenda-day\" id=\"d-2026-12-04\">", "href=\"#d-2026-12-04\"")
     }
@@ -48,7 +46,7 @@ class CalendarPageTest(
             ),
         )
 
-        val body = owner("/calendar?month=2020-04").getContentAsString(Charsets.UTF_8)
+        val body = mockMvc.getAsOwner("/calendar?month=2020-04").body()
 
         assertThat(body).contains("남은 일정이 없어요.", "<h2>지난 일정</h2>", "href=\"#d-2020-04-02\"")
         assertThat(body.indexOf("<h2>지난 일정</h2>")).isLessThan(body.indexOf("id=\"d-2020-04-20\""))
@@ -61,7 +59,7 @@ class CalendarPageTest(
             listOf(CalendarEventView("a", "새해 계획", "2099-01-02 10:00", "2099-01-02 11:00", false, null, null)),
         )
 
-        val body = owner("/calendar?month=2099-01").getContentAsString(Charsets.UTF_8)
+        val body = mockMvc.getAsOwner("/calendar?month=2099-01").body()
 
         assertThat(body).contains("새해 계획", "id=\"d-2099-01-02\"").doesNotContain("지난 일정", "일정이 없어요")
     }
