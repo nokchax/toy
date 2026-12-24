@@ -64,8 +64,3 @@ class LedgerApiController(
     @PatchMapping("/transactions/{id}")
     fun editTransaction(@PathVariable id: Long, @RequestBody request: EditPaymentRequest): PaymentItems = paymentService.editPayment(chatId, id, request.merchant, request.paymentMethod)
 }
-
-data class EditPaymentRequest(
-    val merchant: String? = null,
-    val paymentMethod: String? = null,
-)
