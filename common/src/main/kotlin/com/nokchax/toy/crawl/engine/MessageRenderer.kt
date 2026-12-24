@@ -32,15 +32,7 @@ object MessageRenderer {
         val added = current.filter { it.snapshotLine() !in before }
         val removed = before.filter { it !in after }
         if (added.isEmpty() && removed.isEmpty()) return reordered(name, current, maxItems)
-
-        val addedLines = added.take(maxItems).map { "\n+ ${it.text}${it.url?.let { url -> "\n  $url" } ?: ""}" }
-        val removedLines = removed.take(maxItems).map { "\n- $it" }
-        return buildString {
-            append("🔄 [$name] 결과가 바뀌었다옹 (추가 ${added.size} · 사라짐 ${removed.size})")
-            val removedRoom = min(sectionLength(removedLines), (NotificationMessage.MAX_LENGTH - length) / 2)
-            section(addedLines, added.size, limit = NotificationMessage.MAX_LENGTH - removedRoom)
-            section(removedLines, removed.size, limit = NotificationMessage.MAX_LENGTH)
-        }
+        return addedAndRemoved(name, added, removed, maxItems)
     }
 
     /** 마지막 숫자의 변동폭. 숫자가 없거나 그대로면 null */
@@ -80,6 +72,21 @@ object MessageRenderer {
     private fun reordered(name: String, current: List<ExtractedItem>, maxItems: Int): String = items(name, NotifyMode.CHANGED, current, maxItems).replaceFirst("결과가 바뀌었다옹", "순서나 링크가 바뀌었다옹")
 
     private fun ExtractedItem.snapshotLine(): String = text.ellipsis(SNAPSHOT_LINE_LENGTH)
+
+    private fun addedAndRemoved(name: String, added: List<ExtractedItem>, removed: List<String>, maxItems: Int): String {
+        val addedLines = added.take(maxItems).map { it.addedLine() }
+        val removedLines = removed.take(maxItems).map { "\n- $it" }
+        return buildString {
+            append("🔄 [$name] 결과가 바뀌었다옹 (추가 ${added.size} · 사라짐 ${removed.size})")
+            section(addedLines, added.size, limit = NotificationMessage.MAX_LENGTH - roomFor(removedLines))
+            section(removedLines, removed.size, limit = NotificationMessage.MAX_LENGTH)
+        }
+    }
+
+    private fun ExtractedItem.addedLine(): String = "\n+ $text" + (url?.let { "\n  $it" } ?: "")
+
+    /** 뒤에 붙일 [lines] 몫으로 남겨 둘 자리. 남은 자리의 절반을 넘지 않는다 */
+    private fun StringBuilder.roomFor(lines: List<String>): Int = min(sectionLength(lines), (NotificationMessage.MAX_LENGTH - length) / 2)
 
     /** [limit] 안에 들어가는 줄까지만 붙이고 빠진 수를 말한다. 첫 줄은 길면 줄여서라도 보여 준다 */
     private fun StringBuilder.section(lines: List<String>, total: Int, limit: Int) {
