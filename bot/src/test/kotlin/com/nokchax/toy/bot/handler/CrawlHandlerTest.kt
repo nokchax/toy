@@ -1,6 +1,7 @@
 package com.nokchax.toy.bot.handler
 
 import com.nokchax.toy.bot.command.BotRequest
+import com.nokchax.toy.bot.command.Button
 import com.nokchax.toy.bot.command.CommandDispatcher
 import com.nokchax.toy.bot.command.CommandRegistry
 import com.nokchax.toy.bot.command.TextResponse
@@ -60,6 +61,8 @@ class CrawlHandlerTest {
 
     private fun TextResponse.callbacks() = buttons.map { row -> row.map { it.callback } }
 
+    private fun TextResponse.labels() = buttons.map { row -> row.map { it.text } }
+
     @Test
     fun `상세는 설정을 줄마다 보이고 버튼은 켜짐 · 값 추이에 따라 다르다`() {
         `when`(service.get(1, 3)).thenReturn(crawl)
@@ -85,6 +88,9 @@ class CrawlHandlerTest {
         val off = reply("/cr show 3")
         assertThat(off.text).startsWith("⚪ 꺼짐").contains("(xpath)", "값 추이: 저장 중 (/cr values 3)", "다음 실행: - · ", "연속 실패: 2").endsWith("필터 (모두 만족해야 통과)\n  1. text contains \"특가\"")
         assertThat(off.callbacks()).containsExactly(listOf("/cr on 3", "/cr run 3"), listOf("/cr history 3", "/cr del 3"), listOf("/cr values 3", "/cr list"))
+
+        assertThat(shown.labels()).containsExactly(listOf("⏸ 끄기", "🚀 지금 실행"), listOf("🧾 기록", "🗑 삭제"), listOf("📋 목록"))
+        assertThat(off.labels()).containsExactly(listOf("▶️ 켜기", "🚀 지금 실행"), listOf("🧾 기록", "🗑 삭제"), listOf("📈 값 추이", "📋 목록"))
     }
 
     @Test
@@ -93,10 +99,12 @@ class CrawlHandlerTest {
         `when`(registrationService.register(RegisterCrawl(1, "gpu", "https://a.b", "div.price", SelectorType.XPATH, "1h", NotifyMode.CHANGED, FetchMethod.BROWSER))).thenReturn(RegisteredCrawl(crawl, preview))
         `when`(registrationService.register(RegisterCrawl(1, "gpu", "https://a.b", "div a"))).thenReturn(RegisteredCrawl(crawl, preview))
 
-        assertThat(reply("/cr add gpu https://a.b div.price -xpath -cron 1h -mode changed -fetch browser").text).isEqualTo(
+        val added = reply("/cr add gpu https://a.b div.price -xpath -cron 1h -mode changed -fetch browser")
+        assertThat(added.text).isEqualTo(
             "✅ 등록 완료다옹 (#3 gpu, 10분마다)\n지금 보이는 항목은 기준값으로 저장했다옹. 다음 실행: 12-22 15:00\n\n" +
                 "항목 2개 (앞 1개)\n1. 첫째\n   https://a.b/1\n\n필터 추가: /cr filter 3 add contains 키워드",
         )
+        assertThat(added.callbacks()).containsExactly(listOf("/cr off 3", "/cr run 3"), listOf("/cr history 3", "/cr del 3"), listOf("/cr list"))
         assertThat(reply("/cr add gpu https://a.b div a").text).startsWith("✅ 등록 완료다옹")
     }
 
@@ -111,6 +119,7 @@ class CrawlHandlerTest {
 
         assertThat(list.text).isEqualTo("📋 크롤 3개\n\n🟢 #3 gpu · 10분마다\n⚪ #4 gpu · 2시간마다 · 브라우저 · 필터 1\n🟢 #5 gpu · 1시간마다")
         assertThat(list.callbacks()).containsExactly(listOf("/cr show 3", "/cr show 4"), listOf("/cr show 5"))
+        assertThat(list.labels()).containsExactly(listOf("🟢 gpu", "⚪ gpu"), listOf("🟢 gpu"))
     }
 
     @Test
@@ -167,9 +176,16 @@ class CrawlHandlerTest {
         assertThat(reply("/cr log 3").text).isEqualTo("🧾 #3 gpu 최근 실행\n12-22 15:00 ✅ 항목 5 · 알림 1 (12ms)\n12-22 15:00 ❌ timeout")
 
         val asked = reply("/cr del 3")
+        assertThat(asked.text).isEqualTo("정말 #3 gpu 을(를) 삭제할까옹? 기록과 이미 본 항목도 함께 지워진다옹")
         assertThat(asked.callbacks()).containsExactly(listOf("/cr del 3 -y", "/cr show 3"))
+        assertThat(asked.labels()).containsExactly(listOf("🗑 삭제", "취소"))
         `when`(service.delete(1, 3)).thenReturn("gpu")
-        assertThat(reply("/cr del 3 -y").text).isEqualTo("🗑 gpu 삭제했다옹")
+        val deleted = reply("/cr del 3 -y")
+        assertThat(deleted.text).isEqualTo("🗑 gpu 삭제했다옹")
         verify(service).delete(1, 3)
+
+        val toDetail = listOf("/cr run 3", "/cr history 3", "/cr values 3").map { reply(it).buttons }
+        assertThat(toDetail).containsOnly(listOf(listOf(Button("◀️ 상세", "/cr show 3"))))
+        assertThat(listOf(deleted.buttons, reply("/cr").buttons)).containsOnly(listOf(listOf(Button("📋 목록", "/cr list"))))
     }
 }
