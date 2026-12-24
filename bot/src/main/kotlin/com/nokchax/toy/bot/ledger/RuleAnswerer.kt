@@ -4,7 +4,8 @@ import com.nokchax.toy.common.function.daysAgo
 import com.nokchax.toy.common.function.now
 import com.nokchax.toy.common.ledger.query.LedgerQueryService
 import com.nokchax.toy.common.ledger.query.TransactionView
-import com.nokchax.toy.common.ledger.question.LedgerQuestionService
+import com.nokchax.toy.common.ledger.question.LedgerQuestionAnswerService
+import com.nokchax.toy.common.ledger.question.LedgerQuestionQueryService
 import org.springframework.stereotype.Component
 import java.time.Clock
 
@@ -12,24 +13,25 @@ import java.time.Clock
 @Component
 class RuleAnswerer(
     private val actions: LedgerAnswerActions,
-    private val questionService: LedgerQuestionService,
+    private val answerService: LedgerQuestionAnswerService,
+    private val questionQueryService: LedgerQuestionQueryService,
     private val queryService: LedgerQueryService,
     private val clock: Clock,
 ) {
     fun answer(chatId: Long, replyToMessageId: Int?, text: String): AnswerOutcome {
         if (DELETE_REQUEST.containsMatchIn(text)) return delete(chatId, replyToMessageId, text)
 
-        val alreadyAnswered = replyToMessageId?.let { questionService.answeredByMessage(chatId, it) }
+        val alreadyAnswered = replyToMessageId?.let { questionQueryService.answeredByMessage(chatId, it) }
         if (alreadyAnswered != null) return actions.revise(chatId, alreadyAnswered.transactionId, text)
 
-        val question = questionService.answer(chatId, replyToMessageId, text, clock.now())
+        val question = answerService.answer(chatId, replyToMessageId, text, clock.now())
         if (question != null) return actions.answered(question)
 
         return actions.recordManual(chatId, text) { AnswerOutcome(NO_QUESTION) }
     }
 
     private fun delete(chatId: Long, replyToMessageId: Int?, text: String): AnswerOutcome {
-        val question = replyToMessageId?.let { questionService.byMessage(chatId, it) } ?: return pickToDelete(chatId, text)
+        val question = replyToMessageId?.let { questionQueryService.byMessage(chatId, it) } ?: return pickToDelete(chatId, text)
         return actions.confirmDelete(question.chatId, question.transactionId)
     }
 

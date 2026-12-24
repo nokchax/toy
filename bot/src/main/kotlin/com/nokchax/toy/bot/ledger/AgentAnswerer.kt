@@ -4,7 +4,7 @@ import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
 import com.nokchax.toy.common.function.now
 import com.nokchax.toy.common.ledger.chat.LedgerChatService
 import com.nokchax.toy.common.ledger.item.LedgerItemService
-import com.nokchax.toy.common.ledger.question.LedgerQuestionService
+import com.nokchax.toy.common.ledger.question.LedgerQuestionQueryService
 import com.nokchax.toy.common.ledger.question.QuestionView
 import org.springframework.stereotype.Component
 import java.time.Clock
@@ -15,7 +15,7 @@ import java.util.Locale
 @Component
 class AgentAnswerer(
     private val agent: ClaudeAgent,
-    private val questionService: LedgerQuestionService,
+    private val questionQueryService: LedgerQuestionQueryService,
     private val itemService: LedgerItemService,
     private val chatService: LedgerChatService,
     private val clock: Clock,
@@ -37,13 +37,13 @@ class AgentAnswerer(
         return (listOf("[지금] ${clock.now().format(TIME)}") + context + "[글] $text").joinToString("\n")
     }
 
-    private fun openQuestions(chatId: Long): List<String> = questionService.openQuestions(chatId)
+    private fun openQuestions(chatId: Long): List<String> = questionQueryService.openQuestions(chatId)
         .filter { it.status == LedgerQuestionStatus.ASKED }
         .take(OPEN_QUESTIONS)
         .map { "[답을 기다리는 질문] 질문 #${it.id} · 결제 #${it.transactionId} · ${it.paidAt.format(LedgerFormats.TIME)} ${LedgerFormats.payment(it)}" }
 
     private fun repliedMessage(chatId: Long, messageId: Int): String {
-        val question = questionService.byMessage(chatId, messageId)
+        val question = questionQueryService.byMessage(chatId, messageId)
         val line = chatService.botMessage(chatId, messageId)
         val ids = ids(question, question?.transactionId ?: line?.transactionId)
         val text = line?.text ?: question?.let { LedgerFormats.closed(it) } ?: "(기록에 없는 메시지)"

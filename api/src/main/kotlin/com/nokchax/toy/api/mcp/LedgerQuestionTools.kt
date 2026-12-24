@@ -3,6 +3,8 @@ package com.nokchax.toy.api.mcp
 import com.nokchax.toy.common.config.ToyProperties
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
 import com.nokchax.toy.common.function.now
+import com.nokchax.toy.common.ledger.question.LedgerQuestionAnswerService
+import com.nokchax.toy.common.ledger.question.LedgerQuestionQueryService
 import com.nokchax.toy.common.ledger.question.LedgerQuestionService
 import com.nokchax.toy.common.ledger.question.QuestionView
 import org.springframework.ai.mcp.annotation.McpTool
@@ -13,6 +15,8 @@ import java.time.Clock
 @Component
 class LedgerQuestionTools(
     private val questionService: LedgerQuestionService,
+    private val answerService: LedgerQuestionAnswerService,
+    private val questionQueryService: LedgerQuestionQueryService,
     private val clock: Clock,
     toyProperties: ToyProperties,
 ) {
@@ -24,7 +28,7 @@ class LedgerQuestionTools(
     )
     fun questions(
         @McpToolParam(description = "WAITING(보내기 전) / ASKED(답 기다림) / ANSWERED / SKIPPED / CANCELED. 없으면 전체", required = false) status: LedgerQuestionStatus?,
-    ): List<QuestionView> = questionService.questions(chatId, status)
+    ): List<QuestionView> = questionQueryService.questions(chatId, status)
 
     @McpTool(
         name = "ledger_answer_question",
@@ -34,7 +38,7 @@ class LedgerQuestionTools(
     fun answerQuestion(
         @McpToolParam(description = "질문 id (ledger_questions 의 id)") questionId: Long,
         @McpToolParam(description = "사람이 한 답 (예: \"아아랑 샌드위치\")") answer: String,
-    ): QuestionView = questionService.answerQuestion(chatId, questionId, answer, clock.now())
+    ): QuestionView = answerService.answerQuestion(chatId, questionId, answer, clock.now())
 
     @McpTool(
         name = "ledger_reask",
@@ -47,10 +51,10 @@ class LedgerQuestionTools(
     @McpTool(name = "ledger_skip_question", description = "답을 기다리는 질문을 건너뛴다 (품목 없이 둔다). ledger_reask 로 다시 물을 수 있다")
     fun skipQuestion(
         @McpToolParam(description = "질문 id (ledger_questions 의 id)") questionId: Long,
-    ): QuestionView = questionService.skip(chatId, questionId)
+    ): QuestionView = answerService.skip(chatId, questionId)
 
     @McpTool(name = "ledger_never_ask", description = "그 질문의 가게는 앞으로 묻지 않는다 (지금 질문도 건너뜀). 교통 · 구독처럼 늘 같은 결제에 쓴다. 사람이 부탁했을 때만 부른다")
     fun neverAsk(
         @McpToolParam(description = "질문 id (ledger_questions 의 id)") questionId: Long,
-    ): QuestionView = questionService.neverAsk(chatId, questionId)
+    ): QuestionView = answerService.neverAsk(chatId, questionId)
 }

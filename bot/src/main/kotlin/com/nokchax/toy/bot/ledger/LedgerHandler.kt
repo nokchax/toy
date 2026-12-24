@@ -9,7 +9,7 @@ import com.nokchax.toy.common.exception.botError
 import com.nokchax.toy.common.function.now
 import com.nokchax.toy.common.function.today
 import com.nokchax.toy.common.ledger.query.LedgerQueryService
-import com.nokchax.toy.common.ledger.question.LedgerQuestionService
+import com.nokchax.toy.common.ledger.question.LedgerQuestionQueryService
 import com.nokchax.toy.common.ledger.summary.LedgerSummaryService
 import org.springframework.stereotype.Component
 import java.time.Clock
@@ -19,7 +19,7 @@ import java.time.temporal.ChronoUnit
 @Component
 @BotCommand("ledger", aliases = ["lg"], description = "가계부")
 class LedgerHandler(
-    private val questionService: LedgerQuestionService,
+    private val questionQueryService: LedgerQuestionQueryService,
     private val queryService: LedgerQueryService,
     private val summaryService: LedgerSummaryService,
     private val clock: Clock,
@@ -28,7 +28,7 @@ class LedgerHandler(
     @SubCommand("", usage = "/ledger", description = "오늘 · 이번 달 합계와 답을 기다리는 결제")
     fun open(request: BotRequest): TextResponse {
         val headline = LedgerSummaryFormats.headline(summaryService.overview(request.chatId, clock.now()))
-        return TextResponse("$headline\n\n${LedgerListFormats.openList(questionService.openQuestions(request.chatId))}")
+        return TextResponse("$headline\n\n${LedgerListFormats.openList(questionQueryService.openQuestions(request.chatId))}")
     }
 
     @SubCommand("sum", aliases = ["s", "summary"], usage = "/ledger sum", description = "오늘 · 이번 주 · 이번 달, 지난달 대비, 분류별 비중")

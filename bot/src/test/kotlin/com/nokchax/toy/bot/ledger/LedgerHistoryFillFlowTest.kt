@@ -13,6 +13,8 @@ import com.nokchax.toy.common.ledger.LedgerCleaner
 import com.nokchax.toy.common.ledger.ingest.LedgerIngestService
 import com.nokchax.toy.common.ledger.item.LedgerItemService
 import com.nokchax.toy.common.ledger.item.NewItem
+import com.nokchax.toy.common.ledger.question.LedgerQuestionAnswerService
+import com.nokchax.toy.common.ledger.question.LedgerQuestionQueryService
 import com.nokchax.toy.common.ledger.question.LedgerQuestionService
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -30,6 +32,8 @@ class LedgerHistoryFillFlowTest(
     @Autowired private val ingestService: LedgerIngestService,
     @Autowired private val questionDispatcher: LedgerQuestionDispatcher,
     @Autowired private val questionService: LedgerQuestionService,
+    @Autowired private val answerService: LedgerQuestionAnswerService,
+    @Autowired private val questionQueryService: LedgerQuestionQueryService,
     @Autowired private val itemService: LedgerItemService,
     @Autowired private val questionRepository: LedgerQuestionRepository,
     @Autowired private val transactionRepository: LedgerTransactionRepository,
@@ -56,7 +60,7 @@ class LedgerHistoryFillFlowTest(
         questionDispatcher.sendDue()
         val question = questions().last()
         if (question.open) {
-            questionService.answerQuestion(chatId, question.id, answer, ZonedDateTime.now())
+            answerService.answerQuestion(chatId, question.id, answer, ZonedDateTime.now())
             itemService.saveInterpretation(question.id, items.toList(), ZonedDateTime.now())
         } else {
             itemService.revise(chatId, question.transactionId, items.toList())
@@ -85,7 +89,7 @@ class LedgerHistoryFillFlowTest(
         assertThat(transactionRepository.findById(filled.transactionId).orElseThrow().category).isEqualTo(itemsOf(filled).single().category)
 
         assertThat(sentTexts.single()).contains("아이스 아메리카노", "늘 사던 걸로 채웠다옹")
-        assertThat(questionService.answeredByMessage(chatId, filled.telegramMessageId!!)!!.id).isEqualTo(filled.id)
+        assertThat(questionQueryService.answeredByMessage(chatId, filled.telegramMessageId!!)!!.id).isEqualTo(filled.id)
 
         assertThat(itemService.pendingInterpretations()).isEmpty()
     }
