@@ -9,6 +9,7 @@ import com.nokchax.toy.common.exception.botError
 import com.nokchax.toy.common.function.now
 import com.nokchax.toy.common.ledger.ingest.LedgerIngestService
 import com.nokchax.toy.common.ledger.item.LedgerItemService
+import com.nokchax.toy.common.ledger.item.LedgerPaymentDeletionService
 import com.nokchax.toy.common.ledger.item.LedgerPaymentService
 import org.springframework.stereotype.Component
 import java.time.Clock
@@ -18,6 +19,7 @@ import java.time.Clock
 class LedgerPaymentHandler(
     private val itemService: LedgerItemService,
     private val paymentService: LedgerPaymentService,
+    private val deletionService: LedgerPaymentDeletionService,
     private val ingestService: LedgerIngestService,
     private val answerActions: LedgerAnswerActions,
     private val clock: Clock,
@@ -46,7 +48,7 @@ class LedgerPaymentHandler(
 
     @SubCommand("delok", usage = DELETE_OK_USAGE, description = "결제 지우기 확인 (버튼)")
     fun deleteConfirmed(request: BotRequest): TextResponse {
-        val deleted = paymentService.delete(request.chatId, request.longArg(0, DELETE_OK_USAGE))
+        val deleted = deletionService.delete(request.chatId, request.longArg(0, DELETE_OK_USAGE))
         return TextResponse(LedgerFormats.deleted(deleted), LedgerFormats.deletedButtons(deleted))
     }
 
