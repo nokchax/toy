@@ -20,10 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.bean.override.mockito.MockitoBean
-import java.time.LocalDate
-import java.time.ZoneId
 import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
 
 @SpringBootTest
 @ActiveProfiles("test")
@@ -48,8 +45,6 @@ class LedgerRouteFlowTest(
 
     private val chatId = 100L
     private var seen: RouteContext? = null
-
-    private val yesterday = LocalDate.now(ZoneId.of("Asia/Seoul")).minusDays(1).format(DateTimeFormatter.ofPattern("MM/dd"))
 
     private fun pay(amount: String, merchant: String, time: String) = ingestService.payByCard(chatId, amount, "$yesterday $time", merchant)
 
