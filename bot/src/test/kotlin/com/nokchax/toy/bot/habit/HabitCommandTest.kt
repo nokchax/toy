@@ -76,7 +76,7 @@ class HabitCommandTest(
 
         assertThat(send("/hb done 약 물이랑").text).contains("✅ 약 완료다옹", "💬 물이랑")
         assertThat(send("/hb").text).contains("✅", "약")
-        assertThat(send("/hb stat 약").text).contains("💪 약 · 매일 08:00", "월화수목금토일", "연속 1")
+        assertThat(send("/hb stat 약").text).contains("💪 약 · 매일 08:00\n최근 4주 1/1 (100%) · 연속 1 · 최장 1\n월화수목금토일\n")
 
         assertThat(send("/hb pause 약").text).contains("⏸️ 약 은", "부터 쉰다옹", "/hb resume 약")
         assertThat(send("/hb list").text).contains("약 · 매일 08:00 · 제시간 알림 · ⏸️", "부터 쉬는 중")
