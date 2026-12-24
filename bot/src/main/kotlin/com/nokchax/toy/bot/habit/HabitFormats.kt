@@ -67,11 +67,6 @@ object HabitFormats {
         return head + (r.comment?.let { "\n💬 $it" } ?: "")
     }
 
-    private fun done(r: CheckResult): String {
-        if (r.madeUp) return "✅ ${r.habit.name} — ${date(r.dueOn)} 몫을 ${date(r.doneOn!!)} 에 채웠다옹"
-        return "✅ ${r.habit.name} 완료다옹 (${date(r.dueOn)}${r.doneAt?.let { " ${it.format(TIME)}" } ?: ""})"
-    }
-
     fun history(h: HabitHistory): String = buildString {
         append("💪 ${h.habit.name} · ${h.habit.schedule}${pause(h.habit)}\n")
         append(h.rate?.let { "최근 ${h.days.size / 7}주 ${h.done}/${h.counted} ($it%)" } ?: "아직 셀 날이 없다옹")
@@ -90,9 +85,14 @@ object HabitFormats {
 
     fun resumed(h: HabitView) = "▶️ ${h.name} 다시 시작이다옹\n${one(h)}"
 
+    fun time(time: LocalTime): String = time.format(TIME)
+
     private fun pause(h: HabitView) = h.pausedOn?.let { " · ⏸️ ${date(it)} 부터 쉬는 중" } ?: ""
 
-    fun time(time: LocalTime): String = time.format(TIME)
+    private fun done(r: CheckResult): String {
+        if (r.madeUp) return "✅ ${r.habit.name} — ${date(r.dueOn)} 몫을 ${date(r.doneOn!!)} 에 채웠다옹"
+        return "✅ ${r.habit.name} 완료다옹 (${date(r.dueOn)}${r.doneAt?.let { " ${it.format(TIME)}" } ?: ""})"
+    }
 
     private fun mark(status: HabitDayStatus) = when (status) {
         HabitDayStatus.DONE, HabitDayStatus.MADE_UP -> "✅"

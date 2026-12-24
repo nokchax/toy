@@ -25,12 +25,6 @@ object CalendarFormats {
         return "$header\n\n$days"
     }
 
-    private fun line(event: CalendarEventView): String = when (event.holiday) {
-        HolidayKind.PUBLIC -> "🎌 ${event.title}"
-        HolidayKind.OBSERVANCE -> "🎗 ${event.title} (기념일)"
-        null -> "${timePart(event)} ${event.title} ${shortId(event)}"
-    }
-
     fun listButtons(events: List<CalendarEventView>): List<List<Button>> = events
         .filter { it.holiday == null }
         .mapNotNull { e -> deleteCommand(e)?.let { Button("🗑 ${startDate(e).format(DAY)} ${e.title.ellipsis(BUTTON_TITLE_LENGTH)}", it) } }
@@ -51,6 +45,12 @@ object CalendarFormats {
     )
 
     fun deleted(event: CalendarEventView): String = "🗑 지웠다옹\n${one(event)}\n(잘못 지웠으면 구글 캘린더 휴지통에서 되살려줘라옹)"
+
+    private fun line(event: CalendarEventView): String = when (event.holiday) {
+        HolidayKind.PUBLIC -> "🎌 ${event.title}"
+        HolidayKind.OBSERVANCE -> "🎗 ${event.title} (기념일)"
+        null -> "${timePart(event)} ${event.title} ${shortId(event)}"
+    }
 
     private fun shortId(event: CalendarEventView) = "[${event.id.take(CalendarService.SHORT_ID)}]"
 

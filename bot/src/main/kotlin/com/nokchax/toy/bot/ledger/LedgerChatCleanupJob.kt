@@ -1,12 +1,12 @@
 package com.nokchax.toy.bot.ledger
 
+import com.nokchax.toy.common.function.daysAgo
 import com.nokchax.toy.common.ledger.chat.LedgerChatService
 import com.nokchax.toy.common.logging.inJob
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 import java.time.Clock
-import java.time.ZonedDateTime
 
 @Component
 class LedgerChatCleanupJob(
@@ -18,7 +18,7 @@ class LedgerChatCleanupJob(
     @Scheduled(cron = "\${toy.ledger.chat-cleanup-cron:0 30 4 * * *}", zone = "Asia/Seoul")
     fun cleanUp() {
         inJob("ledger-chat-cleanup") {
-            val deleted = chatService.deleteOlderThan(ZonedDateTime.now(clock).minusDays(KEEP_DAYS))
+            val deleted = chatService.deleteOlderThan(clock.daysAgo(KEEP_DAYS))
             if (deleted > 0) log.info { "지난 대화 ${deleted}개 지움" }
         }
     }
