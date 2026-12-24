@@ -5,6 +5,9 @@ import com.nokchax.toy.common.habit.HabitCheckService
 import com.nokchax.toy.common.habit.HabitCleaner
 import com.nokchax.toy.common.habit.HabitScheduleText
 import com.nokchax.toy.common.habit.HabitService
+import com.nokchax.toy.web.asOwner
+import com.nokchax.toy.web.body
+import com.nokchax.toy.web.getAsOwner
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -13,10 +16,8 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf
-import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oauth2Login
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.web.servlet.MockMvc
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders
 import java.time.LocalDate
 import java.time.ZoneId
@@ -32,18 +33,14 @@ class HabitPageTest(
     @Autowired private val checkService: HabitCheckService,
     @Autowired private val habitCleaner: HabitCleaner,
 ) {
-    private fun MockHttpServletRequestBuilder.owner() = with(oauth2Login().attributes { it["id"] = "owner-naver-id" })
-
-    private fun get(path: String): MockHttpServletResponse = mockMvc.perform(MockMvcRequestBuilders.get(path).owner()).andReturn().response
+    private fun get(path: String) = mockMvc.getAsOwner(path)
 
     private fun post(path: String, vararg params: Pair<String, String>, withCsrf: Boolean = true): MockHttpServletResponse {
-        val request = MockMvcRequestBuilders.post(path).owner()
+        val request = MockMvcRequestBuilders.post(path).asOwner()
         params.forEach { (k, v) -> request.param(k, v) }
         if (withCsrf) request.with(csrf())
         return mockMvc.perform(request).andReturn().response
     }
-
-    private fun MockHttpServletResponse.body() = getContentAsString(Charsets.UTF_8)
 
     @BeforeEach
     fun setUp() = habitCleaner.clear()

@@ -3,6 +3,7 @@ package com.nokchax.toy.crawl.engine
 import com.nokchax.toy.common.domain.crawl.*
 import com.nokchax.toy.common.domain.notification.NotificationRepository
 import com.nokchax.toy.common.exception.BotException
+import com.nokchax.toy.crawl.CrawlCleaner
 import com.nokchax.toy.crawl.FakeFetcher
 import com.nokchax.toy.crawl.FakeFetcherConfig
 import com.nokchax.toy.crawl.service.CrawlRegistrationService
@@ -31,6 +32,7 @@ class CrawlFlowTest(
     @Autowired private val itemRepository: CrawlItemRepository,
     @Autowired private val historyRepository: CrawlHistoryRepository,
     @Autowired private val notificationRepository: NotificationRepository,
+    @Autowired private val crawlCleaner: CrawlCleaner,
 ) {
     private val url = "https://shop.example.com/hotdeal"
     private val chatId = 100L
@@ -44,10 +46,7 @@ class CrawlFlowTest(
     @BeforeEach
     fun clean() {
         notificationRepository.deleteAll()
-        historyRepository.deleteAll()
-        itemRepository.deleteAll()
-        crawlRepository.deleteAll()
-        pageRepository.deleteAll()
+        crawlCleaner.clear()
         fetcher.requests.clear()
     }
 

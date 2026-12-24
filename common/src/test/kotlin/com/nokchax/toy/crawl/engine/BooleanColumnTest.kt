@@ -1,7 +1,6 @@
 package com.nokchax.toy.crawl.engine
 
-import com.nokchax.toy.common.domain.crawl.CrawlRepository
-import com.nokchax.toy.common.domain.crawl.PageRepository
+import com.nokchax.toy.crawl.CrawlCleaner
 import com.nokchax.toy.crawl.FakeFetcher
 import com.nokchax.toy.crawl.FakeFetcherConfig
 import com.nokchax.toy.crawl.service.CrawlRegistrationService
@@ -24,18 +23,14 @@ class BooleanColumnTest(
     @Autowired private val crawlService: CrawlService,
     @Autowired private val registrationService: CrawlRegistrationService,
     @Autowired private val fetcher: FakeFetcher,
-    @Autowired private val pageRepository: PageRepository,
-    @Autowired private val crawlRepository: CrawlRepository,
+    @Autowired private val crawlCleaner: CrawlCleaner,
     @Autowired private val jdbc: JdbcTemplate,
 ) {
     private val url = "https://shop.example.com/bool"
     private val chatId = 300L
 
     @BeforeEach
-    fun clean() {
-        crawlRepository.deleteAll()
-        pageRepository.deleteAll()
-    }
+    fun clean() = crawlCleaner.clear()
 
     private fun stored(id: Long, column: String) = jdbc.queryForObject("select $column from crawls where id = ?", String::class.java, id)
 
