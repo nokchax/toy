@@ -222,6 +222,19 @@ class LedgerQuestionFlowTest(
     }
 
     @Test
+    fun `질문을 보내는 사이 결제가 취소되고 봇도 막혔으면 건너뛴 질문이 아니라 취소된 질문으로 남는다`() {
+        pay("12,500")
+        sender.stubSend { _, _ ->
+            cancelPayment("12,500")
+            throw SendException("blocked", permanent = true)
+        }
+
+        questionDispatcher.sendDue()
+
+        assertThat(questions().single().status).isEqualTo(LedgerQuestionStatus.CANCELED)
+    }
+
+    @Test
     fun `보내기가 잠깐 실패하면 나중에 다시 보내고, 봇이 막혔으면 건너뛴다`() {
         pay("12,500")
         sender.stubSend { _, _ -> throw SendException("timeout", permanent = false) }
