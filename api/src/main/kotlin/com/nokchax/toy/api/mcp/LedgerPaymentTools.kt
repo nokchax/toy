@@ -9,6 +9,8 @@ import com.nokchax.toy.common.ledger.category.LedgerCategoryService
 import com.nokchax.toy.common.ledger.ingest.LedgerIngestService
 import com.nokchax.toy.common.ledger.item.DeletedPayment
 import com.nokchax.toy.common.ledger.item.LedgerItemService
+import com.nokchax.toy.common.ledger.item.LedgerManualPaymentService
+import com.nokchax.toy.common.ledger.item.LedgerPaymentDeletionService
 import com.nokchax.toy.common.ledger.item.LedgerPaymentService
 import com.nokchax.toy.common.ledger.item.NewItem
 import com.nokchax.toy.common.ledger.item.PaymentItems
@@ -25,6 +27,8 @@ class LedgerPaymentTools(
     private val queryService: LedgerQueryService,
     private val itemService: LedgerItemService,
     private val paymentService: LedgerPaymentService,
+    private val manualPaymentService: LedgerManualPaymentService,
+    private val deletionService: LedgerPaymentDeletionService,
     private val categoryService: LedgerCategoryService,
     private val ingestService: LedgerIngestService,
     private val clock: Clock,
@@ -47,7 +51,7 @@ class LedgerPaymentTools(
         @McpToolParam(description = "품목 목록 (하나 이상)") items: List<ItemInput>,
     ): PaymentItems {
         if (amount.signum() <= 0) botError("금액은 0보다 커야 한다옹")
-        val created = paymentService.createManual(chatId, merchant, amount, newItems(items), clock.now())
+        val created = manualPaymentService.create(chatId, merchant, amount, newItems(items), clock.now())
         return itemService.paymentItems(chatId, created.transactionId)
     }
 
@@ -102,7 +106,7 @@ class LedgerPaymentTools(
     )
     fun deleteTransaction(
         @McpToolParam(description = "결제 id (ledger_transactions 의 id)") transactionId: Long,
-    ): DeletedPayment = paymentService.delete(chatId, transactionId)
+    ): DeletedPayment = deletionService.delete(chatId, transactionId)
 
     @McpTool(name = "ledger_restore_deleted", description = "ledger_delete_transaction 으로 지운 결제를 알림 원문을 다시 처리해 되살린다 (새 결제 id, 질문도 다시 나간다)")
     fun restoreDeleted(

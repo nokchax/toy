@@ -6,8 +6,6 @@ import com.nokchax.toy.common.domain.ledger.LedgerQuestionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.domain.ledger.getInChat
-import com.nokchax.toy.common.logging.LogFields
-import com.nokchax.toy.common.logging.withLogFields
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -49,7 +47,7 @@ class LedgerItemService(
     fun revise(chatId: Long, transactionId: Long, items: List<NewItem>): PaymentItems {
         val transaction = transactionRepository.getInChat(chatId, transactionId)
         val saved = writer.replace(transaction, items, LedgerItemSource.ANSWER)
-        withLogFields(LogFields.TRANSACTION_ID to transaction.id) { log.info { "품목을 ${saved.size}개로 고침" } }
+        log.paymentChanged(transaction) { "품목을 ${saved.size}개로 고침" }
         return reader.read(transaction)
     }
 
