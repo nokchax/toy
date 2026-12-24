@@ -138,6 +138,8 @@ enum class LedgerTransactionSource {
 interface LedgerTransactionRepository : JpaRepository<LedgerTransaction, Long> {
     fun findTop500ByChatIdAndPaidAtGreaterThanEqualOrderByPaidAtDesc(chatId: Long, since: ZonedDateTime): List<LedgerTransaction>
 
+    fun findAllByChatIdAndPaidAtGreaterThanEqualAndPaidAtLessThanOrderByPaidAtDesc(chatId: Long, from: ZonedDateTime, to: ZonedDateTime): List<LedgerTransaction>
+
     fun findByRawMessageId(rawMessageId: Long): LedgerTransaction?
 
     /** paymentMethod 가 null 이면 결제수단이 없는 결제와 맞춘다 */

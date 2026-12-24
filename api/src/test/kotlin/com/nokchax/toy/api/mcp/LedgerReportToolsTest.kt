@@ -1,5 +1,6 @@
 package com.nokchax.toy.api.mcp
 
+import com.nokchax.toy.common.exception.BotException
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
@@ -10,7 +11,6 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.test.context.ActiveProfiles
 import java.time.Clock
 import java.time.YearMonth
-import java.time.format.DateTimeParseException
 
 @SpringBootTest
 @ActiveProfiles("test")
@@ -34,6 +34,10 @@ class LedgerReportToolsTest(
     fun `한 달 결산은 달이 없으면 이번 달, 있으면 그 달을 본다`() {
         assertThat(tools.monthReport(null).month).isEqualTo(YearMonth.now(clock))
         assertThat(tools.monthReport("2026-11").month).isEqualTo(YearMonth.of(2026, 11))
-        assertThatThrownBy { tools.monthReport("11월") }.isInstanceOf(DateTimeParseException::class.java)
+    }
+
+    @Test
+    fun `한 달 결산은 달 형식이 틀리면 어떻게 줘야 하는지 말한다`() {
+        assertThatThrownBy { tools.monthReport("11월") }.isInstanceOf(BotException::class.java).hasMessage("달은 yyyy-MM 으로 줘라옹: 11월")
     }
 }

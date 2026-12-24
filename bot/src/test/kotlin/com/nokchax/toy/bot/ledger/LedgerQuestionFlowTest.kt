@@ -45,6 +45,8 @@ class LedgerQuestionFlowTest(
 
     private fun pay(amount: String, merchant: String = "스타벅스강남점", time: String = "12:34") = ingestService.payByCard(chatId, amount, "$yesterday $time", merchant)
 
+    private fun cancelPayment(amount: String) = ingestService.ingestNotification(chatId, "card", "신한카드(1234)승인취소 홍*동 ${amount}원 $yesterday 13:00 스타벅스강남점")
+
     private fun questions() = questionRepository.findAll().sortedBy { it.id }
 
     private fun command(text: String) = commandDispatcher.reply(chatId, text)
@@ -205,6 +207,18 @@ class LedgerQuestionFlowTest(
 
         assertThat(questions().single().status).isEqualTo(LedgerQuestionStatus.CANCELED)
         assertThat(questionDispatcher.sendDue()).isZero()
+    }
+
+    @Test
+    fun `질문을 보내는 사이 결제가 취소되면 질문은 닫힌 채로 있고, 그 메시지에 답장하면 그렇다고 말한다`() {
+        pay("12,500")
+        sender.stubSend { _, _ -> cancelPayment("12,500") }
+
+        questionDispatcher.sendDue()
+
+        val question = questions().single()
+        assertThat(question.status).isEqualTo(LedgerQuestionStatus.CANCELED)
+        assertThat(answerHandler.handle(chatId, question.telegramMessageId, "커피").reply).contains("이미 결제가 취소된 질문이다옹")
     }
 
     @Test

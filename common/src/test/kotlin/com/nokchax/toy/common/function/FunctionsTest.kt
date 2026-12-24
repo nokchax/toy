@@ -47,6 +47,12 @@ class FunctionsTest {
     }
 
     @Test
+    fun `꼭 필요한 달이 yyyy-MM 이 아니면 거절한다`() {
+        assertThat(" 2026-12 ".toYearMonth()).isEqualTo(YearMonth.of(2026, 12))
+        assertThatThrownBy { "11월".toYearMonth() }.isInstanceOf(BotException::class.java).hasMessage("달은 yyyy-MM 으로 줘라옹: 11월")
+    }
+
+    @Test
     fun `달과 날짜를 한국어로 적는다`() {
         assertThat(YearMonth.of(2026, 12).toKoreanText()).isEqualTo("2026년 12월")
         assertThat(LocalDate.of(2026, 12, 25).toKoreanText()).isEqualTo("12월 25일 금요일")

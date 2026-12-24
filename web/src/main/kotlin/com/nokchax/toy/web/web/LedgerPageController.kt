@@ -52,9 +52,7 @@ class LedgerPageController(
 
     private fun transactionsIn(month: YearMonth): List<TransactionView> {
         val from = month.atDay(1).atStartOfDay(clock.zone)
-        val to = from.plusMonths(1)
-        return queryService.transactions(chatId, from)
-            .filter { it.paidAt.isBefore(to) }
+        return queryService.transactionsBetween(chatId, from, from.plusMonths(1))
             .map { it.copy(paidAt = it.paidAt.withZoneSameInstant(clock.zone)) }
     }
 
