@@ -80,7 +80,7 @@ class HabitHandler(
     fun rest(request: BotRequest) = checked(checkService.skipByCheck(request.chatId, request.longArg(0, REST_USAGE), clock.now()))
 
     @SubCommand("skip", usage = SKIP_USAGE, description = "오늘은 쉼 (못한 것과 따로 센다)")
-    fun skip(request: BotRequest) = checked(checkService.skip(request.chatId, request.rest(0, SKIP_USAGE), clock.today(), clock.now()))
+    fun skip(request: BotRequest) = checked(checkService.skip(request.chatId, request.rest(0, SKIP_USAGE), clock.today(), null, clock.now()))
 
     @SubCommand("undo", usage = UNDO_USAGE, description = "오늘 남긴 완료 · 쉼 되돌리기")
     fun undo(request: BotRequest) = checked(checkService.undo(request.chatId, request.rest(0, UNDO_USAGE), clock.today()))

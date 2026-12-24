@@ -11,8 +11,11 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.springframework.ai.mcp.annotation.McpToolParam
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.ActiveProfiles
 import java.time.Clock
 import java.time.DayOfWeek
@@ -27,6 +30,7 @@ class HabitToolsTest(
     @Autowired private val checkRepository: HabitCheckRepository,
     @Autowired private val pauseRepository: HabitPauseRepository,
     @Autowired private val habitCleaner: HabitCleaner,
+    @Autowired private val jdbc: JdbcTemplate,
     @Autowired private val clock: Clock,
 ) {
     @BeforeEach
@@ -116,8 +120,36 @@ class HabitToolsTest(
     }
 
     @Test
-    fun `등록할 때 알림 없음을 주면 지금은 제시간 알림이 된다`() {
-        assertThat(tools.add("약", "매일 08:00", "없음").reminder).isEqualTo("제시간 알림")
+    fun `기록의 시작 날짜 설명은 실제로 보는 범위와 같다`() {
+        val from = HabitTools::class.java.methods.single { it.name == "history" }.parameters[1]
+
+        assertThat(from.getAnnotation(McpToolParam::class.java).description).contains("3주 전 월요일")
+    }
+
+    @Test
+    fun `알림 없음은 등록할 때도 바꿀 때도 알림을 끈다`() {
+        assertThat(tools.add("약", "매일 08:00", "없음").reminder).isEqualTo("알림 없음")
+        assertThat(tools.update("약", null, null, "제시간").reminder).isEqualTo("제시간 알림")
         assertThat(tools.update("약", null, null, "없음").reminder).isEqualTo("알림 없음")
+    }
+
+    @Test
+    fun `쉼과 같이 준 코멘트를 저장하지 못하면 쉼도 남지 않는다`() {
+        val habit = tools.add("약", "매일 08:00", null)
+
+        rejectingComments {
+            assertThatThrownBy { tools.check("약", "SKIP", null, "감기") }.isInstanceOf(DataIntegrityViolationException::class.java)
+        }
+
+        assertThat(checkRepository.findByHabitIdAndDueOn(habit.id, LocalDate.now(clock))).isNull()
+    }
+
+    private fun rejectingComments(block: () -> Unit) {
+        jdbc.execute("ALTER TABLE habit_checks ADD CONSTRAINT reject_comment CHECK (comment IS NULL)")
+        try {
+            block()
+        } finally {
+            jdbc.execute("ALTER TABLE habit_checks DROP CONSTRAINT reject_comment")
+        }
     }
 }

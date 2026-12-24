@@ -12,7 +12,7 @@ enum class HabitCheckAction(
     private val recordWith: HabitCheckService.(HabitCheckRequest) -> CheckResult,
 ) {
     DONE(recordWith = { done(it.chatId, it.habit, it.on, it.comment, it.now) }),
-    SKIP(alias = "SKIPPED", recordWith = { skipWithComment(it) }),
+    SKIP(alias = "SKIPPED", recordWith = { skip(it.chatId, it.habit, it.on, it.comment, it.now) }),
     UNDO(recordWith = { undo(it.chatId, it.habit, it.on) }),
     COMMENT(recordWith = { comment(it.chatId, it.habit, it.on, it.comment ?: botError("코멘트가 비었다옹")) }),
     ;
@@ -34,9 +34,3 @@ data class HabitCheckRequest(
     val comment: String?,
     val now: ZonedDateTime,
 )
-
-private fun HabitCheckService.skipWithComment(request: HabitCheckRequest): CheckResult {
-    val skipped = skip(request.chatId, request.habit, request.on, request.now)
-    val text = request.comment ?: return skipped
-    return comment(request.chatId, request.habit, request.on, text)
-}
