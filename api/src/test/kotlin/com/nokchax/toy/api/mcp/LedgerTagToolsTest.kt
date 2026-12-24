@@ -19,8 +19,8 @@ import java.time.LocalDate
 class LedgerTagToolsTest(
     @Autowired private val tools: LedgerTagTools,
     @Autowired private val paymentTools: LedgerPaymentTools,
-    @Autowired private val manualPaymentTools: LedgerPaymentTools,
-    @Autowired private val deletionTools: LedgerPaymentTools,
+    @Autowired private val manualPaymentTools: LedgerManualPaymentTools,
+    @Autowired private val deletionTools: LedgerPaymentDeletionTools,
     @Autowired private val transactionRepository: LedgerTransactionRepository,
     @Autowired private val transactionTagRepository: LedgerTransactionTagRepository,
     @Autowired private val clock: Clock,

@@ -16,7 +16,7 @@ import java.math.BigDecimal
 @SpringBootTest
 @ActiveProfiles("test")
 class LedgerManualPaymentToolsTest(
-    @Autowired private val tools: LedgerPaymentTools,
+    @Autowired private val tools: LedgerManualPaymentTools,
     @Autowired private val transactionRepository: LedgerTransactionRepository,
     @Autowired private val ledger: LedgerToolsFixture,
 ) {

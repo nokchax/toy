@@ -17,7 +17,7 @@ import org.springframework.test.context.ActiveProfiles
 @SpringBootTest
 @ActiveProfiles("test")
 class LedgerPaymentDeletionToolsTest(
-    @Autowired private val tools: LedgerPaymentTools,
+    @Autowired private val tools: LedgerPaymentDeletionTools,
     @Autowired private val transactionRepository: LedgerTransactionRepository,
     @Autowired private val itemRepository: LedgerItemRepository,
     @Autowired private val questionRepository: LedgerQuestionRepository,
