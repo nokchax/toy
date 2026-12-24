@@ -1,13 +1,17 @@
 package com.nokchax.toy.common.ledger.query
 
 import com.nokchax.toy.common.domain.ledger.Category
+import com.nokchax.toy.common.domain.ledger.LedgerItem
 import com.nokchax.toy.common.domain.ledger.LedgerItemRepository
+import com.nokchax.toy.common.domain.ledger.LedgerMerchant
 import com.nokchax.toy.common.domain.ledger.LedgerMerchantRepository
 import com.nokchax.toy.common.domain.ledger.LedgerParseStatus
+import com.nokchax.toy.common.domain.ledger.LedgerQuestion
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionStatus
 import com.nokchax.toy.common.domain.ledger.LedgerRawMessage
 import com.nokchax.toy.common.domain.ledger.LedgerRawMessageRepository
+import com.nokchax.toy.common.domain.ledger.LedgerTransaction
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
 import com.nokchax.toy.common.ledger.item.ItemView
@@ -39,23 +43,11 @@ class LedgerQueryService(
         val items = itemRepository.findAllByTransactionIdInOrderById(ids).groupBy { it.transactionId }
         val tags = tagService.namesOf(ids)
         return transactions.map {
-            TransactionView(
-                id = it.id,
-                paidAt = it.paidAt,
-                amount = it.amount,
-                currency = it.currency,
-                amountKrw = it.amountKrw,
-                fxRate = it.fxRate,
-                merchant = it.merchantId?.let { id -> merchants[id]?.displayName },
-                paymentMethod = it.paymentMethod,
-                installmentMonths = it.installmentMonths,
-                canceledAt = it.canceledAt,
-                rawMessageId = it.rawMessageId,
-                questionStatus = questions[it.id]?.status,
-                answer = questions[it.id]?.answerText,
-                source = it.source,
-                category = it.category,
-                items = items[it.id].orEmpty().map { item -> ItemView.of(item) },
+            TransactionView.of(
+                transaction = it,
+                merchant = it.merchantId?.let { id -> merchants[id] },
+                question = questions[it.id],
+                items = items[it.id].orEmpty(),
                 tags = tags[it.id].orEmpty(),
             )
         }
@@ -93,4 +85,26 @@ data class TransactionView(
     val category: Category?,
     val items: List<ItemView>,
     val tags: List<String>,
-)
+) {
+    companion object {
+        fun of(transaction: LedgerTransaction, merchant: LedgerMerchant?, question: LedgerQuestion?, items: List<LedgerItem>, tags: List<String>) = TransactionView(
+            id = transaction.id,
+            paidAt = transaction.paidAt,
+            amount = transaction.amount,
+            currency = transaction.currency,
+            amountKrw = transaction.amountKrw,
+            fxRate = transaction.fxRate,
+            merchant = merchant?.displayName,
+            paymentMethod = transaction.paymentMethod,
+            installmentMonths = transaction.installmentMonths,
+            canceledAt = transaction.canceledAt,
+            rawMessageId = transaction.rawMessageId,
+            questionStatus = question?.status,
+            answer = question?.answerText,
+            source = transaction.source,
+            category = transaction.category,
+            items = items.map { ItemView.of(it) },
+            tags = tags,
+        )
+    }
+}
