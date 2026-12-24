@@ -51,4 +51,14 @@ class HabitScheduleTextTest {
         assertThatThrownBy { HabitScheduleText.reminder("조금 전") }.isInstanceOf(BotException::class.java)
         assertThat(HabitScheduleText.reminderText(90)).isEqualTo("1시간 30분 전 알림")
     }
+
+    @Test
+    fun `알림은 하루 전까지만 되고, 아무리 큰 수라도 다른 시각으로 바꾸지 않고 거절한다`() {
+        assertThat(HabitScheduleText.reminder("24시간전")).isEqualTo(24 * 60)
+
+        val tooEarly = listOf("1441분전", "99999999999분전", "99999999999시간전", "1시간99999999999분전", "71582789시간전")
+        assertThat(tooEarly).allSatisfy { text ->
+            assertThatThrownBy { HabitScheduleText.reminder(text) }.isInstanceOf(BotException::class.java).hasMessage("알림은 하루 전까지만 된다옹")
+        }
+    }
 }
