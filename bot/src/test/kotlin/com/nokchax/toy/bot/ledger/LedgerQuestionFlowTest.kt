@@ -235,6 +235,21 @@ class LedgerQuestionFlowTest(
     }
 
     @Test
+    fun `질문이 아닌 메시지에 답장한 글은 최근 질문의 답으로 기록하지 않고, 그냥 보낸 글은 기록한다`() {
+        pay("12,500")
+        questionDispatcher.sendDue()
+
+        val outcome = answerHandler.handle(chatId, questions().single().telegramMessageId!! + 1, "커피")
+
+        assertThat(outcome.answered).isNull()
+        assertThat(outcome.reply).contains("답장한 메시지는 질문이 아니라서 답으로 기록하지 않았다옹")
+        assertThat(questions().single().status).isEqualTo(LedgerQuestionStatus.ASKED)
+        assertThat(questions().single().answerText).isNull()
+
+        assertThat(answerHandler.handle(chatId, null, "커피").answered!!.id).isEqualTo(questions().single().id)
+    }
+
+    @Test
     fun `보내기가 잠깐 실패하면 나중에 다시 보내고, 봇이 막혔으면 건너뛴다`() {
         pay("12,500")
         sender.stubSend { _, _ -> throw SendException("timeout", permanent = false) }

@@ -58,12 +58,10 @@ class LedgerQuestionAnswerService(
         return reader.read(question)
     }
 
-    /** 답장한 질문, 답장이 아니면 가장 최근에 물은 질문 */
+    /** 답장이면 답장한 질문(질문이 아닌 메시지면 null), 답장이 아니면 가장 최근에 물은 질문 */
     private fun findTarget(chatId: Long, replyToMessageId: Int?): LedgerQuestion? {
-        val question = replyToMessageId?.let { questionRepository.findByChatIdAndTelegramMessageId(chatId, it) }
-            ?: questionRepository.findFirstByChatIdAndStatusOrderByAskedAtDesc(chatId, LedgerQuestionStatus.ASKED)
-            ?: return null
-        return question.requireOpen()
+        if (replyToMessageId == null) return questionRepository.findFirstByChatIdAndStatusOrderByAskedAtDesc(chatId, LedgerQuestionStatus.ASKED)
+        return questionRepository.findByChatIdAndTelegramMessageId(chatId, replyToMessageId)?.requireOpen()
     }
 
     private fun openQuestion(chatId: Long, questionId: Long): LedgerQuestion {
