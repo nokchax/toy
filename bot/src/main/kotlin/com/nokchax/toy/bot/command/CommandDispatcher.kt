@@ -33,7 +33,7 @@ class CommandDispatcher(
         TextResponse(e.message ?: "잘못된 요청이다옹")
     } catch (e: Exception) {
         log.error(e) { "명령 실패: /${request.command} (인자 ${request.args.size}개)" }
-        TextResponse("망가졌다옹… (${e.javaClass.simpleName}) 로그를 확인해줘라옹")
+        TextResponse.crashed(e)
     }
 
     private fun toResponse(result: Any?): BotResponse = when (result) {

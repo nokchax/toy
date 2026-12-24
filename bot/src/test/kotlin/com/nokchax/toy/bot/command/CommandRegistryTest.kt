@@ -32,6 +32,12 @@ class CommandRegistryTest {
         fun loud(request: BotRequest) = request.rest(0, "") + "!"
     }
 
+    @SubCommandsOf("echo")
+    class EchoQuietHandler : CommandHandler {
+        @SubCommand("quiet")
+        fun quiet() = ""
+    }
+
     @BotCommand("dup")
     class DuplicateHandler : CommandHandler {
         @SubCommand("")
@@ -94,6 +100,15 @@ class CommandRegistryTest {
         assertThat(command.subCommands.map { it.name }).startsWith("").contains("say", "loud")
         val (loud, request) = command.resolve(BotRequest.parse("/echo l 안녕", chatId = 1)!!)
         assertThat(loud.invoke(request)).isEqualTo("안녕!")
+    }
+
+    @Test
+    fun `하위 명령은 기본 명령, 명령 핸들러, 나눈 핸들러 순서로 늘어놓고 핸들러 안에서는 이름순이다`() {
+        val inOrder = listOf("", "buttons", "crash", "fail", "say", "loud", "quiet")
+
+        listOf(listOf(EchoHandler(), EchoPartHandler(), EchoQuietHandler()), listOf(EchoQuietHandler(), EchoPartHandler(), EchoHandler())).forEach { handlers ->
+            assertThat(CommandRegistry(handlers).commands.single().subCommands.map { it.name }).isEqualTo(inOrder)
+        }
     }
 
     @Test

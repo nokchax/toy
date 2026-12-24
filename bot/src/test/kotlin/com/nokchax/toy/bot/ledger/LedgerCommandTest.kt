@@ -152,6 +152,7 @@ class LedgerCommandTest(
             "/lg cat 모름" to "/ledger cat add <대분류> [소분류]\n/ledger cat del <대분류> [소분류]",
             "/lg cat add" to "/ledger cat add <대분류> [소분류]\n/ledger cat del <대분류> [소분류]",
             "/lg month 어제" to "/ledger month [last|2026-11|11]",
+            "/lg list abc" to "/ledger list [일수]",
             "/lg pick 1 둘" to "/ledger pick <질문 id> <번호>",
             "/lg skip" to "/ledger skip <질문 id>",
             "/lg never" to "/ledger never <질문 id>",
@@ -171,7 +172,8 @@ class LedgerCommandTest(
             "/lg tpl 모름" to "/ledger tpl [del <템플릿 id>]",
             "/lg tplok" to "/ledger tplok <초안 id>",
             "/lg tplno" to "/ledger tplno <초안 id>",
-            "/lg agentno" to "/ledger agentok <확인 id>",
+            "/lg agentok" to "/ledger agentok <확인 id>",
+            "/lg agentno" to "/ledger agentno <확인 id>",
         )
 
         assertThat(usages.map { (command, _) -> command to send(command).text }).isEqualTo(usages)

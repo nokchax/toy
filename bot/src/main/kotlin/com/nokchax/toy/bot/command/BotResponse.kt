@@ -5,7 +5,12 @@ sealed interface BotResponse
 data class TextResponse(
     val text: String,
     val buttons: List<List<Button>> = emptyList(),
-) : BotResponse
+) : BotResponse {
+    companion object {
+        /** 예상 못 한 오류 */
+        fun crashed(e: Exception) = TextResponse("망가졌다옹… (${e.javaClass.simpleName}) 로그를 확인해줘라옹")
+    }
+}
 
 data class Button(
     val text: String,

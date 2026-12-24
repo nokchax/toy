@@ -41,9 +41,9 @@ class LedgerHandler(
         return TextResponse(LedgerSummaryFormats.monthReport(summaryService.monthReport(request.chatId, month, today)))
     }
 
-    @SubCommand("list", aliases = ["ls", "l"], usage = "/ledger list [일수]", description = "이번 달 결제 (일수를 주면 최근 며칠)")
+    @SubCommand("list", aliases = ["ls", "l"], usage = LIST_USAGE, description = "이번 달 결제 (일수를 주면 최근 며칠)")
     fun list(request: BotRequest): TextResponse {
-        val days = request.arg(0)?.toLongOrNull()
+        val days = request.arg(0)?.let { it.toLongOrNull() ?: botError(LIST_USAGE) }
         val today = clock.now().truncatedTo(ChronoUnit.DAYS)
         val title = if (days == null) "${today.monthValue}월" else "최근 ${days}일"
         val since = if (days == null) today.withDayOfMonth(1) else today.minusDays(days)
@@ -52,6 +52,7 @@ class LedgerHandler(
 
     companion object {
         private const val MONTH_USAGE = "/ledger month [last|2026-11|11]"
+        private const val LIST_USAGE = "/ledger list [일수]"
 
         /** 글로 준 달. 1~12 는 지난 열두 달 가운데 그 달이다. 달이 아니면 null */
         fun parseMonth(arg: String?, current: YearMonth): YearMonth? = when (arg?.lowercase()) {
