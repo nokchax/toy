@@ -1,6 +1,7 @@
 package com.nokchax.toy.crawl.engine
 
 import com.nokchax.toy.common.domain.crawl.NotifyMode
+import com.nokchax.toy.common.domain.notification.NotificationMessage
 import com.nokchax.toy.crawl.extract.ExtractedItem
 import com.nokchax.toy.crawl.extract.snapshot
 import org.assertj.core.api.Assertions.assertThat
@@ -66,6 +67,34 @@ class MessageRendererTest {
         val body = MessageRenderer.items("t", NotifyMode.ALWAYS, items, 10)
 
         assertThat(body).isEqualTo("📋 [t] 10개\n" + items.take(4).joinToString("") { "\n• ${it.text}" } + "\n\n…외 6개")
+    }
+
+    @Test
+    fun `추가된 것이 길어도 사라진 것과 빠진 수가 메시지 한도 안에 남는다`() {
+        val added = (1..10).map { ExtractedItem("추가$it".padEnd(1000, '가'), null) }
+        val removed = (1..12).map { "이전$it".padEnd(200, '나') }
+
+        val body = MessageRenderer.changed("t", removed, added, 10)
+
+        assertThat(body).hasSizeLessThanOrEqualTo(NotificationMessage.MAX_LENGTH)
+            .startsWith("🔄 [t] 결과가 바뀌었다옹 (추가 10 · 사라짐 12)\n\n+ ${added[0].text}\n…외 9개\n\n- ${removed[0]}")
+            .endsWith("\n- ${removed[9]}\n…외 2개")
+    }
+
+    @Test
+    fun `사라진 것이 짧으면 남는 자리만큼 추가된 것을 더 보여 준다`() {
+        val added = (1..10).map { ExtractedItem("추가$it".padEnd(1000, '가'), null) }
+
+        val body = MessageRenderer.changed("t", listOf("이전"), added, 10)
+
+        assertThat(body).isEqualTo("🔄 [t] 결과가 바뀌었다옹 (추가 10 · 사라짐 1)\n" + added.take(3).joinToString("") { "\n+ ${it.text}" } + "\n…외 7개\n\n- 이전")
+    }
+
+    @Test
+    fun `항목 하나가 한도보다 길면 줄여서 보여 주고, 사라진 것도 남긴다`() {
+        val body = MessageRenderer.changed("t", listOf("이전1", "이전2"), listOf(ExtractedItem("가".repeat(5000), null)), 10)
+
+        assertThat(body).hasSizeLessThanOrEqualTo(NotificationMessage.MAX_LENGTH).contains("\n+ 가가", "가…\n").endsWith("\n\n- 이전1\n- 이전2")
     }
 
     @Test
