@@ -63,7 +63,8 @@ common/src/main/kotlin/com/nokchax/toy/common/
   ledger/                      로직
     NotificationParser         알림 원문 → 결제 정보: 필터(ledger_notification_filters) → DB 템플릿(ledger_notification_templates) 순서대로 맞추기
     NotificationTemplate       템플릿 문법 ({amount} {merchant} {*} …) → 정규식
-    LedgerTemplateService      템플릿 · 필터 관리, 새 형식 초안(Claude, bot LedgerTemplateDraftJob) 승인 · 거절
+    LedgerTemplateService      알림 템플릿 목록 · 추가 · 삭제
+    LedgerTemplateProposalService  새 형식 초안(Claude, bot LedgerTemplateDraftJob) 저장 · 승인 · 거절
     LedgerIngestService        알림 수신: 원문 저장 → 파싱 → 결제 · 질문 생성
     LedgerOrderService         주문내역 저장 · 결제와 매칭
     LedgerAnswerService        답할 질문 찾기 · 품목 저장 · 수동 입력
