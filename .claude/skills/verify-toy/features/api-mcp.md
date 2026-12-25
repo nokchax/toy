@@ -8,6 +8,7 @@ api 앱은 API 키로 막힌 REST API(`/api/ledger/*`, `/api/crawls/*`)와 MCP �
 - `mcp-ledger-read` `ledger_raw_messages` · `ledger_transactions` · `ledger_questions` · `ledger_summary` · `ledger_templates` 조회.
 - `mcp-ledger-edit` `ledger_edit_payment` 로 결제의 가게 이름 · 결제수단 고치기 (REST `PATCH /api/ledger/transactions/{id}` 와 같은 동작).
 - `mcp-templates` `ledger_add_template` → `reprocess_ledger` 로 `PENDING` 원문 처리 ([결제 알림 수신](./ledger-ingest.md) 의 `ingest-new-format`).
+- `mcp-todo` `todo_add` · `todo_list` · `todo_done` · `todo_undo`.
 - `mcp-crawl` `preview_crawl` · `register_crawl` · `list_crawls` ([크롤](./crawl.md)).
 
 ## How to get to it (user POV)
@@ -26,6 +27,7 @@ Preconditions:
 - **템플릿 조회 (`mcp-ledger-read`).** `$V mcp api-mcp templates ledger_templates '{}'`. SSE `data:` 줄의 `"isError":false`, `templates` 에 `신한카드 승인 문자` 등 11개, `filters` 에 `SENDER_EXCLUDE`.
 - **결제 조회.** `$V mcp api-mcp transactions ledger_transactions '{}'`. 알림으로 만든 결제(`verify분식` 등)가 보인다. 같은 내용을 `$V api api-mcp tx GET /api/ledger/transactions` 로 한 번 더 본다.
 - **결제 고치기 (`mcp-ledger-edit`).** REST 로: `$V api api-mcp edit PATCH /api/ledger/transactions/<id> '{"merchant":"verify분식 본점"}'`. MCP 로 할 때는 `ledger_edit_payment` 의 인자 이름을 `api/src/main/kotlin/com/nokchax/toy/api/mcp/LedgerPaymentTools.kt` 의 `@McpToolParam` 에서 본다. 응답에 바뀐 가게, 이어서 `$V api api-mcp tx-after GET /api/ledger/transactions` 에서 그 결제의 `merchant` 가 `verify분식 본점`.
+- **할 일 (`mcp-todo`).** `$V mcp api-mcp todo-add todo_add '{"content":"verify 우유"}'` → `todo_list` 에 나오고, `$V mcp api-mcp todo-done todo_done '{"todo":"verify 우유"}'` 뒤 `todo_list` 에서 빠지며, `$V mcp api-mcp todo-undo todo_undo '{}'` 로 돌아온다.
 - **요약.** `$V mcp api-mcp summary ledger_summary '{}'`. 이번 달 합계에 보낸 금액이 들어 있다.
 
 ## Gotchas

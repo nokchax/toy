@@ -14,7 +14,7 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 | `bot` | 텔레그램 메시지 수신 · 명령 처리 · 발송. **텔레그램으로 보내는 유일한 앱** | 없음 |
 | `crawler` | 주기 크롤 실행. 결과와 알림을 DB 에 저장 | 없음 |
 | `api` | 크롤 REST API (`/api/crawls`) · MCP 서버 (`/mcp`). API 키 필요, 외부 비공개 | 8090 |
-| `web` | 가계부(`/ledger`, 첫 화면: 한 달 합계 · 월별 막대 · 분류별(누르면 소분류 비율, 스위치로 그 소분류를 통계에서 뺌. 이 브라우저에만 저장) · 결제 목록) · 캘린더(`/calendar`: 한 달 달력 · 날짜별 일정) · 습관(`/habits`: 습관별 잔디(화면 폭만큼 최근 주) · 최근 1년 달성률 · 연속, 등록 · 수정 · 삭제 폼) · 크롤(`/crawls` 목록 · 상세) 웹 페이지 (로그인 필요, 휴대폰에서 좌우로 밀어 탭 이동), 결제 알림 수신 `/hook/notifications` (키 필요). 리버스 프록시로 외부 공개 | 8080 |
+| `web` | 가계부(`/ledger`, 첫 화면: 한 달 합계 · 월별 막대 · 분류별(누르면 소분류 비율, 스위치로 그 소분류를 통계에서 뺌. 이 브라우저에만 저장) · 결제 목록) · 캘린더(`/calendar`: 한 달 달력 · 날짜별 일정) · 습관(`/habits`: 습관별 잔디(화면 폭만큼 최근 주) · 최근 1년 달성률 · 연속, 등록 · 수정 · 삭제 폼) · 할 일(`/todos`: 추가 · 한 번 눌러 완료 · 되돌리기) · 크롤(`/crawls` 목록 · 상세) 웹 페이지 (로그인 필요, 휴대폰에서 좌우로 밀어 탭 이동), 결제 알림 수신 `/hook/notifications` (키 필요). 리버스 프록시로 외부 공개 | 8080 |
 | `browser` | 계속 떠 있는 원격 브라우저 (`selenium/standalone-chromium`). 앱이 아니라 compose 서비스 | 4444 (127.0.0.1) |
 
 ## 흐름
@@ -49,8 +49,8 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 | `common` | 라이브러리 | Entity · Repository · Flyway 마이그레이션 (`db/migration`) · 공통 설정 `toy-common.yaml`, 가계부 로직 (`common/ledger`), 크롤 엔진 (`FetcherRouter` → `HttpFetcher` · `BrowserFetcher` → `Extractor` → 필터 → `CrawlResultRecorder`), `CrawlClaimer`, `CrawlService` |
 | `bot` | 앱 | 텔레그램 수신 (`TelegramBot`), 명령어 (`@BotCommand` / `@SubCommand`, 나눈 핸들러는 `@SubCommandsOf`), 발송 (`TelegramSender`, `NotificationDispatcher`), 가계부 질문 (`LedgerQuestionDispatcher`, `LedgerHandler` 와 주제별 `Ledger*Handler`, `LedgerAnswerHandler` 와 `*Answerer`), 답 해석 (`LedgerInterpretJob`, `ClaudeAnswerInterpreter`) |
 | `crawler` | 앱 | `CrawlScheduler` |
-| `api` | 앱 | `CrawlApiController` · `LedgerApiController` (REST), `CrawlTools` · `HabitTools` · `Ledger*Tools` (MCP 도구, 가계부는 주제마다 클래스 하나), `ApiKeyFilter` |
-| `web` | 앱 | `HomeController` · `CrawlPageController` · `LedgerPageController` · `CalendarPageController` · `HabitPageController` + Thymeleaf 템플릿, `ThemePageController` (`/theme`: 테마 6개 미리보기 · 고르기, 브라우저 localStorage 에 저장), `swipe.js` (좌우로 밀어 탭 이동, 휴대폰에서는 양옆 탭을 미리 그려 둠), `CalendarEvents` (캘린더 일정 미리 받기: 1분 지나면 보여 주면서 뒤에서 새로, 30분 지나면 기다림), `ValueChart` (값 추이 SVG), `SecurityConfig` (네이버 로그인, 허용한 회원 id 만) · `LoginController`, `HookController` · `HookKeyFilter` (결제 알림 수신) |
+| `api` | 앱 | `CrawlApiController` · `LedgerApiController` (REST), `CrawlTools` · `HabitTools` · `TodoTools` · `Ledger*Tools` (MCP 도구, 가계부는 주제마다 클래스 하나), `ApiKeyFilter` |
+| `web` | 앱 | `HomeController` · `CrawlPageController` · `LedgerPageController` · `CalendarPageController` · `HabitPageController` · `TodoPageController` + Thymeleaf 템플릿, `ThemePageController` (`/theme`: 테마 6개 미리보기 · 고르기, 브라우저 localStorage 에 저장), `swipe.js` (좌우로 밀어 탭 이동, 휴대폰에서는 양옆 탭을 미리 그려 둠), `CalendarEvents` (캘린더 일정 미리 받기: 1분 지나면 보여 주면서 뒤에서 새로, 30분 지나면 기다림), `ValueChart` (값 추이 SVG), `SecurityConfig` (네이버 로그인, 허용한 회원 id 만) · `LoginController`, `HookController` · `HookKeyFilter` (결제 알림 수신) |
 
 크롤 엔진 · 서비스(`com.nokchax.toy.crawl`)는 `common` 에 있고 bot · crawler · api 가 함께 쓴다 (봇의 `/cr test` · `/cr run` 은 봇이 직접 가져온다).
 
@@ -105,10 +105,14 @@ Kotlin 2.4 · Spring Boot 4.1 · JDK 25 · MySQL 8 (로컬은 H2) · telegrambot
 /hb done <습관> [코멘트] · skip · undo · memo       완료 (할 시각 전에도) · 오늘은 쉼 · 되돌리기 · 코멘트
 /hb list · /hb stat <습관> [주 수]                  습관 목록 · 최근 기록 (잔디 · 달성률 · 연속)
 /hb pause <습관> · /hb resume <습관>                당분간 쉬기 (알림 없음, 못한 날 · 달성률에서 빠짐) · 오늘부터 다시
+
+/td                                             할 일 목록 (날짜 없음). 할 일마다 완료 버튼
+/td add <할 일>                                  할 일 추가 (/td add 우유 사기)
+/td done <할 일> · /td undo [id]                  완료 (id · 내용 · 내용 일부) · 되돌리기 (id 가 없으면 가장 최근에 완료한 것)
 ```
 
 - 일정 id 는 목록에 보이는 앞 6글자(`[6p6l5s]`)를 쓴다 (지난 30일 ~ 앞으로 61일 일정에서 찾는다).
-- MCP 도구와 명령어는 짝으로 둔다 (크롤 `/cr` ↔ `*_crawl*`, 가계부 `/lg` ↔ `ledger_*`, 캘린더 `/cal` ↔ `calendar_*`). 짝이 없는 것: 운영 전용 도구(`order_browser_*`, `reprocess_ledger`, `app_logs`)와 버튼 전용 명령(`/lg agentok` 등).
+- MCP 도구와 명령어는 짝으로 둔다 (크롤 `/cr` ↔ `*_crawl*`, 가계부 `/lg` ↔ `ledger_*`, 캘린더 `/cal` ↔ `calendar_*`, 할 일 `/td` ↔ `todo_*`). 짝이 없는 것: 운영 전용 도구(`order_browser_*`, `reprocess_ledger`, `app_logs`)와 버튼 전용 명령(`/lg agentok` 등).
 
 - 필터는 번호 순서대로 **모두** 통과해야 남는다 (AND). OR 은 `regex "a|b"`.
 - 알림 모드: `new` 처음 보는 항목 · `changed` 결과가 바뀌면 · `always` 실행할 때마다.
@@ -145,7 +149,7 @@ POST   /api/ledger/reprocess                   PARSED 가 아닌 원문을 지�
 PATCH  /api/ledger/transactions/{id}           결제의 가게 · 결제수단 고치기 ({"merchant": "...", "paymentMethod": "..."}, 넘긴 것만)
 ```
 
-MCP 도구 (Streamable HTTP, `POST /mcp`): `list_crawls` · `get_crawl` · `crawl_history` · `preview_crawl` · `register_crawl` · `run_crawl` · `set_crawl_active` · `change_crawl_cron` · `change_crawl_fetch_method` · `set_crawl_track_value` · `crawl_values` · `add_crawl_filter` · `remove_crawl_filter` · `change_crawl_notify_mode` · `delete_crawl` · 가계부 `ledger_raw_messages` · `ledger_transactions` · `ledger_questions` · `ledger_summary` · `ledger_month_report` · `reprocess_ledger` · 고치기 `ledger_categories` · `ledger_recategorize` · `ledger_edit_payment` · `ledger_update_items` · `ledger_cancel_transaction` · `ledger_restore_transaction` · `ledger_delete_transaction` · `ledger_restore_deleted` · `ledger_add_raw_message` · 알림 템플릿 `ledger_templates` · `ledger_add_template` · `ledger_delete_template` · `ledger_answer_template` · `ledger_set_filter` · 출금 `ledger_withdrawals` · `ledger_record_withdrawals` · `ledger_stop_withdrawals` · `ledger_reask` · `ledger_skip_question` · `ledger_never_ask` · `ledger_add_category` · `ledger_delete_category` · 태그 `ledger_tags` · `ledger_tag_report` · `ledger_create_tag` · `ledger_tag_transaction` · `ledger_untag_transaction` · `ledger_delete_tag` · 로그 `app_logs` (OpenSearch 검색: 앱 · 레벨 · 결제 id · 요청 id · 검색어 · 기간) · 구글 캘린더 `calendar_list` · `calendar_add` · `calendar_update` · `calendar_delete` · 습관 `habit_list` · `habit_today` · `habit_history` · `habit_add` · `habit_update` · `habit_delete` · `habit_check` · `habit_pause` · `habit_resume` · 주문내역 준비 `order_browser_login` · `order_browser_close` · `order_browser_open` (페이지가 부른 데이터 요청 주소 포함) · `order_browser_get` (그 주소를 GET 으로 읽기)
+MCP 도구 (Streamable HTTP, `POST /mcp`): `list_crawls` · `get_crawl` · `crawl_history` · `preview_crawl` · `register_crawl` · `run_crawl` · `set_crawl_active` · `change_crawl_cron` · `change_crawl_fetch_method` · `set_crawl_track_value` · `crawl_values` · `add_crawl_filter` · `remove_crawl_filter` · `change_crawl_notify_mode` · `delete_crawl` · 가계부 `ledger_raw_messages` · `ledger_transactions` · `ledger_questions` · `ledger_summary` · `ledger_month_report` · `reprocess_ledger` · 고치기 `ledger_categories` · `ledger_recategorize` · `ledger_edit_payment` · `ledger_update_items` · `ledger_cancel_transaction` · `ledger_restore_transaction` · `ledger_delete_transaction` · `ledger_restore_deleted` · `ledger_add_raw_message` · 알림 템플릿 `ledger_templates` · `ledger_add_template` · `ledger_delete_template` · `ledger_answer_template` · `ledger_set_filter` · 출금 `ledger_withdrawals` · `ledger_record_withdrawals` · `ledger_stop_withdrawals` · `ledger_reask` · `ledger_skip_question` · `ledger_never_ask` · `ledger_add_category` · `ledger_delete_category` · 태그 `ledger_tags` · `ledger_tag_report` · `ledger_create_tag` · `ledger_tag_transaction` · `ledger_untag_transaction` · `ledger_delete_tag` · 로그 `app_logs` (OpenSearch 검색: 앱 · 레벨 · 결제 id · 요청 id · 검색어 · 기간) · 구글 캘린더 `calendar_list` · `calendar_add` · `calendar_update` · `calendar_delete` · 습관 `habit_list` · `habit_today` · `habit_history` · `habit_add` · `habit_update` · `habit_delete` · `habit_check` · `habit_pause` · `habit_resume` · 할 일 `todo_list` · `todo_add` · `todo_done` · `todo_undo` · 주문내역 준비 `order_browser_login` · `order_browser_close` · `order_browser_open` (페이지가 부른 데이터 요청 주소 포함) · `order_browser_get` (그 주소를 GET 으로 읽기)
 
 ```sh
 # Claude Code 에 등록 (로컬 실행 기준)
@@ -202,6 +206,15 @@ TOY_GOOGLE_SERVICE_ACCOUNT_KEY=<base64 < key.json | tr -d '\n' 의 결과>
 - 그 주 안에 채우기: 매일 하는 습관이 아니면 놓친 날을 그 주(월요일 시작) 남은 날에 해서 채울 수 있다. 완료는 오늘 할 몫이 먼저, 없거나 이미 했으면 이번 주에 놓친 가장 이른 날을 채운다.
 - 저녁 정리: 매일 `toy.habit.recap-time` (기본 19:00) 에 그 시각까지 안 한 오늘 습관과 이번 주에 채울 수 있는 습관을 완료 버튼과 함께 보낸다 (없으면 보내지 않는다).
 - 웹 `/habits`: 습관마다 잔디 (1년 치를 받아 화면 폭에 들어가는 최근 주만 보여 준다. 가로 스크롤이 없어 잔디 위에서도 밀어 탭 이동. 칸을 누르면 그날 상태 · 코멘트), 오늘 상태 · 최근 1년 달성률 · 연속, 등록 · 수정 · 삭제 폼 (요일 고르기 또는 요일마다 다른 시각, 알림 기본 제시간).
+
+## 할 일
+
+날짜 없이 적어 두고 다 하면 없애는 목록. 봇 `/td`, 웹 `/todos`, MCP `todo_*`, 말로 ("우유 사야 해", "우유 샀어") 모두 된다.
+
+- 코드는 `common/todo` (`TodoService`), 봇 `bot/todo` (`/td`), 웹 `TodoPageController`, MCP `TodoTools`.
+- 완료하면 목록에서 빠지지만 줄은 지우지 않고 `todos.done_at` 만 남긴다. 버튼을 잘못 눌렀을 때 되돌리려고 남기는 것이라 완료한 목록을 보는 화면은 없다.
+- 완료한 자리에 바로 되돌리기가 있다: 봇은 바뀐 목록 메시지의 `↩️ 되돌리기` 버튼, 웹은 알림 줄의 되돌리기. 나중에는 `/td undo`. 예전 목록 메시지의 버튼을 또 눌러도 그대로다.
+- 봇 목록은 앞에서 30개까지 보여 준다 (텔레그램 글자 수 한도). 할 일은 100자까지, 남은 것과 똑같은 글은 다시 넣지 않는다.
 
 ## 가계부: 결제 알림 수신
 
