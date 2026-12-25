@@ -62,7 +62,7 @@ class HabitTools(
         @McpToolParam(description = "알림: \"제시간\"(기본) · \"10분전\" · \"1시간전\" · \"없음\"", required = false) reminder: String?,
     ): HabitView {
         val slots = HabitScheduleText.parse(schedule)
-        val remindBeforeMinutes = if (reminder == null) ON_TIME_MINUTES else HabitScheduleText.reminder(reminder)
+        val remindBeforeMinutes = if (reminder == null) HabitScheduleText.ON_TIME_MINUTES else HabitScheduleText.reminder(reminder)
         return habitService.add(chatId, name, slots, remindBeforeMinutes, clock.today())
     }
 
@@ -120,8 +120,4 @@ class HabitTools(
     }
 
     private fun defaultHistoryStart(today: LocalDate): LocalDate = today.monday().minusWeeks(3)
-
-    companion object {
-        private const val ON_TIME_MINUTES = 0
-    }
 }

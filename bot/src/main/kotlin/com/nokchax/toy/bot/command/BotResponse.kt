@@ -14,11 +14,17 @@ data class TextResponse(
 
 data class Button(
     val text: String,
-    /** 텔레그램 제한 64바이트. */
     val callback: String,
 ) {
     init {
-        require(callback.toByteArray().size <= 64) { "callback data 가 64바이트를 넘음: $callback" }
+        require(fits(callback)) { "callback data 가 ${MAX_CALLBACK_BYTES}바이트를 넘음: $callback" }
+    }
+
+    companion object {
+        fun fits(callback: String): Boolean = callback.toByteArray().size <= MAX_CALLBACK_BYTES
+
+        /** 텔레그램 제한 */
+        private const val MAX_CALLBACK_BYTES = 64
     }
 }
 
