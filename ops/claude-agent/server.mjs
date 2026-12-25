@@ -29,7 +29,7 @@ const AUTO_TOOLS = [
   'list_crawls', 'get_crawl', 'crawl_history', 'crawl_values', 'preview_crawl',
   'calendar_list', 'calendar_add', 'calendar_update', 'calendar_delete',
   'habit_list', 'habit_today', 'habit_history', 'habit_add', 'habit_update', 'habit_check',
-  'todo_list', 'todo_add', 'todo_done', 'todo_undo',
+  'todo_list', 'todo_add', 'todo_edit', 'todo_done', 'todo_undo',
   'app_logs',
 ].map((t) => `mcp__toy__${t}`)
 

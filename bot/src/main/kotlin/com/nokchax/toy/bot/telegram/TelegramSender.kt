@@ -18,6 +18,7 @@ import org.telegram.telegrambots.meta.api.methods.commands.SetMyCommands
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage
 import org.telegram.telegrambots.meta.api.methods.updatingmessages.EditMessageText
 import org.telegram.telegrambots.meta.api.objects.commands.BotCommand
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.ForceReplyKeyboard
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardButton
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardRow
@@ -47,6 +48,18 @@ class TelegramSender(
                 .apply { if (buttons.isNotEmpty()) replyMarkup(buttons.toMarkup()) }
                 .build(),
         ).messageId.also { logSent(SentAction.SENT, chatId, it, text, buttons) }
+    }
+
+    /** 답장을 받을 물음을 보낸다. 받는 쪽 입력창이 이 메시지에 답장하는 상태로 열린다 */
+    fun ask(chatId: Long, text: String, placeholder: String): Int = throttled(chatId) {
+        client.execute(
+            SendMessage.builder()
+                .chatId(chatId)
+                .text(text)
+                .disableWebPagePreview(true)
+                .replyMarkup(ForceReplyKeyboard.builder().forceReply(true).inputFieldPlaceholder(placeholder).build())
+                .build(),
+        ).messageId.also { logSent(SentAction.SENT, chatId, it, text, emptyList()) }
     }
 
     fun download(fileId: String): ByteArray = try {

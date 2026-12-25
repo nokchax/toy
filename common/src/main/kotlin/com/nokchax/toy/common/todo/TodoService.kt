@@ -22,10 +22,25 @@ class TodoService(
     @Transactional
     fun add(chatId: Long, content: String): TodoView {
         val validContent = validContent(content)
-        if (open(chatId).any { it.content == validContent }) botError("이미 있는 할 일이다옹: $validContent")
+        requireNew(open(chatId), validContent)
         val todo = todoRepository.save(Todo(chatId, validContent))
         log.info { "할 일 추가 #${todo.id}" }
         return TodoView.of(todo)
+    }
+
+    /** 고칠 수 있는(완료하지 않은) 할 일 하나 */
+    @Transactional(readOnly = true)
+    fun editable(chatId: Long, ref: String): TodoView = TodoView.of(findOpen(chatId, ref))
+
+    @Transactional
+    fun edit(chatId: Long, ref: String, content: String): EditedTodo {
+        val todo = findOpen(chatId, ref)
+        val validContent = validContent(content)
+        requireNew(open(chatId) - todo, validContent)
+        val before = todo.content
+        todo.edit(validContent)
+        log.info { "할 일 고치기 #${todo.id}" }
+        return EditedTodo(before, TodoView.of(todo))
     }
 
     /** 이미 완료한 것을 id 로 또 완료해도 그대로다 (버튼을 두 번 눌러도 된다) */
@@ -46,6 +61,16 @@ class TodoService(
         todo.reopen()
         log.info { "할 일 되돌리기 #${todo.id}" }
         return TodoView.of(todo)
+    }
+
+    private fun findOpen(chatId: Long, ref: String): Todo {
+        val todo = find(chatId, ref)
+        if (todo.done) botError("완료한 할 일은 고칠 수 없다옹. 먼저 되돌려줘라옹: ${todo.content}")
+        return todo
+    }
+
+    private fun requireNew(others: List<Todo>, content: String) {
+        if (others.any { it.content == content }) botError("이미 있는 할 일이다옹: $content")
     }
 
     /** [ref] 는 id(#12, 12) · 내용 · 내용 일부 */

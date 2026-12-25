@@ -13,14 +13,21 @@ class Todo(
     @Column(nullable = false)
     val chatId: Long,
 
-    @Column(nullable = false, length = CONTENT_LENGTH)
-    val content: String,
+    content: String,
 ) : BaseEntity() {
+
+    @Column(nullable = false, length = CONTENT_LENGTH)
+    var content: String = content
+        protected set
 
     var doneAt: ZonedDateTime? = null
         protected set
 
     val done: Boolean get() = doneAt != null
+
+    fun edit(content: String) {
+        this.content = content
+    }
 
     fun done(at: ZonedDateTime) {
         doneAt = at

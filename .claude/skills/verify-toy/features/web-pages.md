@@ -7,7 +7,7 @@ web 앱은 가계부(`/ledger`: 한 달 합계 · 분류별 비중 "어디에 �
 - `web-login-wall` 운영(verify 없음)에서 로그인 없이 화면 주소를 열면 302 → `/login`.
 - `web-ledger` `/ledger` 합계 · 분류별 비중 · 달력 · 결제 내역 · 달마다 막대.
 - `web-other` `/habits` · `/crawls` · `/calendar` 화면.
-- `web-todo` `/todos` 추가 · 한 번 눌러 완료 · 되돌리기.
+- `web-todo` `/todos` 추가 · 동그라미를 눌러 완료 · 되돌리기 · 글을 눌러 고치기.
 - `web-verify-guard` verify 프로필은 운영 설정과 함께 켜지지 않는다.
 
 ## How to get to it (user POV)
@@ -25,7 +25,7 @@ Preconditions:
 - **로그인 없이 열림.** `$V web web-pages ledger /ledger` → `HTTP/1.1 200` (운영이면 302).
 - **가계부 · 통계 화면 (`web-ledger`).** 휴대폰 폭: `$V shot web-pages ledger /ledger`, 데스크톱: `$V shot web-pages ledger-desktop /ledger 1280 900`. 출력 `status 200 final http://127.0.0.1:<포트>/ledger title 가계부 <년> <월>월 · Sandbox`. `<NN>-ledger.png` 에 합계(보낸 금액, 외화는 환산 원화), "어디에 썼나요" 막대, 달력 칸의 금액, 결제 내역(`12.99 USD ≈18,186원`), "달마다" 막대. `<NN>-ledger.aria.txt` 에 `navigation "메뉴"`, `heading "어디에 썼나요"`, 합계 글자.
 - **나머지 화면 (`web-other`).** `$V shot web-pages habits /habits`, `$V shot web-pages crawls /crawls`, `$V shot web-pages calendar /calendar`. 각각 `status 200`, 제목 `습관 · Sandbox` · `크롤 · Sandbox` · 캘린더.
-- **할 일 (`web-todo`).** [텔레그램 봇 명령](./bot-commands.md) 의 `/td add` 나 `$V mcp web-pages todo-add todo_add '{"content":"verify 우유"}'` 뒤에 `$V shot web-pages todos /todos` → `남은 할 일` 과 줄마다 완료 버튼. 완료: `$V shot web-pages todos-done /todos 430 932 --click '.todo button'` → `verify 우유 완료했어요` 와 `되돌리기`, 목록에서 빠진다. 저장 확인: `$V sql web-pages todos "SELECT id, content, done_at FROM todos"`.
+- **할 일 (`web-todo`).** [텔레그램 봇 명령](./bot-commands.md) 의 `/td add` 나 `$V mcp web-pages todo-add todo_add '{"content":"verify 우유"}'` 뒤에 `$V shot web-pages todos /todos` → `남은 할 일` 과 줄마다 완료 버튼. 완료: `$V shot web-pages todos-done /todos 430 932 --click '.todo-done'` → `verify 우유 완료했어요` 와 `되돌리기`, 목록에서 빠진다. 고치기 칸: `$V shot web-pages todos-edit /todos 430 932 --click '.todo-edit summary'` → 그 할 일만 입력 칸 · 저장이 열리고 완료되지 않는다. 저장 확인: `$V sql web-pages todos "SELECT id, content, done_at FROM todos"`.
 - **캘린더 일정 · 지난 일정 (`web-other`).** 일정은 가짜 구글 캘린더(SKILL.md)의 오늘 기준 고정 일정이다. `$V shot web-pages calendar /calendar` 의 `<NN>-calendar.aria.txt` 에서 `heading "일정"` 아래 첫 날이 `<오늘> · 오늘` (출장 · 점심 약속), 그 뒤 공연 · 휴가. `heading "지난 일정"` 아래에 3일 전(회식) · 6일 전(치과)이 최근 날부터. 어제~오늘 출장은 오늘 끝나므로 지난 일정에 나뉘지 않고 위 목록의 오늘에만 있다. 이 달 초라 지난 날이 이 달에 없으면 지난 일정 섹션이 없다 (정상). 지난 날 누르기: `$V shot web-pages calendar-click-past /calendar 430 932 --click 'a.cal-day[href="#d-<6일 전 날짜>"]'` → 출력 `final …/calendar#d-<날짜> … clicked …`, `.png` 에 지난 일정의 그 날 묶음이 강조(옅은 파란 바탕)되어 보인다. 진행 중 일정의 지난 날 누르기: `$V shot web-pages calendar-click-ongoing /calendar 430 932 --click 'a.cal-day[href="#d-<오늘>"] >> nth=0'` (어제 칸. 어제 칸 · 오늘 칸 모두 `#d-<오늘>`) → `final …#d-<오늘>`, 오늘 묶음(출장)이 강조된다. `$V gcal-log web-pages calendar-gcal` 에 `POST /token` 과 `GET /calendar/v3/calendars/verify-calendar/events?…` — 구글이 아니라 가짜 서버로 왔다.
 - **막은 요청.** `<NN>-*.blocked.txt` 에 `https://fonts.googleapis.com/...` (웹 폰트). 127.0.0.1 밖으로 나간 요청은 없다.
 - **운영 보호 (`web-login-wall` · `web-verify-guard`).** 테스트로 고정돼 있다: `./gradlew :web:test --tests '*WebApplicationTest*'` (verify 없으면 `/ledger` · `/calendar` · `/habits` · `/todos` · `/crawls` · `/theme` 가 302 → `/login`), `./gradlew :common:test --tests '*VerifyProfileGuardTest*'` (dev · prod 프로필, MySQL, 루프백이 아닌 주소면 시작 거부). 실제 jar 로 보려면 `SPRING_PROFILES_ACTIVE=local,verify,prod` 또는 `SERVER_ADDRESS=0.0.0.0` 로 web jar 를 띄워 `verify 프로필은 …(운영 보호)` 로 멈추고 Flyway · Hikari 로그가 없는지 본다.

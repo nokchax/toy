@@ -2,6 +2,7 @@ package com.nokchax.toy.api.mcp
 
 import com.nokchax.toy.common.config.ToyProperties
 import com.nokchax.toy.common.function.now
+import com.nokchax.toy.common.todo.EditedTodo
 import com.nokchax.toy.common.todo.TodoService
 import com.nokchax.toy.common.todo.TodoView
 import org.springframework.ai.mcp.annotation.McpTool
@@ -24,6 +25,12 @@ class TodoTools(
     fun add(
         @McpToolParam(description = "할 일 (100자까지, 예: 우유 사기)") content: String,
     ): TodoView = todoService.add(chatId, content)
+
+    @McpTool(name = "todo_edit", description = "남은 할 일의 내용을 고친다 (자리는 그대로). 완료한 것은 todo_undo 로 되돌린 뒤 고친다. 고치기 전 내용(before)과 고친 할 일을 돌려준다")
+    fun edit(
+        @McpToolParam(description = "할 일 id 또는 내용 (일부만 줘도 하나로 정해지면 된다)") todo: String,
+        @McpToolParam(description = "새 내용 전체 (100자까지, 예: 우유 2개 사기)") content: String,
+    ): EditedTodo = todoService.edit(chatId, todo, content)
 
     @McpTool(name = "todo_done", description = "할 일 완료. 목록에서 빠진다 (todo_undo 로 되돌릴 수 있다). 완료한 할 일을 돌려준다")
     fun done(

@@ -79,6 +79,38 @@ class TodoPageTest(
     }
 
     @Test
+    fun `글을 고치면 완료되지 않고 내용만 바뀐다`() {
+        val milk = todoService.add(chatId, "우유 사기")
+        assertThat(mockMvc.getAsOwner("/todos").body()).contains("action=\"/todos/${milk.id}/edit\"").doesNotContain("open=\"open\"")
+
+        val edited = redirected(post("/todos/${milk.id}/edit", "content" to "우유 2개 사기"))
+
+        assertThat(edited).contains("고쳤어요: 우유 2개 사기", "1개").doesNotContain("/todos/${milk.id}/undo")
+        assertThat(contents()).containsExactly("우유 2개 사기")
+    }
+
+    @Test
+    fun `고치지 못하면 적은 글을 그대로 둔 채 그 고치기 칸을 열어 이유를 보여 준다`() {
+        val milk = todoService.add(chatId, "우유 사기")
+        todoService.add(chatId, "세탁소 들르기")
+
+        val rejected = post("/todos/${milk.id}/edit", "content" to "세탁소 들르기").response
+
+        assertThat(rejected.status).isEqualTo(200)
+        assertThat(rejected.body()).contains("이미 있는 할 일이다옹: 세탁소 들르기").containsOnlyOnce("open=\"open\"")
+        assertThat(rejected.body().substringAfter("open=\"open\"").substringBefore("</details>")).contains("/todos/${milk.id}/edit", "value=\"세탁소 들르기\"")
+        assertThat(contents()).containsExactly("우유 사기", "세탁소 들르기")
+    }
+
+    @Test
+    fun `그사이 완료한 할 일을 고치면 이유를 보여 준다`() {
+        val milk = todoService.add(chatId, "우유 사기")
+        post("/todos/${milk.id}/done")
+
+        assertThat(post("/todos/${milk.id}/edit", "content" to "두유 사기").response.body()).contains("완료한 할 일은 고칠 수 없다옹")
+    }
+
+    @Test
     fun `csrf 토큰 없이는 완료되지 않는다`() {
         val milk = todoService.add(chatId, "우유 사기")
 
