@@ -33,8 +33,7 @@ class PhotoAnswerer(
             val question = answerService.target(chatId, replyToMessageId)
             val jpeg = download()
             val categories = categoryService.choices(chatId)
-            val notReceipt = if (replyToMessageId == null) NO_QUESTION else REPLIED_TO_OTHER
-            if (question == null) recordManual(chatId, jpeg, caption, categories, notReceipt) else answerQuestion(question, jpeg, caption, categories)
+            if (question == null) recordManual(chatId, replyToMessageId, jpeg, caption, categories) else answerQuestion(question, jpeg, caption, categories)
         } catch (e: BotException) {
             AnswerOutcome(e.message ?: "기록하지 못했다옹")
         } catch (e: InterpretException) {
@@ -66,10 +65,12 @@ class PhotoAnswerer(
         return listOfNotNull(caption.trimToNull(), "📷 $names").joinToString(" · ")
     }
 
-    private fun recordManual(chatId: Long, jpeg: ByteArray, caption: String?, categories: List<Category>, notReceipt: String): AnswerOutcome {
-        val expense = interpreter.interpretManualImage(jpeg, caption, categories) ?: return AnswerOutcome(notReceipt)
+    private fun recordManual(chatId: Long, replyToMessageId: Int?, jpeg: ByteArray, caption: String?, categories: List<Category>): AnswerOutcome {
+        val expense = interpreter.interpretManualImage(jpeg, caption, categories) ?: return notRecorded(replyToMessageId)
         return actions.record(chatId, expense, "📷 사진으로 직접 기록했다옹")
     }
+
+    private fun notRecorded(replyToMessageId: Int?) = AnswerOutcome(if (replyToMessageId == null) NO_QUESTION else REPLIED_TO_OTHER)
 
     companion object {
         private const val NO_QUESTION = "답을 기다리는 결제가 없고, 영수증 · 주문 화면으로도 읽지 못했다옹"

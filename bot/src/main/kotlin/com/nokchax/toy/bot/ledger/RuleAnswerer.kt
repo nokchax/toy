@@ -27,8 +27,10 @@ class RuleAnswerer(
         val question = answerService.answer(chatId, replyToMessageId, text, clock.now())
         if (question != null) return actions.answered(question)
 
-        return actions.recordManual(chatId, text) { AnswerOutcome(if (replyToMessageId == null) NO_QUESTION else REPLIED_TO_OTHER) }
+        return actions.recordManual(chatId, text) { notRecorded(replyToMessageId) }
     }
+
+    private fun notRecorded(replyToMessageId: Int?) = AnswerOutcome(if (replyToMessageId == null) NO_QUESTION else REPLIED_TO_OTHER)
 
     private fun delete(chatId: Long, replyToMessageId: Int?, text: String): AnswerOutcome {
         val question = replyToMessageId?.let { questionQueryService.byMessage(chatId, it) } ?: return pickToDelete(chatId, text)

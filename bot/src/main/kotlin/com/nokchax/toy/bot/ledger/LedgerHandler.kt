@@ -14,6 +14,7 @@ import com.nokchax.toy.common.ledger.summary.LedgerSummaryService
 import org.springframework.stereotype.Component
 import java.time.Clock
 import java.time.YearMonth
+import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
 
 @Component
@@ -43,12 +44,15 @@ class LedgerHandler(
 
     @SubCommand("list", aliases = ["ls", "l"], usage = LIST_USAGE, description = "이번 달 결제 (일수를 주면 최근 며칠)")
     fun list(request: BotRequest): TextResponse {
-        val days = request.arg(0)?.let { it.toLongOrNull()?.takeIf { days -> days >= 0 } ?: botError(LIST_USAGE) }
+        val days = request.arg(0)?.let { daysFrom(it) }
         val today = clock.now().truncatedTo(ChronoUnit.DAYS)
-        val title = if (days == null) "${today.monthValue}월" else "최근 ${days}일"
-        val since = if (days == null) today.withDayOfMonth(1) else today.minusDays(days)
-        return TextResponse(LedgerListFormats.transactions(title, queryService.transactions(request.chatId, since)))
+        if (days == null) return paidSince(request.chatId, today.withDayOfMonth(1), "${today.monthValue}월")
+        return paidSince(request.chatId, today.minusDays(days), "최근 ${days}일")
     }
+
+    private fun daysFrom(text: String): Long = text.toLongOrNull()?.takeIf { it >= 0 } ?: botError(LIST_USAGE)
+
+    private fun paidSince(chatId: Long, since: ZonedDateTime, title: String) = TextResponse(LedgerListFormats.transactions(title, queryService.transactions(chatId, since)))
 
     companion object {
         private const val MONTH_USAGE = "/ledger month [last|2026-11|11]"

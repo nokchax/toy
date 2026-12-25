@@ -197,4 +197,14 @@ class LedgerCommandTest(
         assertThat(send("/lg s").text).startsWith("📊 가계부 요약\n오늘 9,000원 (1건)")
         assertThat(send("/lg m").text).contains("결산\n합계 9,000원 (1건)")
     }
+
+    @Test
+    fun `결제 목록은 일수가 없으면 이번 달, 일수를 주면 최근 며칠이다`() {
+        assertThat(send("/lg list").text).matches("🧾 \\d{1,2}월 결제가 없다옹")
+
+        payment()
+
+        assertThat(send("/lg list").text).containsPattern("^🧾 \\d{1,2}월 결제 1건 · 합계 9,000원")
+        assertThat(send("/lg ls 0").text).startsWith("🧾 최근 0일 결제 1건 · 합계 9,000원")
+    }
 }

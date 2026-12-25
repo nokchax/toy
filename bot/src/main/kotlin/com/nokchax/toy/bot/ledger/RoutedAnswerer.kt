@@ -85,15 +85,14 @@ class RoutedAnswerer(
         RouteAction.UNCLEAR -> unhandled(context, decision, null)
     }
 
-    /** 답장이면 Claude 가 고른 질문을 쓰지 않고, 답장한 질문에만 답을 단다 */
     private fun answerQuestion(chatId: Long, context: RouteContext, decision: RouteDecision): AnswerOutcome {
-        val question = if (context.replyToMessageId == null) {
-            context.openQuestions.find { it.id == decision.questionId }
-                ?: return unhandled(context, decision, "답할 질문 ${decision.questionId?.let { "#$it" } ?: ""}을(를) 답을 기다리는 질문에서 찾지 못함")
-        } else {
-            context.repliedQuestion ?: return unhandled(context, decision, "답장한 메시지가 답을 기다리는 질문이 아님")
-        }
+        val question = context.questionToAnswer(decision.questionId) ?: return unhandled(context, decision, noQuestion(context, decision))
         return actions.answered(answerService.answerQuestion(chatId, question.id, context.text, context.now))
+    }
+
+    private fun noQuestion(context: RouteContext, decision: RouteDecision): String {
+        if (context.isReply) return "답장한 메시지가 답을 기다리는 질문이 아님"
+        return "답할 질문 ${decision.questionId?.let { "#$it" } ?: ""}을(를) 답을 기다리는 질문에서 찾지 못함"
     }
 
     /** Claude 가 지어낸 결제 id 는 쓰지 않는다 */
