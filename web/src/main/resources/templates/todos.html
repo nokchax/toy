@@ -23,12 +23,22 @@
   <p th:if="${#lists.isEmpty(todos)}" class="empty">할 일이 없어요. 위에 적거나 텔레그램 <code>/td add 우유 사기</code> 로 넣으세요.</p>
 
   <div class="todos">
-    <form class="todo" method="post" th:each="t : ${todos}" th:action="@{/todos/{id}/done(id=${t.id})}">
-      <button type="submit" th:aria-label="${t.content} + ' 완료'"><i class="check" aria-hidden="true"></i><span th:text="${t.content}">우유 사기</span></button>
-    </form>
+    <div class="todo" th:each="t : ${todos}">
+      <form method="post" th:action="@{/todos/{id}/done(id=${t.id})}">
+        <button type="submit" class="todo-done" th:aria-label="${t.content} + ' 완료'"><i class="check" aria-hidden="true"></i></button>
+      </form>
+      <details class="todo-edit" name="todo-edit" th:with="editing=${t.id == editId}" th:open="${editing}">
+        <summary th:aria-label="${t.content} + ' 고치기'" th:text="${t.content}">우유 사기</summary>
+        <form method="post" th:action="@{/todos/{id}/edit(id=${t.id})}">
+          <input type="text" name="content" th:value="${editing ? editContent : t.content}" maxlength="100" required aria-label="새 내용" autocomplete="off" enterkeyhint="done">
+          <button type="submit" class="primary">저장</button>
+        </form>
+      </details>
+    </div>
   </div>
 
-  <p class="foot" th:unless="${#lists.isEmpty(todos)}">누르면 완료되어 목록에서 없어져요. 텔레그램에서는 <code>/td</code> 의 버튼으로 완료해요</p>
+  <p class="foot" th:unless="${#lists.isEmpty(todos)}">동그라미를 누르면 완료되어 없어지고, 글을 누르면 고칠 수 있어요. 텔레그램에서는 <code>/td</code> 의 버튼으로 해요</p>
 </main>
+<script th:src="@{/todos.js}" defer></script>
 </body>
 </html>

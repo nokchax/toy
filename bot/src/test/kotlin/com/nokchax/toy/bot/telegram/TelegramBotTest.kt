@@ -1,6 +1,7 @@
 package com.nokchax.toy.bot.telegram
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.nokchax.toy.bot.command.AskResponse
 import com.nokchax.toy.bot.command.BotRequest
 import com.nokchax.toy.bot.command.Button
 import com.nokchax.toy.bot.command.CommandDispatcher
@@ -63,6 +64,20 @@ class TelegramBotTest {
         verify(sender, timeout(WAIT)).edit(1, 10, "상세", emptyList())
         verify(sender).answerCallback("cb")
         verify(chatService).record(1, ChatDirection.IN, "(버튼) /cr show 3", telegramMessageId = null, replyToMessageId = 10)
+    }
+
+    @Test
+    fun `답장을 받을 물음은 버튼을 눌렀어도 새 메시지로 보낸다`() {
+        `when`(dispatcher.dispatch(BotRequest(1, 5, 10, "cb", "td", listOf("edit", "3")))).thenReturn(AskResponse("새 내용은?", "우유 사기"))
+
+        receive(
+            """{"update_id":7,"callback_query":{"id":"cb","from":{"id":5,"is_bot":false,"first_name":"a"},"chat_instance":"x","data":"/td edit 3",""" +
+                """"message":{"message_id":10,"date":1,"chat":{"id":1,"type":"private"}}}}""",
+        )
+
+        verify(sender, timeout(WAIT)).ask(1, "새 내용은?", "우유 사기")
+        verify(sender).answerCallback("cb")
+        verify(sender, never()).edit(1, 10, "새 내용은?")
     }
 
     @Test

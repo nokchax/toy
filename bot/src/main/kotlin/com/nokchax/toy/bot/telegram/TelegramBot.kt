@@ -1,5 +1,6 @@
 package com.nokchax.toy.bot.telegram
 
+import com.nokchax.toy.bot.command.AskResponse
 import com.nokchax.toy.bot.command.BotRequest
 import com.nokchax.toy.bot.command.CommandDispatcher
 import com.nokchax.toy.bot.command.CommandRegistry
@@ -102,13 +103,20 @@ class TelegramBot(
 
         request.callbackQueryId?.let { sender.answerCallback(it) }
 
-        val response = dispatcher.dispatch(request) as? TextResponse ?: return
+        val response = dispatcher.dispatch(request) ?: return
         sendQuietly {
-            if (request.isCallback && request.messageId != null) {
-                sender.edit(request.chatId, request.messageId, response.text, response.buttons)
-            } else {
-                sender.send(request.chatId, response.text, response.buttons)
+            when (response) {
+                is TextResponse -> replyText(request, response)
+                is AskResponse -> sender.ask(request.chatId, response.text, response.placeholder)
             }
+        }
+    }
+
+    private fun replyText(request: BotRequest, response: TextResponse) {
+        if (request.isCallback && request.messageId != null) {
+            sender.edit(request.chatId, request.messageId, response.text, response.buttons)
+        } else {
+            sender.send(request.chatId, response.text, response.buttons)
         }
     }
 

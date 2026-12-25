@@ -31,4 +31,15 @@ class TodoToolsTest(
         assertThat(tools.undo(milk.id).content).isEqualTo("우유 사기")
         assertThat(tools.list().map { it.content }).containsExactly("우유 사기", "세탁소 들르기")
     }
+
+    @Test
+    fun `내용을 고치면 고치기 전 내용과 고친 할 일을 돌려준다`() {
+        val milk = tools.add("우유 사기")
+
+        val edited = tools.edit("우유", "우유 2개 사기")
+
+        assertThat(edited.before).isEqualTo("우유 사기")
+        assertThat(edited.todo).isEqualTo(milk.copy(content = "우유 2개 사기"))
+        assertThat(tools.list()).containsExactly(edited.todo)
+    }
 }

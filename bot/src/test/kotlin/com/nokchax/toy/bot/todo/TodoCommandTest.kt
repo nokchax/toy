@@ -40,8 +40,8 @@ class TodoCommandTest(
 
         val (milk, laundry) = todoService.list(chatId)
         assertThat(added.text).isEqualTo("➕ 세탁소 들르기 추가했다옹\n\n📝 할 일 2개\n#${milk.id} 우유 사기\n#${laundry.id} 세탁소 들르기")
-        assertThat(added.buttons.map { row -> row.single().text }).containsExactly("✅ 우유 사기", "✅ 세탁소 들르기")
-        assertThat(callbacks(added)).containsExactly("/td done ${milk.id}", "/td done ${laundry.id}")
+        assertThat(added.buttons.map { row -> row.single().text }).containsExactly("✅ 우유 사기", "✅ 세탁소 들르기", "✏️ 고치기")
+        assertThat(callbacks(added)).containsExactly("/td done ${milk.id}", "/td done ${laundry.id}", "/td edit")
         assertThat(callbacks(send("/td"))).isEqualTo(callbacks(added)).isEqualTo(callbacks(send("/td list")))
     }
 
@@ -52,11 +52,11 @@ class TodoCommandTest(
 
         val done = send("/td done ${milk.id}")
         assertThat(done.text).isEqualTo("✅ 우유 사기 완료다옹\n\n📝 할 일 1개\n#${laundry.id} 세탁소 들르기")
-        assertThat(callbacks(done)).containsExactly("/td done ${laundry.id}", "/td undo ${milk.id}")
+        assertThat(callbacks(done)).containsExactly("/td done ${laundry.id}", "/td edit", "/td undo ${milk.id}")
 
         val undone = send("/td undo ${milk.id}")
         assertThat(undone.text).startsWith("↩️ 우유 사기 되돌렸다옹\n\n📝 할 일 2개")
-        assertThat(callbacks(undone)).containsExactly("/td done ${milk.id}", "/td done ${laundry.id}")
+        assertThat(callbacks(undone)).containsExactly("/td done ${milk.id}", "/td done ${laundry.id}", "/td edit")
     }
 
     @Test
@@ -92,7 +92,7 @@ class TodoCommandTest(
 
         val list = send("/td")
         assertThat(list.text).contains("할 일 32개", "… 외 2개").hasSizeLessThan(TELEGRAM_TEXT_LIMIT)
-        assertThat(callbacks(list)).hasSize(30).doesNotContain("/td done ${todos[30].id}")
+        assertThat(callbacks(list).filter { it.startsWith("/td done") }).hasSize(30).doesNotContain("/td done ${todos[30].id}")
 
         val done = send("/td done ${todos.first().id}")
         assertThat(done.text).contains("… 외 1개").hasSizeLessThan(TELEGRAM_TEXT_LIMIT)
@@ -101,7 +101,7 @@ class TodoCommandTest(
 
     @Test
     fun `도움말에 할 일 명령이 나온다`() {
-        assertThat(send("/help").text).contains("/todo — 할 일", "/td add <할 일>", "/td done <할 일>", "/td undo [id]")
+        assertThat(send("/help").text).contains("/todo — 할 일", "/td add <할 일>", "/td edit <할 일> <새 내용>", "/td done <할 일>", "/td undo [id]")
     }
 
     companion object {

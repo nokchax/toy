@@ -2,6 +2,7 @@ package com.nokchax.toy.bot.todo
 
 import com.nokchax.toy.bot.command.BotCommand
 import com.nokchax.toy.bot.command.BotRequest
+import com.nokchax.toy.bot.command.BotResponse
 import com.nokchax.toy.bot.command.Button
 import com.nokchax.toy.bot.command.CommandHandler
 import com.nokchax.toy.bot.command.SubCommand
@@ -29,7 +30,7 @@ class TodoHandler(
     @SubCommand("list", aliases = ["ls"], description = "할 일 목록")
     fun list(request: BotRequest): TextResponse {
         val todos = todoService.list(request.chatId)
-        return TextResponse(TodoFormats.list(todos), TodoFormats.doneButtons(todos))
+        return TextResponse(TodoFormats.list(todos), TodoFormats.doneButtons(todos) + TodoFormats.editButton(todos))
     }
 
     @SubCommand("add", aliases = ["a"], usage = ADD_USAGE, description = "할 일 추가")
@@ -50,15 +51,21 @@ class TodoHandler(
         return withList(request.chatId, TodoFormats.undone(todoService.undo(request.chatId, id)))
     }
 
-    /** 한 일을 알리고 남은 목록을 이어서 보여 준다 */
-    private fun withList(chatId: Long, head: String, lastButtons: List<List<Button>> = emptyList()): TextResponse {
-        val todos = todoService.list(chatId)
-        return TextResponse("$head\n\n${TodoFormats.list(todos)}", TodoFormats.doneButtons(todos) + lastButtons)
+    /** 새 내용이 없으면 답장으로 묻고, 할 일도 없으면 고를 목록을 준다 */
+    @SubCommand("edit", aliases = ["e"], usage = EDIT_USAGE, description = "내용 고치기 (목록의 고치기 버튼도 같다. 띄어쓴 이름은 따옴표로 묶는다)")
+    fun edit(request: BotRequest): BotResponse {
+        val todo = request.arg(0) ?: return TodoFormats.pickToEdit(todoService.list(request.chatId))
+        if (request.args.size == 1) return TodoFormats.askEdit(todoService.editable(request.chatId, todo))
+        val edited = todoService.edit(request.chatId, todo, request.rest(1, EDIT_USAGE))
+        return withList(request.chatId, TodoFormats.edited(edited))
     }
+
+    private fun withList(chatId: Long, head: String, lastButtons: List<List<Button>> = emptyList()) = TodoFormats.withList(head, todoService.list(chatId), lastButtons)
 
     companion object {
         private const val ADD_USAGE = "/td add <할 일> (예: /td add 우유 사기)"
         private const val DONE_USAGE = "/td done <할 일>"
         private const val UNDO_USAGE = "/td undo [id]"
+        private const val EDIT_USAGE = "/td edit <할 일> <새 내용> (예: /td edit 3 우유 2개 사기)"
     }
 }

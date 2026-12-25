@@ -12,6 +12,21 @@ data class TextResponse(
     }
 }
 
+/** 답장을 받아야 하는 물음. 새 메시지로 보내고 입력창을 답장 상태로 연다. [placeholder] 는 빈 입력창에 흐리게 보이는 글 */
+data class AskResponse(
+    val text: String,
+    val placeholder: String,
+) : BotResponse {
+    init {
+        require(placeholder.length in 1..MAX_PLACEHOLDER) { "placeholder 는 1~${MAX_PLACEHOLDER}자: $placeholder" }
+    }
+
+    companion object {
+        /** 텔레그램 제한 */
+        const val MAX_PLACEHOLDER = 64
+    }
+}
+
 data class Button(
     val text: String,
     val callback: String,

@@ -38,6 +38,19 @@ class TodoPageController(
         page(model)
     }
 
+    /** 고치지 못하면 적은 글을 그대로 둔 채 그 할 일의 고치기 칸을 열어 둔다 */
+    @PostMapping("/todos/{id}/edit")
+    fun edit(@PathVariable id: Long, @RequestParam content: String, model: Model, redirect: RedirectAttributes): String = try {
+        val edited = todoService.edit(chatId, id.toString(), content)
+        redirect.addFlashAttribute("notice", "고쳤어요: ${edited.todo.content}")
+        "redirect:/todos"
+    } catch (e: BotException) {
+        model.addAttribute("error", e.message)
+        model.addAttribute("editId", id)
+        model.addAttribute("editContent", content)
+        page(model)
+    }
+
     @PostMapping("/todos/{id}/done")
     fun done(@PathVariable id: Long, redirect: RedirectAttributes): String {
         val todo = todoService.done(chatId, id.toString(), clock.now())
