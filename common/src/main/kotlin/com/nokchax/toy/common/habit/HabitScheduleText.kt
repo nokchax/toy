@@ -1,6 +1,7 @@
 package com.nokchax.toy.common.habit
 
 import com.nokchax.toy.common.exception.botError
+import com.nokchax.toy.common.function.toMonthDayText
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
@@ -35,7 +36,7 @@ object HabitScheduleText {
 
     fun dayName(day: DayOfWeek): String = NAMES[day.value - 1]
 
-    fun date(date: LocalDate): String = "${date.monthValue}/${date.dayOfMonth}(${dayName(date.dayOfWeek)})"
+    fun date(date: LocalDate): String = "${date.toMonthDayText()}(${dayName(date.dayOfWeek)})"
 
     /** 몇 분 전에 알릴지. 알리지 않으면 null */
     fun reminder(text: String): Int? {
