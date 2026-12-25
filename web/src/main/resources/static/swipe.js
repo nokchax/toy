@@ -44,7 +44,7 @@
 
   function startSwipe(e) {
     if (!canSwipe(e)) {
-      start = null;
+      cancelSwipe();
       return;
     }
     const t = e.touches[0];
