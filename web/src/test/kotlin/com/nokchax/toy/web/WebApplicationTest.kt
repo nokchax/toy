@@ -81,7 +81,7 @@ class WebApplicationTest(
 
     @Test
     fun `verify 프로필이 없으면(운영) 모든 화면이 로그인을 거친다`() {
-        listOf("/ledger", "/calendar", "/habits", "/crawls", "/theme").forEach { path ->
+        listOf("/ledger", "/calendar", "/habits", "/todos", "/crawls", "/theme").forEach { path ->
             val response = get(path)
             assertThat(response.statusCode()).describedAs(path).isEqualTo(302)
             assertThat(response.headers().firstValue("Location").orElse("")).describedAs(path).endsWith("/login")

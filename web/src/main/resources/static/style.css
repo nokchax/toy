@@ -383,6 +383,21 @@ button.primary:hover { filter: brightness(0.95); }
 .danger-zone { margin-top: 40px; text-align: center; }
 .link-button.bad { color: var(--bad); }
 
+.todo-add { display: flex; gap: 8px; margin-top: 24px; }
+.todo-add input { flex: 1; min-width: 0; font: inherit; color: var(--fg); background: var(--soft); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
+.todo-add input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.todo-add .primary { flex: none; padding: 0 20px; }
+.todo-notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.todo-notice span { min-width: 0; overflow-wrap: anywhere; }
+.todo-notice .link-button { flex: none; color: var(--accent); font-weight: 600; min-height: 32px; white-space: nowrap; }
+.todos { margin-top: 16px; }
+.todo + .todo { border-top: 1px solid var(--line); }
+.todo button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 52px; padding: 12px 0; font: inherit; color: var(--fg); background: none; border: none; text-align: left; cursor: pointer; }
+.todo button span { min-width: 0; overflow-wrap: anywhere; }
+.todo .check { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--faint); }
+.todo button:hover .check, .todo button:active .check { border-color: var(--accent); background: var(--accent-bg); }
+.todo button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 10px; }
+
 .topnav-end { display: flex; align-items: center; gap: 14px; }
 .topnav-end a.link-button:hover { text-decoration: none; }
 .topnav-end a.active { color: var(--fg); font-weight: 700; }
@@ -429,4 +444,9 @@ button.primary:hover { filter: brightness(0.95); }
   .cal-day .dots { display: flex; }
   .ledger-cal .cal-day { min-height: 52px; }
   .ledger-cal .spent { font-size: 10px; line-height: 14px; letter-spacing: -0.04em; }
+}
+
+@media (max-width: 400px) {
+  .topnav nav { gap: 14px; }
+  .topnav-end { gap: 10px; }
 }
