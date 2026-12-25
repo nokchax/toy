@@ -27,7 +27,7 @@ class BotApplicationTest(
 
     @Test
     fun `앱이 뜨고 명령어가 등록된다`() {
-        assertThat(registry.commands.map { it.name }).containsExactly("calendar", "crawl", "habit", "help", "ledger")
+        assertThat(registry.commands.map { it.name }).containsExactly("calendar", "crawl", "habit", "help", "ledger", "todo")
         assertThat(registry.find("cr")?.name).isEqualTo("crawl")
     }
 
