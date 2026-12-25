@@ -9,16 +9,13 @@ import com.nokchax.toy.common.domain.ledger.LedgerCategoryRepository
 import com.nokchax.toy.common.domain.ledger.LedgerItemRepository
 import com.nokchax.toy.common.domain.ledger.LedgerQuestionRepository
 import com.nokchax.toy.common.domain.ledger.LedgerTransactionRepository
-import com.nokchax.toy.common.domain.ledger.LedgerTransactionSource
 import com.nokchax.toy.common.ledger.LedgerCleaner
-import com.nokchax.toy.common.ledger.category.LedgerCategoryService
 import com.nokchax.toy.common.ledger.category.resetTestCategories
 import com.nokchax.toy.common.ledger.ingest.LedgerIngestService
 import com.nokchax.toy.common.ledger.item.NewItem
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyBoolean
 import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.ArgumentMatchers.anyList
@@ -34,8 +31,8 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.bean.override.mockito.MockitoBean
-import java.math.BigDecimal
 
+/** 질문에 글로 한 답을 품목으로 바꾼다 */
 @SpringBootTest
 @ActiveProfiles("test")
 class LedgerInterpretFlowTest(
@@ -48,7 +45,6 @@ class LedgerInterpretFlowTest(
     @Autowired private val transactionRepository: LedgerTransactionRepository,
     @Autowired private val itemRepository: LedgerItemRepository,
     @Autowired private val categoryRepository: LedgerCategoryRepository,
-    @Autowired private val categoryService: LedgerCategoryService,
     @Autowired private val ledgerCleaner: LedgerCleaner,
 ) {
     @MockitoBean
@@ -60,13 +56,7 @@ class LedgerInterpretFlowTest(
     private val chatId = 100L
     private val edits = mutableListOf<String>()
 
-    private val chicken = NewItem("치킨", 1, BigDecimal("18000"), Category("식비", "배달"), null)
-    private val coke = NewItem("콜라", 2, BigDecimal("3000"), Category("식비", "간식/카페"), "동료 것")
-
     private fun anyInterpret() = interpreter.interpret(anyPaymentInfo(), anyString(), anyList())
-
-    /** Kotlin 의 non-null 인자라 eq() 가 돌려주는 null 대신 같은 값을 넘긴다 */
-    private fun anyManual(text: String) = interpreter.interpretManual(eq(text) ?: text, anyList())
 
     @BeforeEach
     fun setUp() {
@@ -79,7 +69,7 @@ class LedgerInterpretFlowTest(
     }
 
     private fun answered(answer: String) {
-        ingestService.ingestNotification(chatId, "card", "하나0*3*체크승인 김*현 21,000원11/29 17:13 쿠팡이츠")
+        ingestService.payCoupangEats(chatId)
         questionDispatcher.sendDue()
         answerHandler.handle(chatId, null, answer)
     }
@@ -116,25 +106,6 @@ class LedgerInterpretFlowTest(
         interpretJob.interpretPending()
 
         assertThat(itemRepository.findAll().map { it.category }).containsExactly(Category("식비"), Category("기타"))
-    }
-
-    @Test
-    fun `분류를 추가하면 LLM 목록에 들어가고, 지우면 그 분류 품목을 옮긴다`() {
-        assertThat(command("/lg cat").text).contains("식비 > 외식 · 배달 · 데이트 · 식재료 · 간식/카페 · 술/회식 · 기타", "교통/차량 > 대중교통", "보험")
-
-        assertThat(command("/lg cat add 식비 야식").text).contains("식비 > 야식 추가했다옹")
-        assertThat(categoryService.choices(chatId)).contains(Category("식비", "야식")).doesNotContain(Category("식비"))
-
-        `when`(anyInterpret()).thenReturn(listOf(NewItem("떡볶이", 1, null, Category("식비", "야식"), null)))
-        answered("떡볶이")
-        interpretJob.interpretPending()
-        assertThat(itemRepository.findAll().single().category).isEqualTo(Category("식비", "야식"))
-
-        assertThat(command("/lg cat del 식비 야식").text).contains("식비 > 기타 로 옮겼다옹")
-        assertThat(itemRepository.findAll().single().category).isEqualTo(Category("식비", "기타"))
-        assertThat(transactionRepository.findAll().single().category).isEqualTo(Category("식비", "기타"))
-
-        assertThat(command("/lg cat del 기타").text).contains("지울 수 없다옹")
     }
 
     @Test
@@ -177,153 +148,11 @@ class LedgerInterpretFlowTest(
     }
 
     @Test
-    fun `분류 바꾸기 버튼으로 결제와 품목의 분류를 고친다`() {
-        `when`(anyInterpret()).thenReturn(listOf(coke, chicken))
-        answered("치킨이랑 콜라")
-        interpretJob.interpretPending()
-        val transaction = transactionRepository.findAll().single()
-
-        val picker = command("/lg recat ${transaction.id}")
-        assertThat(picker.text).contains("어떤 분류로 바꿀까옹")
-        val majors = picker.buttons.flatten().associate { it.text to it.callback }
-        assertThat(majors).containsEntry("✔ 식비", "/lg recat ${transaction.id} 1")
-            .containsEntry("보험", "/lg setcat ${transaction.id} ${categoryService.choices(chatId).indexOf(Category("보험")) + 1}")
-            .containsKey("↩️ 그대로")
-
-        val minors = command("/lg recat ${transaction.id} 1")
-        assertThat(minors.text).contains("식비 의 어느 분류일까옹")
-        assertThat(minors.buttons.flatten().map { it.text }).contains("✔ 배달", "데이트", "← 대분류", "↩️ 그대로").doesNotContain("보험")
-        assertThat(command("/lg recat ${transaction.id} 99").text).contains("분류 목록이 바뀌었다옹")
-
-        val date = categoryService.choices(chatId).indexOf(Category("식비", "데이트")) + 1
-        val changed = command("/lg setcat ${transaction.id} $date")
-
-        assertThat(changed.text).contains("분류를 바꿨다옹", "→ 치킨 18,000원 (식비 > 데이트)")
-        assertThat(changed.buttons.flatten().map { it.callback }).containsExactly("/lg recat ${transaction.id}", "/lg del ${transaction.id}")
-        assertThat(itemRepository.findAll().map { it.category }).containsOnly(Category("식비", "데이트"))
-        assertThat(transactionRepository.findAll().single().category).isEqualTo(Category("식비", "데이트"))
-
-        assertThat(command("/lg setcat ${transaction.id} 999").text).contains("분류 목록이 바뀌었다옹")
-        assertThat(command("/lg recat 99999").text).contains("없는 결제다옹")
-    }
-
-    private val jpeg = byteArrayOf(1, 2, 3)
-
-    private fun anyImage() = interpreter.interpretImage(anyPaymentInfo(), any(ByteArray::class.java) ?: jpeg, any(), anyList())
-
-    private fun anyManualImage() = interpreter.interpretManualImage(any(ByteArray::class.java) ?: jpeg, any(), anyList())
-
-    @Test
-    fun `질문에 사진으로 답하면 바로 품목을 읽어 답과 함께 저장한다`() {
-        `when`(anyImage()).thenReturn(listOf(chicken, coke))
-        ingestService.ingestNotification(chatId, "card", "하나0*3*체크승인 김*현 21,000원11/29 17:13 쿠팡이츠")
-        questionDispatcher.sendDue()
-
-        val outcome = answerHandler.handlePhoto(chatId, null, "콜라는 동료꺼") { jpeg }
-
-        assertThat(outcome.reply).contains("품목 2개를 읽었다옹")
-        assertThat(outcome.answeredText).contains("✅ 쿠팡이츠 21,000원", "→ 치킨 18,000원 (식비 > 배달)")
-        assertThat(outcome.answeredButtons.flatten().map { it.text }).containsExactly("🏷 분류 바꾸기", "🗑 삭제")
-        val question = questionRepository.findAll().single()
-        assertThat(question.answerText).isEqualTo("콜라는 동료꺼 · 📷 치킨, 콜라")
-        assertThat(question.interpretedAt).isNotNull()
-        assertThat(transactionRepository.findAll().single().category).isEqualTo(Category("식비", "배달"))
-
-        assertThat(interpretJob.interpretPending()).isZero()
-    }
-
-    @Test
-    fun `질문이 없을 때 보낸 영수증 사진은 수동 결제로, 읽지 못하면 안내만`() {
-        `when`(anyManualImage())
-            .thenReturn(ManualExpense("김밥천국", BigDecimal("12000"), listOf(NewItem("참치김밥", 2, BigDecimal("12000"), Category("식비", "외식"), null))))
-            .thenReturn(null)
-
-        val outcome = answerHandler.handlePhoto(chatId, null, null) { jpeg }
-        assertThat(outcome.reply).contains("사진으로 직접 기록했다옹", "김밥천국 12,000원", "→ 참치김밥 ×2 12,000원 (식비 > 외식)")
-        assertThat(transactionRepository.findAll().single().source).isEqualTo(LedgerTransactionSource.MANUAL)
-
-        assertThat(answerHandler.handlePhoto(chatId, null, null) { jpeg }.reply).contains("읽지 못했다옹")
-        assertThat(transactionRepository.count()).isEqualTo(1)
-    }
-
-    @Test
-    fun `질문이 아닌 메시지에 답장한 사진은 최근 질문의 답으로 기록하지 않고, 질문에 답장한 사진은 기록한다`() {
-        `when`(anyImage()).thenReturn(listOf(chicken, coke))
-        `when`(anyManualImage()).thenReturn(null)
-        ingestService.ingestNotification(chatId, "card", "하나0*3*체크승인 김*현 21,000원11/29 17:13 쿠팡이츠")
-        questionDispatcher.sendDue()
-        val question = questionRepository.findAll().single()
-
-        val outcome = answerHandler.handlePhoto(chatId, question.telegramMessageId!! + 1, null) { jpeg }
-
-        assertThat(outcome.answered).isNull()
-        assertThat(outcome.reply).contains("답장한 메시지는 질문이 아니라서 답으로 기록하지 않았고", "읽지 못했다옹")
-        assertThat(questionRepository.findAll().single().open).isTrue()
-
-        assertThat(answerHandler.handlePhoto(chatId, question.telegramMessageId, null) { jpeg }.answered!!.id).isEqualTo(question.id)
-    }
-
-    @Test
-    fun `사진을 읽지 못하면 질문은 그대로 두고, 키가 없으면 사진을 받지도 않는다`() {
-        `when`(anyImage()).thenThrow(InterpretException("Claude 가 답을 거절함", retryable = false))
-        ingestService.ingestNotification(chatId, "card", "하나0*3*체크승인 김*현 21,000원11/29 17:13 쿠팡이츠")
-        questionDispatcher.sendDue()
-
-        assertThat(answerHandler.handlePhoto(chatId, null, null) { jpeg }.reply).contains("사진을 읽지 못했다옹", "글로 답해줘라옹")
-        assertThat(questionRepository.findAll().single().open).isTrue()
-
-        `when`(interpreter.enabled).thenReturn(false)
-        var downloaded = false
-        assertThat(
-            answerHandler.handlePhoto(chatId, null, null) {
-                downloaded = true
-                jpeg
-            }.reply,
-        ).contains("API 키가 필요하다옹")
-        assertThat(downloaded).isFalse()
-    }
-
-    @Test
     fun `키가 없으면 해석하지 않고 답만 남긴다`() {
         `when`(interpreter.enabled).thenReturn(false)
         answered("치킨")
 
         assertThat(interpretJob.interpretPending()).isZero()
         assertThat(questionRepository.findAll().single().answerText).isEqualTo("치킨")
-    }
-
-    @Test
-    fun `질문이 없을 때 보낸 지출은 수동 결제로 기록한다`() {
-        `when`(anyManual("점심 김치찌개 9000원"))
-            .thenReturn(ManualExpense("김치찌개집", BigDecimal("9000"), listOf(NewItem("김치찌개", 1, BigDecimal("9000"), Category("식비", "외식"), null))))
-
-        val outcome = answerHandler.handle(chatId, null, "점심 김치찌개 9000원")
-
-        assertThat(outcome.reply).contains("직접 기록했다옹", "김치찌개집 9,000원", "→ 김치찌개 9,000원 (식비 > 외식)")
-        val transaction = transactionRepository.findAll().single()
-        assertThat(transaction.source).isEqualTo(LedgerTransactionSource.MANUAL)
-        assertThat(transaction.category).isEqualTo(Category("식비", "외식"))
-        assertThat(questionRepository.count()).isZero()
-    }
-
-    @Test
-    fun `지출이 아닌 글은 안내만 한다`() {
-        `when`(anyManual("안녕")).thenReturn(null)
-
-        assertThat(answerHandler.handle(chatId, null, "안녕").reply).contains("답을 기다리는 결제가 없다옹")
-        assertThat(transactionRepository.count()).isZero()
-    }
-
-    @Test
-    fun `분류가 하나도 없으면 채우지 않고 빈 목록, 맞추기는 기타, 추가는 된다`() {
-        categoryRepository.deleteAll()
-
-        assertThat(categoryService.list(chatId)).isEmpty()
-        assertThat(categoryService.choices(chatId)).isEmpty()
-        assertThat(categoryService.resolve(chatId, "식비 > 배달")).isEqualTo(Category.UNKNOWN)
-        assertThat(categoryRepository.count()).isZero()
-
-        categoryService.add(chatId, "식비", "배달")
-        assertThat(categoryService.resolve(chatId, "식비 > 배달")).isEqualTo(Category("식비", "배달"))
     }
 }
