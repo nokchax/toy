@@ -25,8 +25,8 @@ class VerifyProfileTest {
     )
 
     @Test
-    fun `로그인 없이 가계부 · 캘린더 · 습관 · 크롤 화면이 열린다`() {
-        listOf("/ledger" to "가계부", "/calendar" to "캘린더", "/habits" to "습관", "/crawls" to "크롤").forEach { (path, title) ->
+    fun `로그인 없이 가계부 · 캘린더 · 습관 · 할 일 · 크롤 화면이 열린다`() {
+        listOf("/ledger" to "가계부", "/calendar" to "캘린더", "/habits" to "습관", "/todos" to "할 일", "/crawls" to "크롤").forEach { (path, title) ->
             val response = get(path)
             assertThat(response.statusCode()).describedAs(path).isEqualTo(200)
             assertThat(response.body()).describedAs(path).contains(title)
