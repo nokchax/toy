@@ -48,6 +48,7 @@ class SecurityConfig {
         return http
             .authorizeHttpRequests {
                 it.requestMatchers("/health", "/login", "/style.css", "/swipe.js").permitAll()
+                it.requestMatchers(*INSTALL_PATHS).permitAll()
                 it.anyRequest().authenticated()
             }
             .oauth2Login {
@@ -63,5 +64,10 @@ class SecurityConfig {
     private fun letOwnerInWithoutLogin(http: HttpSecurity) {
         log.warn { "verify 프로필: 로그인 없이 owner 로 들여보낸다 (루프백 요청만)" }
         http.addFilterBefore(VerifyOwnerFilter(), AuthorizationFilter::class.java)
+    }
+
+    companion object {
+        /** 홈 화면에 앱으로 추가할 때 브라우저가 로그인 쿠키 없이 읽는 것 */
+        private val INSTALL_PATHS = arrayOf("/manifest.json", "/sw.js", "/pwa.js", "/icons/**")
     }
 }
