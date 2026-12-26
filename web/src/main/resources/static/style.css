@@ -98,6 +98,14 @@
 
 * { box-sizing: border-box; }
 
+/* 앱처럼 열면 화면이 상태 표시줄 · 내비게이션 바 아래까지 깔린다. 글자와 버튼은 그만큼 안쪽에 둔다 */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
+
 body {
   margin: 0;
   background: var(--bg);
@@ -116,9 +124,9 @@ code { font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; background
 .good { color: var(--good); }
 .bad { color: var(--bad); }
 
-.wrap { max-width: 680px; margin: 0 auto; padding: 0 20px; }
+.wrap { max-width: 680px; margin: 0 auto; padding: 0 max(20px, var(--safe-right)) 0 max(20px, var(--safe-left)); }
 
-.topnav { display: flex; align-items: center; justify-content: space-between; padding-top: 28px; }
+.topnav { display: flex; align-items: center; justify-content: space-between; padding-top: calc(28px + var(--safe-top)); }
 .topnav nav { display: flex; gap: 20px; font-size: 15px; }
 .topnav nav a { color: var(--faint); }
 .topnav nav a.active { color: var(--fg); font-weight: 700; }
@@ -126,7 +134,7 @@ code { font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; background
 .link-button { font: inherit; font-size: 14px; color: var(--faint); background: none; border: none; padding: 0; cursor: pointer; }
 .link-button:hover { color: var(--fg); }
 
-main.wrap { padding-top: 48px; padding-bottom: 80px; }
+main.wrap { padding-top: 48px; padding-bottom: calc(80px + var(--safe-bottom)); }
 
 .eyebrow { color: var(--muted); font-size: 15px; display: flex; align-items: center; gap: 12px; }
 .eyebrow a { color: var(--muted); }
@@ -273,7 +281,7 @@ details.more[open] summary { display: none; }
 .empty { color: var(--faint); padding: 24px 0; }
 .foot { margin-top: 40px; font-size: 14px; color: var(--faint); }
 
-.login { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.login { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 24px; }
 .login .box { width: 100%; max-width: 320px; text-align: center; }
 .login .brand { font-size: 40px; font-weight: 700; letter-spacing: -0.04em; }
 .naver-login { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 40px; height: 52px; border-radius: 12px; background: var(--naver); color: #ffffff; font-weight: 700; font-size: 16px; }
@@ -433,8 +441,8 @@ button.primary:hover { filter: brightness(0.95); }
 .sample-button { font-size: 13px; font-weight: 700; color: var(--on-accent); background: var(--accent); border-radius: 10px; padding: 6px 14px; }
 
 @media (max-width: 560px) {
-  .wrap { padding: 0 16px; }
-  .topnav { padding-top: 20px; }
+  .wrap { padding: 0 max(16px, var(--safe-right)) 0 max(16px, var(--safe-left)); }
+  .topnav { padding-top: calc(20px + var(--safe-top)); }
   main.wrap { padding-top: 32px; }
   .hero { font-size: 40px; }
   h2 { margin-top: 44px; }

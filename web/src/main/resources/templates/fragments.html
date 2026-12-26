@@ -2,13 +2,18 @@
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head th:fragment="head(title)">
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f1117">
   <title th:text="${title}">Sandbox</title>
+  <link rel="manifest" th:href="@{/manifest.json}">
+  <link rel="icon" type="image/svg+xml" th:href="@{/icons/icon.svg}">
+  <link rel="apple-touch-icon" th:href="@{/icons/apple-touch-icon.png}">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&amp;display=swap">
   <script>try { const d = document.documentElement; const t = localStorage.getItem('toy.theme') || 'indigo'; d.dataset.theme = t; const m = /^(ctp|tn)-/.test(t) ? (/^ctp-latte-/.test(t) ? 'light' : 'dark') : localStorage.getItem('toy.mode'); if (m) d.dataset.mode = m; } catch (e) {}</script>
   <link rel="stylesheet" th:href="@{/style.css}">
+  <script th:src="@{/pwa.js}"></script>
   <script th:src="@{/swipe.js}" defer></script>
 </head>
 <body>
